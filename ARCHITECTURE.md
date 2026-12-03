@@ -122,6 +122,7 @@ Detailed architectural specifications are organized into standalone documents:
 | **Audit Logging** | [`docs/internals/guides/audit-logging.md`](docs/internals/guides/audit-logging.md) | Write-only JSON format, event taxonomy, PII masking, CloudWatch/Loki |
 | **Secret Management** | [`docs/internals/security/secret-management.md`](docs/internals/security/secret-management.md) | GitGuardian rules, secret generation, rotation policy, test fixtures |
 | **OAuth2 / OIDC Flows** | [`docs/product/flows/README.md`](docs/product/flows/README.md) | RFC flow guides (PKCE, PAR, DPoP, Device Grant, Introspection) |
+| **Architecture Map** | [`docs/internals/architecture/architecture-map.md`](docs/internals/architecture/architecture-map.md) | Generated overview: layers, critical flows, API surface, coupling ranking, risks, where new code goes |
 
 ## Maintenance
 
