@@ -226,3 +226,6 @@ nul
 
 # Load-test results (contain seeded credentials + machine-local timings)
 /backend/tests/load/results/
+
+# Knowledge base index and embedding model cache (regenerable)
+/.kb/
