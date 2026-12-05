@@ -565,7 +565,7 @@ class TestRevokeSingleSessionSecurityEvent:
         from types import SimpleNamespace
         from unittest.mock import MagicMock
 
-        from authglow.api import admin as admin_mod
+        from authglow.api import admin_sessions as admin_sessions_mod
 
         rt = SimpleNamespace(user_id="user-0", client_id="cid-1")
         mock_rt_svc = MagicMock()
@@ -578,13 +578,13 @@ class TestRevokeSingleSessionSecurityEvent:
 
         action_patch, event_patch = TestAdminSecurityEvents()._patch_recorders()
         with (
-            patch.object(admin_mod, "RefreshTokenService", return_value=mock_rt_svc),
-            patch.object(admin_mod, "UserStorage", return_value=mock_user_storage),
+            patch.object(admin_sessions_mod, "RefreshTokenService", return_value=mock_rt_svc),
+            patch.object(admin_sessions_mod, "UserStorage", return_value=mock_user_storage),
             action_patch as mock_action,
             event_patch as mock_event,
         ):
             result = asyncio.get_event_loop().run_until_complete(
-                admin_mod.revoke_refresh_token_admin(
+                admin_sessions_mod.revoke_refresh_token_admin(
                     token_id="tok-1",
                     current_user=_make_admin_user(),
                     audit_service=mock_audit,
@@ -606,7 +606,7 @@ class TestRevokeSingleSessionSecurityEvent:
         import pytest
         from fastapi import HTTPException
 
-        from authglow.api import admin as admin_mod
+        from authglow.api import admin_sessions as admin_sessions_mod
 
         mock_rt_svc = MagicMock()
         mock_rt_svc.get_refresh_token_by_id = AsyncMock(return_value=None)
@@ -614,13 +614,13 @@ class TestRevokeSingleSessionSecurityEvent:
 
         action_patch, event_patch = TestAdminSecurityEvents()._patch_recorders()
         with (
-            patch.object(admin_mod, "RefreshTokenService", return_value=mock_rt_svc),
+            patch.object(admin_sessions_mod, "RefreshTokenService", return_value=mock_rt_svc),
             action_patch as mock_action,
             event_patch as mock_event,
         ):
             with pytest.raises(HTTPException) as exc:
                 asyncio.get_event_loop().run_until_complete(
-                    admin_mod.revoke_refresh_token_admin(
+                    admin_sessions_mod.revoke_refresh_token_admin(
                         token_id="nope",
                         current_user=_make_admin_user(),
                         audit_service=mock_audit,
