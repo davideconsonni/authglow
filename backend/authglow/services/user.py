@@ -18,10 +18,10 @@ to the repository which is itself lock-free at the
 ``BaseFileRepository`` level.
 
 The ``UserService`` class is the canonical name (Fase 18). The
-legacy ``UserStorage`` alias lives in ``services/storage.py``
-as a deprecation shim for the 100+ call sites in ``api/`` that
-still import the old name. Fase 21 will remove the alias and
-update the call sites to inject the repositories directly.
+legacy ``UserStorage`` name survives only as a per-module
+``UserStorage = UserService`` alias in the ``api/`` modules that
+still use it. Fase 21 will remove the alias and update the call
+sites to inject the repositories directly.
 
 All PII fields (email, name, phone, avatar_url) are encrypted
 at rest with AES-256-GCM (handled by the FileUserRepository).

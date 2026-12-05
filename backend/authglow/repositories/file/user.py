@@ -9,8 +9,8 @@ On-disk layout (relative to ``settings.storage_path``):
   :func:`decrypt_field`. The encryption key is derived from
   ``Settings.secret_key``.
 
-The pre-refactor ``UserStorage`` (in ``services/storage.py``) owned
-all of this inline — the file I/O, the encryption / decryption,
+The pre-refactor ``UserStorage`` owned all of this inline - the
+file I/O, the encryption / decryption,
 and the PII fields knowledge. The ``UserStorage`` service now
 delegates to this repository for the file I/O and the PII
 encryption (both of which are storage-backend-specific concerns,

@@ -5,8 +5,8 @@ On-disk layout (relative to ``settings.storage_path``):
 * ``<storage>/federated_identities.json`` — a flat dict mapping
   the composite key ``f"{provider_id}|{external_id}"`` to ``user_id``.
 
-The pre-refactor ``UserStorage`` owned this index inline (in
-``services/storage.py``) with two helpers: ``_load_federated_identities``
+The pre-refactor ``UserStorage`` owned this index inline with two
+helpers: ``_load_federated_identities``
 and ``_save_federated_identities``. The ``_make_identity_key`` helper
 forms the composite key from ``(provider_id, external_id)``.
 

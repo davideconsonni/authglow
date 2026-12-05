@@ -5,8 +5,8 @@ On-disk layout (relative to ``settings.storage_path``):
 * ``<storage>/email_index.json`` — a flat dict mapping
   ``hash_index_key(email)`` to ``user_id``.
 
-The pre-refactor ``UserStorage`` owned this index inline (in
-``services/storage.py``) with two helpers: ``_load_email_index`` and
+The pre-refactor ``UserStorage`` owned this index inline with two
+helpers: ``_load_email_index`` and
 ``_save_email_index``. The ``hash_index_key`` helper is in
 ``authglow.core.crypto`` and HMAC-SHA256s the lower-cased email —
 plaintext email is never written to disk.
