@@ -16,6 +16,7 @@ pin the three behaviours an audit should verify:
 from __future__ import annotations
 
 import os
+from datetime import timedelta
 from typing import Optional
 
 import pytest
@@ -167,6 +168,34 @@ class TestSeedDemoUser:
         assert refreshed.is_active is True
         assert refreshed.is_bootstrap is True
         assert await RBACService().user_has_role(refreshed.id, ADMIN_ROLE_NAME)
+
+    async def test_existing_locked_demo_admin_is_unlocked(self, test_settings):
+        """A locked-out demo admin (5 failed logins) must be unlocked on
+        boot, and the boot password must still verify after the repair."""
+        from authglow.core.datetime import utcnow
+        from authglow.services.password import verify_password
+
+        test_settings.demo_mode = True
+        service = _make_service()
+        await seed_demo_user(service=service, settings=test_settings)
+
+        admin = await service.get_user_by_email(test_settings.demo_user_email)
+        assert admin is not None
+        admin.is_active = False
+        admin.is_bootstrap = False
+        admin.failed_login_count = 5
+        admin.locked_until = utcnow() + timedelta(minutes=15)
+        await service.update_user(admin)
+
+        password = await seed_demo_user(service=service, settings=test_settings)
+
+        refreshed = await service.get_user_by_email(test_settings.demo_user_email)
+        assert refreshed is not None
+        assert refreshed.is_active is True
+        assert refreshed.is_bootstrap is True
+        assert refreshed.failed_login_count == 0
+        assert refreshed.locked_until is None
+        assert verify_password(password, refreshed.hashed_password)
 
     async def test_idempotent_two_runs_single_user(self, test_settings):
         test_settings.demo_mode = True
