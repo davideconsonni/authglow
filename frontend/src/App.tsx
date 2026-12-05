@@ -183,6 +183,20 @@ function PageTransition({ children }: { children: React.ReactNode }) {
   return <div className="animate-fade-in">{children}</div>
 }
 
+/** Eagerly-loaded page wrapped in the standard transition. */
+function Page({ children }: { children: React.ReactNode }) {
+  return <PageTransition>{children}</PageTransition>
+}
+
+/** Lazily-loaded page wrapped in the standard transition + Suspense. */
+function LazyPage({ children }: { children: React.ReactNode }) {
+  return (
+    <PageTransition>
+      <Suspense fallback={<LazyFallback />}>{children}</Suspense>
+    </PageTransition>
+  )
+}
+
 function ThemeInitializer({ children }: { children: React.ReactNode }) {
   useTheme()
   return <>{children}</>
@@ -215,29 +229,29 @@ function App() {
           <Route path={ROUTES.SETUP} element={<SetupPage />} />
 
           <Route element={<ProtectedRoute><AppShell /></ProtectedRoute>}>
-            <Route path={ROUTES.DASHBOARD} element={<PageTransition><DashboardPage /></PageTransition>} />
-            <Route path={ROUTES.PROFILE} element={<PageTransition><ProfilePage /></PageTransition>} />
-            <Route path={ROUTES.SECURITY} element={<PageTransition><Suspense fallback={<LazyFallback />}><SecurityPage /></Suspense></PageTransition>} />
-            <Route path={ROUTES.SESSIONS} element={<PageTransition><SessionsPage /></PageTransition>} />
-            <Route path={ROUTES.API_KEYS} element={<PageTransition><ApiKeysPage /></PageTransition>} />
-            <Route path={ROUTES.DEVICE_AUTHORIZATIONS} element={<PageTransition><DeviceAuthorizationsPage /></PageTransition>} />
-            <Route path={ROUTES.ADMIN.DASHBOARD} element={<PageTransition><Suspense fallback={<LazyFallback />}><AdminDashboardPage /></Suspense></PageTransition>} />
-            <Route path={ROUTES.ADMIN.USERS} element={<PageTransition><Suspense fallback={<LazyFallback />}><AdminUsersPage /></Suspense></PageTransition>} />
-            <Route path={ROUTES.ADMIN.OAUTH_CLIENTS} element={<PageTransition><Suspense fallback={<LazyFallback />}><AdminOAuthClientsPage /></Suspense></PageTransition>} />
-            <Route path={ROUTES.ADMIN.SESSIONS} element={<PageTransition><Suspense fallback={<LazyFallback />}><AdminSessionsPage /></Suspense></PageTransition>} />
-            <Route path={ROUTES.ADMIN.CONSENTS} element={<PageTransition><Suspense fallback={<LazyFallback />}><AdminConsentsPage /></Suspense></PageTransition>} />
-            <Route path={ROUTES.ADMIN.API_KEYS} element={<PageTransition><Suspense fallback={<LazyFallback />}><AdminApiKeysPage /></Suspense></PageTransition>} />
-            <Route path={ROUTES.ADMIN.RBAC} element={<PageTransition><Suspense fallback={<LazyFallback />}><AdminRbacPage /></Suspense></PageTransition>} />
-            <Route path={ROUTES.ADMIN.JWK_KEYS} element={<PageTransition><Suspense fallback={<LazyFallback />}><AdminJwkKeysPage /></Suspense></PageTransition>} />
-            <Route path={ROUTES.ADMIN.PASSWORD_RESETS} element={<PageTransition><Suspense fallback={<LazyFallback />}><AdminPasswordResetsPage /></Suspense></PageTransition>} />
-             <Route path={ROUTES.ADMIN.PLAYGROUND} element={<PageTransition><Suspense fallback={<LazyFallback />}><AdminPlaygroundPage /></Suspense></PageTransition>} />
-             <Route path={ROUTES.ADMIN.PLAYGROUND_OAUTH_CALLBACK} element={<PageTransition><PlaygroundOAuthCallbackPage /></PageTransition>} />
-            <Route path={ROUTES.ADMIN.FEDERATION} element={<PageTransition><Suspense fallback={<LazyFallback />}><AdminFederationPage /></Suspense></PageTransition>} />
-            <Route path={ROUTES.ADMIN.SETTINGS} element={<PageTransition><Suspense fallback={<LazyFallback />}><AdminSettingsPage /></Suspense></PageTransition>} />
-            <Route path={ROUTES.ADMIN.RATE_LIMITS} element={<PageTransition><Suspense fallback={<LazyFallback />}><AdminRateLimitsPage /></Suspense></PageTransition>} />
-            <Route path={ROUTES.ADMIN.WEBHOOKS} element={<PageTransition><Suspense fallback={<LazyFallback />}><AdminWebhooksPage /></Suspense></PageTransition>} />
-            <Route path={ROUTES.ADMIN.DEVICE_AUTHORIZATIONS_NEW} element={<PageTransition><Suspense fallback={<LazyFallback />}><DeviceAuthNewTool /></Suspense></PageTransition>} />
-            <Route path={ROUTES.ADMIN.DEVICE_AUTHORIZATIONS} element={<PageTransition><Suspense fallback={<LazyFallback />}><AdminDeviceAuthsPage /></Suspense></PageTransition>} />
+            <Route path={ROUTES.DASHBOARD} element={<Page><DashboardPage /></Page>} />
+            <Route path={ROUTES.PROFILE} element={<Page><ProfilePage /></Page>} />
+            <Route path={ROUTES.SECURITY} element={<LazyPage><SecurityPage /></LazyPage>} />
+            <Route path={ROUTES.SESSIONS} element={<Page><SessionsPage /></Page>} />
+            <Route path={ROUTES.API_KEYS} element={<Page><ApiKeysPage /></Page>} />
+            <Route path={ROUTES.DEVICE_AUTHORIZATIONS} element={<Page><DeviceAuthorizationsPage /></Page>} />
+            <Route path={ROUTES.ADMIN.DASHBOARD} element={<LazyPage><AdminDashboardPage /></LazyPage>} />
+            <Route path={ROUTES.ADMIN.USERS} element={<LazyPage><AdminUsersPage /></LazyPage>} />
+            <Route path={ROUTES.ADMIN.OAUTH_CLIENTS} element={<LazyPage><AdminOAuthClientsPage /></LazyPage>} />
+            <Route path={ROUTES.ADMIN.SESSIONS} element={<LazyPage><AdminSessionsPage /></LazyPage>} />
+            <Route path={ROUTES.ADMIN.CONSENTS} element={<LazyPage><AdminConsentsPage /></LazyPage>} />
+            <Route path={ROUTES.ADMIN.API_KEYS} element={<LazyPage><AdminApiKeysPage /></LazyPage>} />
+            <Route path={ROUTES.ADMIN.RBAC} element={<LazyPage><AdminRbacPage /></LazyPage>} />
+            <Route path={ROUTES.ADMIN.JWK_KEYS} element={<LazyPage><AdminJwkKeysPage /></LazyPage>} />
+            <Route path={ROUTES.ADMIN.PASSWORD_RESETS} element={<LazyPage><AdminPasswordResetsPage /></LazyPage>} />
+            <Route path={ROUTES.ADMIN.PLAYGROUND} element={<LazyPage><AdminPlaygroundPage /></LazyPage>} />
+            <Route path={ROUTES.ADMIN.PLAYGROUND_OAUTH_CALLBACK} element={<Page><PlaygroundOAuthCallbackPage /></Page>} />
+            <Route path={ROUTES.ADMIN.FEDERATION} element={<LazyPage><AdminFederationPage /></LazyPage>} />
+            <Route path={ROUTES.ADMIN.SETTINGS} element={<LazyPage><AdminSettingsPage /></LazyPage>} />
+            <Route path={ROUTES.ADMIN.RATE_LIMITS} element={<LazyPage><AdminRateLimitsPage /></LazyPage>} />
+            <Route path={ROUTES.ADMIN.WEBHOOKS} element={<LazyPage><AdminWebhooksPage /></LazyPage>} />
+            <Route path={ROUTES.ADMIN.DEVICE_AUTHORIZATIONS_NEW} element={<LazyPage><DeviceAuthNewTool /></LazyPage>} />
+            <Route path={ROUTES.ADMIN.DEVICE_AUTHORIZATIONS} element={<LazyPage><AdminDeviceAuthsPage /></LazyPage>} />
           </Route>
 
           <Route path="/" element={<Navigate to={ROUTES.DASHBOARD} replace />} />
