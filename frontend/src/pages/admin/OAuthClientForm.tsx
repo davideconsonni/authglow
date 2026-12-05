@@ -533,18 +533,14 @@ export function OAuthClientForm({ client, onClose, onSaved }: OAuthClientFormPro
 
           {/* Wizard Step 2: Identity */}
           {!editClientId && !showSuccess && wizardStep === 2 && (
-            <div className="space-y-4">
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-text-secondary">Application name <span className="text-semantic-error">*</span></label>
-                <TextInput value={name} onChange={v => { setName(v); setFormErrors({...formErrors, name: ''}) }} placeholder="My Application" data-testid="client-name-input" autoFocus />
-                {formErrors.name && <FieldError id="client-name-error">{formErrors.name}</FieldError>}
-              </div>
-
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-text-secondary">Description</label>
-                <textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="What does this client do?" rows={2} className="w-full rounded-xl border border-surface-2 bg-surface-1 px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none focus:ring-2 focus:ring-brand-accent/20 resize-y" />
-              </div>
-            </div>
+            <IdentityFields
+              name={name}
+              setName={setName}
+              description={description}
+              setDescription={setDescription}
+              formErrors={formErrors}
+              setFormErrors={setFormErrors}
+            />
           )}
 
           {/* Wizard Step 3: Security */}
@@ -618,39 +614,19 @@ export function OAuthClientForm({ client, onClose, onSaved }: OAuthClientFormPro
               {/* Left column: Application identity */}
               <div className="space-y-3">
                 <p className="text-xs font-medium text-text-muted uppercase tracking-wider">Identity</p>
-
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-text-secondary">Application name <span className="text-semantic-error">*</span></label>
-                  <TextInput value={name} onChange={v => { setName(v); setFormErrors({...formErrors, name: ''}) }} placeholder="My Application" data-testid="client-name-input" autoFocus />
-                  {formErrors.name && <FieldError id="client-name-error">{formErrors.name}</FieldError>}
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-text-secondary">Description</label>
-                  <textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="What does this client do?" rows={2} className="w-full rounded-xl border border-surface-2 bg-surface-1 px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none focus:ring-2 focus:ring-brand-accent/20 resize-y" />
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-[11px] font-medium text-text-secondary">Grant types <span className="text-semantic-error">*</span></label>
-                  <div className="space-y-1">
-                    {ALL_GRANT_TYPES.map(g => (
-                      <label key={g.id} className={cn(
-                        'flex items-center gap-2 rounded-lg px-2.5 py-1.5 cursor-pointer transition-colors',
-                        grantTypes.includes(g.id) ? 'bg-brand-wash' : 'hover:bg-surface-2'
-                      )}>
-                        <input
-                          type="checkbox"
-                          checked={grantTypes.includes(g.id)}
-                          onChange={() => toggleGrantType(g.id)}
-                          data-testid={`grant-${g.id}`}
-                          className="h-3.5 w-3.5 rounded border-surface-3 text-brand-accent focus:ring-brand-accent/20"
-                        />
-                        <span className="text-xs text-text-primary">{g.label}</span>
-                      </label>
-                    ))}
-                  </div>
-                  {formErrors.grant_types && <FieldError id="client-grants-error">{formErrors.grant_types}</FieldError>}
-                </div>
+                <IdentityFields
+                  name={name}
+                  setName={setName}
+                  description={description}
+                  setDescription={setDescription}
+                  formErrors={formErrors}
+                  setFormErrors={setFormErrors}
+                />
+                <GrantTypesField
+                  grantTypes={grantTypes}
+                  toggleGrantType={toggleGrantType}
+                  error={formErrors.grant_types}
+                />
               </div>
 
               {/* Right column: Security configuration */}
@@ -686,7 +662,7 @@ export function OAuthClientForm({ client, onClose, onSaved }: OAuthClientFormPro
                   setRequireConsent={setRequireConsent}
                   dpopBound={dpopBound}
                   setDpopBound={setDpopBound}
-                  hideGrantTypes
+                  showGrantTypes={false}
                 />
               </div>
             </div>
@@ -848,6 +824,64 @@ export function OAuthClientForm({ client, onClose, onSaved }: OAuthClientFormPro
 // Reused sections
 // ---------------------------------------------------------------------------
 
+interface IdentityFieldsProps {
+  name: string
+  setName: (v: string) => void
+  description: string
+  setDescription: (v: string) => void
+  formErrors: Record<string, string>
+  setFormErrors: (v: Record<string, string>) => void
+}
+
+function IdentityFields({ name, setName, description, setDescription, formErrors, setFormErrors }: IdentityFieldsProps) {
+  return (
+    <div className="space-y-4">
+      <div>
+        <label className="mb-1 block text-[11px] font-medium text-text-secondary">Application name <span className="text-semantic-error">*</span></label>
+        <TextInput value={name} onChange={v => { setName(v); setFormErrors({...formErrors, name: ''}) }} placeholder="My Application" data-testid="client-name-input" autoFocus />
+        {formErrors.name && <FieldError id="client-name-error">{formErrors.name}</FieldError>}
+      </div>
+
+      <div>
+        <label className="mb-1 block text-[11px] font-medium text-text-secondary">Description</label>
+        <textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="What does this client do?" rows={2} className="w-full rounded-xl border border-surface-2 bg-surface-1 px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none focus:ring-2 focus:ring-brand-accent/20 resize-y" />
+      </div>
+    </div>
+  )
+}
+
+interface GrantTypesFieldProps {
+  grantTypes: GrantType[]
+  toggleGrantType: (g: GrantType) => void
+  error?: string
+}
+
+function GrantTypesField({ grantTypes, toggleGrantType, error }: GrantTypesFieldProps) {
+  return (
+    <div>
+      <label className="mb-1.5 block text-[11px] font-medium text-text-secondary">Grant types <span className="text-semantic-error">*</span></label>
+      <div className="space-y-1">
+        {ALL_GRANT_TYPES.map(g => (
+          <label key={g.id} className={cn(
+            'flex items-center gap-2 rounded-lg px-2.5 py-1.5 cursor-pointer transition-colors',
+            grantTypes.includes(g.id) ? 'bg-brand-wash' : 'hover:bg-surface-2'
+          )}>
+            <input
+              type="checkbox"
+              checked={grantTypes.includes(g.id)}
+              onChange={() => toggleGrantType(g.id)}
+              data-testid={`grant-${g.id}`}
+              className="h-3.5 w-3.5 rounded border-surface-3 text-brand-accent focus:ring-brand-accent/20"
+            />
+            <span className="text-xs text-text-primary">{g.label}</span>
+          </label>
+        ))}
+      </div>
+      {error && <FieldError id="client-grants-error">{error}</FieldError>}
+    </div>
+  )
+}
+
 interface SecuritySectionProps {
   grantTypes: GrantType[]
   toggleGrantType: (g: GrantType) => void
@@ -879,7 +913,7 @@ interface SecuritySectionProps {
   dpopBound: boolean
   setDpopBound: (v: boolean) => void
   /** Edit mode already renders grant types in the left column. */
-  hideGrantTypes?: boolean
+  showGrantTypes?: boolean
 }
 
 function SecuritySection(props: SecuritySectionProps) {
@@ -890,33 +924,17 @@ function SecuritySection(props: SecuritySectionProps) {
     showRedirectUris, showLogoutUris, redirectUris, updateRedirectUri,
     removeRedirectUri, addRedirectUri, allowedPostLogoutRedirectUris,
     updateLogoutUri, removeLogoutUri, addLogoutUri, requirePkce, requireConsent,
-    setRequireConsent, dpopBound, setDpopBound, hideGrantTypes = false,
+    setRequireConsent, dpopBound, setDpopBound, showGrantTypes = true,
   } = props
 
   return (
     <div className="rounded-xl border border-surface-2 bg-nested-panel p-4 space-y-4">
-      {!hideGrantTypes && (
-        <div>
-          <label className="mb-1.5 block text-[11px] font-medium text-text-secondary">Grant types <span className="text-semantic-error">*</span></label>
-          <div className="space-y-1">
-            {ALL_GRANT_TYPES.map(g => (
-              <label key={g.id} className={cn(
-                'flex items-center gap-2 rounded-lg px-2.5 py-1.5 cursor-pointer transition-colors',
-                grantTypes.includes(g.id) ? 'bg-brand-wash' : 'hover:bg-surface-2'
-              )}>
-                <input
-                  type="checkbox"
-                  checked={grantTypes.includes(g.id)}
-                  onChange={() => toggleGrantType(g.id)}
-                  data-testid={`grant-${g.id}`}
-                  className="h-3.5 w-3.5 rounded border-surface-3 text-brand-accent focus:ring-brand-accent/20"
-                />
-                <span className="text-xs text-text-primary">{g.label}</span>
-              </label>
-            ))}
-          </div>
-          {formErrors.grant_types && <FieldError id="client-grants-error">{formErrors.grant_types}</FieldError>}
-        </div>
+      {showGrantTypes && (
+        <GrantTypesField
+          grantTypes={grantTypes}
+          toggleGrantType={toggleGrantType}
+          error={formErrors.grant_types}
+        />
       )}
 
       <div>
