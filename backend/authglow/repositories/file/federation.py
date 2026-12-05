@@ -7,16 +7,13 @@ On-disk layout (relative to ``settings.storage_path``):
   ``ExternalIdpConfig`` Pydantic model from
   ``authglow.models.federation`` for serialisation.
 
-The pre-refactor ``FederationStorage`` (in
-``services/federation_storage.py``) had two backend-bypass
+The pre-refactor ``FederationStorage`` had two backend-bypass
 bugs:
 
 1. ``__init__`` constructed ``fsspec.filesystem("file")``
-   directly, ignoring ``Settings.storage_backend``
-   (``services/federation_storage.py:25``).
+   directly, ignoring ``Settings.storage_backend``.
 2. ``__init__`` used ``os.makedirs(self.storage_path, ...)``
-   to create the federation directory
-   (``services/federation_storage.py:24``), bypassing the
+   to create the federation directory, bypassing the
    fsspec abstraction. On any non-``file`` backend the
    ``os.makedirs`` would attempt to create a path on the
    local filesystem that the cloud backend never sees, and

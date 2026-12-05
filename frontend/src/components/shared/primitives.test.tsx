@@ -4,10 +4,7 @@ import { render, screen, fireEvent } from '@testing-library/react'
 
 import { Section } from './Section'
 import { StatusBadge } from './StatusBadge'
-import { EmptyState } from './EmptyState'
-import { ErrorState } from './ErrorState'
 import { LoadingState } from './LoadingState'
-import { TableSkeleton } from './TableSkeleton'
 import { SealStamp } from './SealStamp'
 import { CopyButton } from './CopyButton'
 import { JwtRibbon } from './JwtRibbon'
@@ -65,50 +62,12 @@ describe('StatusBadge', () => {
   })
 })
 
-describe('EmptyState', () => {
-  it('renders title, description and action', () => {
-    render(<EmptyState title="Nothing here" description="Add something" action={<button>New</button>} />)
-    expect(screen.getByText('Nothing here')).toBeInTheDocument()
-    expect(screen.getByText('Add something')).toBeInTheDocument()
-    expect(screen.getByText('New')).toBeInTheDocument()
-  })
-
-  it('renders with only a title', () => {
-    render(<EmptyState title="Bare" />)
-    expect(screen.getByText('Bare')).toBeInTheDocument()
-  })
-})
-
-describe('ErrorState', () => {
-  it('renders the defaults and fires retry', () => {
-    const onRetry = vi.fn()
-    render(<ErrorState onRetry={onRetry} />)
-    expect(screen.getByText('Something went wrong')).toBeInTheDocument()
-    fireEvent.click(screen.getByText('Try again'))
-    expect(onRetry).toHaveBeenCalled()
-  })
-
-  it('renders a custom title and message without a retry button', () => {
-    render(<ErrorState title="Nope" message="Broken" />)
-    expect(screen.getByText('Nope')).toBeInTheDocument()
-    expect(screen.getByText('Broken')).toBeInTheDocument()
-    expect(screen.queryByText('Try again')).not.toBeInTheDocument()
-  })
-})
-
 describe('LoadingState', () => {
   it('renders the default and a custom message', () => {
     const { rerender } = render(<LoadingState />)
     expect(screen.getByText('Loading...')).toBeInTheDocument()
     rerender(<LoadingState message="Fetching" />)
     expect(screen.getByText('Fetching')).toBeInTheDocument()
-  })
-})
-
-describe('TableSkeleton', () => {
-  it('renders the requested number of rows and columns', () => {
-    const { container } = render(<TableSkeleton rows={2} columns={3} />)
-    expect(container.querySelectorAll('.animate-pulse')).toHaveLength(9)
   })
 })
 

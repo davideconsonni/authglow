@@ -17,8 +17,7 @@ provider UI list, etc.). The two concerns are kept separate:
 ``FederationService`` is the flow, ``FederationProviderService``
 is the CRUD.
 
-The pre-refactor ``FederationStorage`` (in
-``services/federation_storage.py``) had two backend-bypass bugs
+The pre-refactor ``FederationStorage`` had two backend-bypass bugs
 (``fsspec.filesystem("file")`` hard-coded + ``os.makedirs``
 bypassing the fsspec abstraction). Both are fixed by delegating
 to the FileFederationProviderRepository, which inherits the

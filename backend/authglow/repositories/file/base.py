@@ -31,16 +31,16 @@ expected to be used by subclasses that need CAS protection
 """
 
 import errno
-import logging
 from typing import Any, Callable, List, Optional, Tuple
 
 import fsspec
+import structlog
 
 from authglow.core.async_io import AsyncFileSystem
 from authglow.core.concurrency import named_lock
 from authglow.core.config import Settings, get_settings
 
-logger = logging.getLogger("authglow.repositories")
+logger = structlog.get_logger("authglow.repositories")
 
 # ``OSError`` values that mean "the path itself cannot name a file in this
 # repository" (illegal filename characters on Windows, over-long names, a
@@ -254,7 +254,7 @@ class BaseFileRepository:
         except OSError as exc:
             if not _is_path_shape_error(exc):
                 raise
-            logger.debug("read_json_invalid_path", extra={"errno": exc.errno})
+            logger.debug("read_json_invalid_path", errno=exc.errno)
             return None
 
     async def _write_json(
@@ -331,7 +331,7 @@ class BaseFileRepository:
         except OSError as exc:
             if not _is_path_shape_error(exc):
                 raise
-            logger.debug("read_json_versioned_invalid_path", extra={"errno": exc.errno})
+            logger.debug("read_json_versioned_invalid_path", errno=exc.errno)
             return None, 0
 
     async def _write_json_versioned(
@@ -388,7 +388,8 @@ class BaseFileRepository:
         if not atomic:
             logger.debug(
                 "atomic_write_fallback",
-                extra={"path": path, "backend": self._settings.storage_backend},
+                path=path,
+                backend=self._settings.storage_backend,
             )
         await self._afs.update_text(path, transform, atomic=atomic)
 
@@ -413,12 +414,12 @@ class BaseFileRepository:
         except FileNotFoundError:
             return False
         except (ValueError, TypeError):
-            logger.debug("delete_invalid_path", extra={"reason": "invalid_path"})
+            logger.debug("delete_invalid_path", reason="invalid_path")
             return False
         except OSError as exc:
             if not _is_path_shape_error(exc):
                 raise
-            logger.debug("delete_invalid_path", extra={"errno": exc.errno})
+            logger.debug("delete_invalid_path", errno=exc.errno)
             return False
 
     async def _glob(self, pattern: str) -> List[str]:
