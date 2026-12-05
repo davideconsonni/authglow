@@ -82,17 +82,27 @@ async def seed_demo_user(
 
     existing = await service.get_user_by_email(settings.demo_user_email)
     if existing is not None:
-        # Keep the account but rotate the hash to the boot-time password.
-        await service.set_password(existing.id, hashed_password)
         # The demo admin is the bootstrap account: it must never be left
-        # deactivated (e.g. by an admin misclick), otherwise the public
-        # sandbox is bricked until the next restart. Re-activate it on
-        # every boot and pin the bootstrap flag so the admin surface
-        # refuses to deactivate it.
+        # deactivated (e.g. by an admin misclick) or locked out by failed
+        # logins, otherwise the public sandbox is bricked until the next
+        # restart. Repair those fields first, then rotate the password
+        # LAST: ``update_user(existing)`` persists the stale hash carried
+        # by the in-memory object, so calling it after ``set_password``
+        # would silently revert the boot password.
+        changed = False
         if not existing.is_active or not existing.is_bootstrap:
             existing.is_active = True
             existing.is_bootstrap = True
+            changed = True
+        if existing.failed_login_count or existing.locked_until is not None:
+            existing.failed_login_count = 0
+            existing.locked_until = None
+            changed = True
+        if changed:
             await service.update_user(existing)
+
+        # Rotate the hash to the boot-time password.
+        await service.set_password(existing.id, hashed_password)
         demo_user = existing
     else:
         demo_user = User(
