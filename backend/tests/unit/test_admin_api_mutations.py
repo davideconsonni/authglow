@@ -14,6 +14,8 @@ import pytest
 from fastapi import BackgroundTasks, HTTPException
 
 from authglow.api import admin as admin_mod
+from authglow.api import admin_sessions as admin_sessions_mod
+from authglow.api import admin_users as admin_users_mod
 from authglow.core.datetime import utcnow
 from authglow.services.admin_action import AdminActionService
 from authglow.services.login_history import LoginHistoryService
@@ -107,7 +109,7 @@ class TestUpdateUserEmailChange:
         verification.send_verification_email = AsyncMock()
         action, event = _recorders()
         with (
-            patch.object(admin_mod, "EmailVerificationService", return_value=verification),
+            patch.object(admin_users_mod, "EmailVerificationService", return_value=verification),
             action,
             event,
         ):
@@ -134,7 +136,7 @@ class TestUpdateUserEmailChange:
         verification.send_verification_email = AsyncMock()
         action, event = _recorders()
         with (
-            patch.object(admin_mod, "EmailVerificationService", return_value=verification),
+            patch.object(admin_users_mod, "EmailVerificationService", return_value=verification),
             action,
             event,
         ):
@@ -182,7 +184,7 @@ class TestCreateUser:
         rbac.assign_role_names_to_user = AsyncMock(return_value=["admin"])
         action, event = _recorders()
         with (
-            patch.object(admin_mod, "RBACService", return_value=rbac),
+            patch.object(admin_users_mod, "RBACService", return_value=rbac),
             action,
             event,
         ):
@@ -213,7 +215,7 @@ class TestCreateUser:
         verification.send_verification_email = AsyncMock()
         action, event = _recorders()
         with (
-            patch.object(admin_mod, "EmailVerificationService", return_value=verification),
+            patch.object(admin_users_mod, "EmailVerificationService", return_value=verification),
             action,
             event,
         ):
@@ -279,7 +281,7 @@ class TestCreateUser:
         rbac.assign_role_names_to_user = AsyncMock(side_effect=ValueError("unknown role"))
         action, event = _recorders()
         with (
-            patch.object(admin_mod, "RBACService", return_value=rbac),
+            patch.object(admin_users_mod, "RBACService", return_value=rbac),
             action,
             event,
         ):
@@ -527,7 +529,7 @@ class TestRevokeRefreshTokenFailure:
         service.get_refresh_token_by_id = AsyncMock(return_value=rt)
         service.revoke_token_by_id = AsyncMock(return_value=False)
         audit = _audit()
-        with patch.object(admin_mod, "RefreshTokenService", return_value=service):
+        with patch.object(admin_sessions_mod, "RefreshTokenService", return_value=service):
             out = await admin_mod.revoke_refresh_token_admin(
                 token_id="t-1", current_user=_admin(), audit_service=audit
             )
