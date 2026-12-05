@@ -18,6 +18,10 @@ import pytest
 from fastapi import HTTPException
 
 from authglow.api import admin as admin_mod
+from authglow.api import admin_consents as admin_consents_mod
+from authglow.api import admin_keys as admin_keys_mod
+from authglow.api import admin_services as admin_services_mod
+from authglow.api import admin_sessions as admin_sessions_mod
 from authglow.api import admin_helpers as admin_helpers_mod
 from authglow.services.admin_action import AdminActionService
 from authglow.services.device_auth import DeviceAuthorizationService
@@ -77,18 +81,18 @@ def _audit():
 
 class TestAdminDependencyFactories:
     def test_get_user_storage(self):
-        with patch.object(admin_mod, "UserStorage", return_value="storage") as ctor:
-            assert admin_mod.get_user_storage() == "storage"
+        with patch.object(admin_services_mod, "UserStorage", return_value="storage") as ctor:
+            assert admin_services_mod.get_user_storage() == "storage"
             ctor.assert_called_once_with()
 
     def test_get_audit_service(self):
-        with patch.object(admin_mod, "AuditService", return_value="audit") as ctor:
-            assert admin_mod.get_audit_service() == "audit"
+        with patch.object(admin_services_mod, "AuditService", return_value="audit") as ctor:
+            assert admin_services_mod.get_audit_service() == "audit"
             ctor.assert_called_once_with()
 
     def test_get_mfa_service(self):
-        with patch.object(admin_mod, "MFAService", return_value="mfa") as ctor:
-            assert admin_mod.get_mfa_service() == "mfa"
+        with patch.object(admin_services_mod, "MFAService", return_value="mfa") as ctor:
+            assert admin_services_mod.get_mfa_service() == "mfa"
             ctor.assert_called_once_with()
 
     def test_get_passkey_service_uses_settings(self):
@@ -98,10 +102,10 @@ class TestAdminDependencyFactories:
             passkey_origin="https://example.com",
         )
         with (
-            patch.object(admin_mod, "get_settings", return_value=settings),
-            patch.object(admin_mod, "PasskeyService", return_value="passkey") as ctor,
+            patch.object(admin_services_mod, "get_settings", return_value=settings),
+            patch.object(admin_services_mod, "PasskeyService", return_value="passkey") as ctor,
         ):
-            assert admin_mod.get_passkey_service() == "passkey"
+            assert admin_services_mod.get_passkey_service() == "passkey"
             ctor.assert_called_once_with(
                 rp_id="example.com",
                 rp_name="AuthGlow",
@@ -396,15 +400,15 @@ class TestSessionsAndConsents:
     async def test_cleanup_expired_sessions(self):
         service = MagicMock()
         service.cleanup_expired_tokens = AsyncMock(return_value=7)
-        with patch.object(admin_mod, "RefreshTokenService", return_value=service):
-            out = await admin_mod.cleanup_expired_sessions(current_user=_admin())
+        with patch.object(admin_sessions_mod, "RefreshTokenService", return_value=service):
+            out = await admin_sessions_mod.cleanup_expired_sessions(current_user=_admin())
         assert out == {"deleted": 7, "message": "Cleaned up 7 expired tokens"}
 
     async def test_list_oauth_consents(self):
         service = MagicMock()
         service.list_all_for_admin = AsyncMock(return_value=(["consent"], 1))
-        with patch.object(admin_mod, "OAuth2ConsentService", return_value=service):
-            out = await admin_mod.get_oauth_consents_admin(
+        with patch.object(admin_consents_mod, "OAuth2ConsentService", return_value=service):
+            out = await admin_consents_mod.get_oauth_consents_admin(
                 email="a@b.c", limit=50, offset=0, current_user=_admin()
             )
         assert out.total == 1
@@ -413,8 +417,8 @@ class TestSessionsAndConsents:
         service = MagicMock()
         service.revoke_consent = AsyncMock(return_value=True)
         audit = _audit()
-        with patch.object(admin_mod, "OAuth2ConsentService", return_value=service):
-            out = await admin_mod.revoke_consent_admin(
+        with patch.object(admin_consents_mod, "OAuth2ConsentService", return_value=service):
+            out = await admin_consents_mod.revoke_consent_admin(
                 consent_id="consent-1", current_user=_admin(), audit_service=audit
             )
         assert out == {"message": "Consent revoked successfully"}
@@ -423,9 +427,9 @@ class TestSessionsAndConsents:
     async def test_revoke_consent_404(self):
         service = MagicMock()
         service.revoke_consent = AsyncMock(return_value=False)
-        with patch.object(admin_mod, "OAuth2ConsentService", return_value=service):
+        with patch.object(admin_consents_mod, "OAuth2ConsentService", return_value=service):
             with pytest.raises(HTTPException) as exc:
-                await admin_mod.revoke_consent_admin(
+                await admin_consents_mod.revoke_consent_admin(
                     consent_id="missing", current_user=_admin(), audit_service=_audit()
                 )
         assert exc.value.status_code == 404
@@ -544,7 +548,7 @@ class TestJwkKeys:
         )
         with (
             patch.object(
-                admin_mod, "get_jwt_service", new=AsyncMock(return_value=self._jwt_service())
+                admin_keys_mod, "get_jwt_service", new=AsyncMock(return_value=self._jwt_service())
             ),
             patch(
                 "authglow.repositories.dependencies.get_keystore_repository",

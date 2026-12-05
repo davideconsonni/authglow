@@ -45,7 +45,7 @@ def _patched_jwt_service(success: bool):
     svc = MagicMock()
     svc.revoke_key = AsyncMock(return_value=success)
     return (
-        patch("authglow.api.admin.get_jwt_service", AsyncMock(return_value=svc)),
+        patch("authglow.api.admin_keys.get_jwt_service", AsyncMock(return_value=svc)),
         svc,
     )
 
@@ -65,7 +65,7 @@ class TestRevokeJwkKeyAwaitRegression:
         app, audit = _build_app()
         cm, svc = _patched_jwt_service(success=True)
 
-        with cm, patch("authglow.api.admin.get_settings", return_value=test_settings):
+        with cm, patch("authglow.api.admin_keys.get_settings", return_value=test_settings):
             client = TestClient(app, headers=admin_auth_headers)
             resp = client.post("/api/admin/jwk-keys/kid-123/revoke")
 
@@ -80,7 +80,7 @@ class TestRevokeJwkKeyAwaitRegression:
         app, audit = _build_app()
         cm, svc = _patched_jwt_service(success=False)
 
-        with cm, patch("authglow.api.admin.get_settings", return_value=test_settings):
+        with cm, patch("authglow.api.admin_keys.get_settings", return_value=test_settings):
             client = TestClient(app, headers=admin_auth_headers)
             resp = client.post("/api/admin/jwk-keys/active-kid/revoke")
 
@@ -101,12 +101,12 @@ class TestRotateJwkKeysSafeword:
         svc.rotate_keys = AsyncMock(
             return_value={"old_kid": old_kid, "new_kid": new_kid}
         )
-        return patch("authglow.api.admin.get_jwt_service", AsyncMock(return_value=svc)), svc
+        return patch("authglow.api.admin_keys.get_jwt_service", AsyncMock(return_value=svc)), svc
 
     def test_rotate_without_safeword_returns_400(self, test_settings, admin_auth_headers):
         app, audit = self._build_app()
         cm, svc = self._mock_jwt_rotate()
-        with cm, patch("authglow.api.admin.get_settings", return_value=test_settings):
+        with cm, patch("authglow.api.admin_keys.get_settings", return_value=test_settings):
             client = TestClient(app, headers=admin_auth_headers)
             resp = client.post("/api/admin/jwk-keys/rotate", json={})
         assert resp.status_code in (400, 422), resp.text
@@ -116,7 +116,7 @@ class TestRotateJwkKeysSafeword:
     def test_rotate_with_valid_safeword_succeeds(self, test_settings, admin_auth_headers):
         app, audit = self._build_app()
         cm, svc = self._mock_jwt_rotate()
-        with cm, patch("authglow.api.admin.get_settings", return_value=test_settings):
+        with cm, patch("authglow.api.admin_keys.get_settings", return_value=test_settings):
             client = TestClient(app, headers=admin_auth_headers)
             challenge = client.post("/api/admin/jwk-keys/rotate/challenge").json()
             resp = client.post(
@@ -136,7 +136,7 @@ class TestRotateJwkKeysSafeword:
     def test_rotate_with_wrong_safeword_returns_400(self, test_settings, admin_auth_headers):
         app, audit = self._build_app()
         cm, svc = self._mock_jwt_rotate()
-        with cm, patch("authglow.api.admin.get_settings", return_value=test_settings):
+        with cm, patch("authglow.api.admin_keys.get_settings", return_value=test_settings):
             client = TestClient(app, headers=admin_auth_headers)
             challenge = client.post("/api/admin/jwk-keys/rotate/challenge").json()
             resp = client.post(
