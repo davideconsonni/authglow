@@ -18,6 +18,7 @@ import pytest
 from fastapi import HTTPException
 
 from authglow.api import admin as admin_mod
+from authglow.api import admin_helpers as admin_helpers_mod
 from authglow.services.admin_action import AdminActionService
 from authglow.services.device_auth import DeviceAuthorizationService
 from authglow.services.security_event import SecurityEventService
@@ -113,13 +114,13 @@ class TestAdminAuthorizationHelpers:
         rbac = MagicMock()
         rbac.user_has_role = AsyncMock(return_value=True)
         user = _admin()
-        with patch.object(admin_mod, "RBACService", return_value=rbac):
+        with patch.object(admin_helpers_mod, "RBACService", return_value=rbac):
             assert await admin_mod.require_administrator(current_user=user) is user
 
     async def test_require_administrator_rejects_non_admin(self):
         rbac = MagicMock()
         rbac.user_has_role = AsyncMock(return_value=False)
-        with patch.object(admin_mod, "RBACService", return_value=rbac):
+        with patch.object(admin_helpers_mod, "RBACService", return_value=rbac):
             with pytest.raises(HTTPException) as exc:
                 await admin_mod.require_administrator(current_user=_admin())
         assert exc.value.status_code == 403
@@ -127,19 +128,19 @@ class TestAdminAuthorizationHelpers:
     async def test_user_has_admin_role(self):
         rbac = MagicMock()
         rbac.user_has_role = AsyncMock(return_value=True)
-        with patch.object(admin_mod, "RBACService", return_value=rbac):
+        with patch.object(admin_helpers_mod, "RBACService", return_value=rbac):
             assert await admin_mod.user_has_admin_role("u-1") is True
 
     async def test_user_has_permission(self):
         rbac = MagicMock()
         rbac.user_has_permission = AsyncMock(return_value=False)
-        with patch.object(admin_mod, "RBACService", return_value=rbac):
+        with patch.object(admin_helpers_mod, "RBACService", return_value=rbac):
             assert await admin_mod.user_has_permission("u-1", "users.manage") is False
 
     async def test_user_has_any_permission(self):
         rbac = MagicMock()
         rbac.user_has_any_permission = AsyncMock(return_value=True)
-        with patch.object(admin_mod, "RBACService", return_value=rbac):
+        with patch.object(admin_helpers_mod, "RBACService", return_value=rbac):
             assert await admin_mod.user_has_any_permission("u-1", ["a", "b"]) is True
 
 
