@@ -142,7 +142,7 @@ async def handle_device_code(
         except ValueError as exc:
             raise OAuth2Error(INVALID_SCOPE, str(exc), status_code=400) from exc
 
-        claim_policy_service = ctx.claim_policy_factory()
+        claim_policy_service = ctx.claim_policy_service
         extra_claims = await claim_policy_service.build_claims(
             user,
             client_id=resolved_device_client_id,

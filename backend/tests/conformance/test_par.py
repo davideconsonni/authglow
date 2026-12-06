@@ -18,6 +18,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from authglow.api.dependencies import get_claim_policy_service
 from authglow.api.oauth_errors import register_oauth2_error_handler
 
 PASSWORD = "MatrixP@ss123!"
@@ -66,6 +67,9 @@ def par_app(test_settings, storage, jwt_service, oauth2_service, mfa_service, se
     app.dependency_overrides[par_mod.get_oauth2_service] = lambda: oauth2_service
     app.dependency_overrides[par_mod.get_par_service] = lambda: par_svc
     app.dependency_overrides[par_mod.get_audit_service] = lambda: mock_audit
+    # CLEAN-23/D6: stable dependency key instead of patching the class in
+    # the router namespace.
+    app.dependency_overrides[get_claim_policy_service] = lambda: claim_policy
 
     with ExitStack() as stack:
         stack.enter_context(patch("authglow.api.oidc.get_settings", return_value=test_settings))
@@ -76,7 +80,6 @@ def par_app(test_settings, storage, jwt_service, oauth2_service, mfa_service, se
         stack.enter_context(
             patch("authglow.services.refresh_token.get_settings", return_value=test_settings)
         )
-        stack.enter_context(patch("authglow.api.auth.ClaimPolicyService", return_value=claim_policy))
         stack.enter_context(patch("authglow.api.oidc.OAuth2ClientStorage", return_value=MagicMock()))
         yield TestClient(app, follow_redirects=False)
 

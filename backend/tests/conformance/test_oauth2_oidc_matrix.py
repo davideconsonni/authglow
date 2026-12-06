@@ -23,6 +23,9 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 from fastapi.testclient import TestClient
 
+from authglow.api.admin_services import get_refresh_token_service
+from authglow.api.dependencies import get_claim_policy_service
+
 OA_GAP = {}
 
 DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
@@ -101,6 +104,11 @@ def matrix_app(test_settings, storage, jwt_service, oauth2_service, mfa_service,
     app.dependency_overrides[adv_mod.get_oauth2_service] = lambda: oauth2_service
     app.dependency_overrides[adv_mod.get_audit_service] = lambda: mock_audit
     app.dependency_overrides[adv_mod.get_user_storage] = lambda: storage
+    # CLEAN-23/D6: the token endpoint resolves these through the stable
+    # dependency keys, so they no longer need a class patch in the router
+    # namespace (cookie_refresh below still uses the old inline path).
+    app.dependency_overrides[get_refresh_token_service] = lambda: refresh_svc
+    app.dependency_overrides[get_claim_policy_service] = lambda: claim_policy
 
     with ExitStack() as stack:
         stack.enter_context(patch("authglow.api.oidc.get_settings", return_value=test_settings))

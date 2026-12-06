@@ -8,11 +8,13 @@ branch is covered in ``test_device_flow.py``.
 
 import base64
 import hashlib
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from authglow.api.admin_services import get_refresh_token_service
+from authglow.api.dependencies import get_claim_policy_service
 from authglow.models.token import Token
 
 _VERIFIER = "a" * 43
@@ -124,11 +126,9 @@ def _post_token(app, *, with_refresh_svc=True):
     claim_policy = MagicMock()
     claim_policy.build_claims = AsyncMock(return_value={})
 
-    with (
-        patch("authglow.api.auth.RefreshTokenService", return_value=rt_svc),
-        patch("authglow.api.auth.ClaimPolicyService", return_value=claim_policy),
-    ):
-        res = TestClient(app).post("/oauth2/token", data=_code_request())
+    app.dependency_overrides[get_refresh_token_service] = lambda: rt_svc
+    app.dependency_overrides[get_claim_policy_service] = lambda: claim_policy
+    res = TestClient(app).post("/oauth2/token", data=_code_request())
 
     return res, rt_svc
 

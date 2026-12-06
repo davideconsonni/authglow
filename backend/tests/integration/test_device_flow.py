@@ -14,6 +14,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from authglow.api.admin_services import get_refresh_token_service
+from authglow.api.dependencies import get_claim_policy_service
 from authglow.models.token import Token
 
 DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
@@ -321,10 +323,10 @@ class TestDeviceTokenPolling:
         rt_instance = MagicMock()
         rt_instance.create_refresh_token = AsyncMock(return_value=MagicMock(token="rt-opaque-value"))
 
+        http.app.dependency_overrides[get_claim_policy_service] = lambda: claim_policy
+        http.app.dependency_overrides[get_refresh_token_service] = lambda: rt_instance
         with (
             patch("authglow.services.device_auth.DeviceAuthorizationService", return_value=mock_service),
-            patch("authglow.api.auth.ClaimPolicyService", return_value=claim_policy),
-            patch("authglow.api.auth.RefreshTokenService", return_value=rt_instance),
         ):
             response = _poll(http)
 
@@ -370,10 +372,10 @@ class TestDeviceTokenPolling:
             return_value=MagicMock(token="rt-opaque-value")
         )
 
+        http.app.dependency_overrides[get_claim_policy_service] = lambda: claim_policy
+        http.app.dependency_overrides[get_refresh_token_service] = lambda: rt_instance
         with (
             patch("authglow.services.device_auth.DeviceAuthorizationService", return_value=mock_service),
-            patch("authglow.api.auth.ClaimPolicyService", return_value=claim_policy),
-            patch("authglow.api.auth.RefreshTokenService", return_value=rt_instance),
         ):
             response = _poll(http)
 

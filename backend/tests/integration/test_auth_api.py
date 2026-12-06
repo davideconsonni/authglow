@@ -176,6 +176,9 @@ class TestTokenEndpointClientAuth:
                 jwt_service=mock_jwt,
                 oauth2_service=oauth2_service,
                 refresh_token_service=mock_rt_service,
+                claim_policy_service=MagicMock(
+                    build_claims=AsyncMock(return_value={})
+                ),
             )
         assert exc_info.value.status_code == 401
         # RFC 6749 §5.2 envelope: ``detail`` carries the flat wire body.
@@ -223,6 +226,9 @@ class TestTokenEndpointClientAuth:
                 jwt_service=mock_jwt,
                 oauth2_service=oauth2_service,
                 refresh_token_service=mock_rt_service,
+                claim_policy_service=MagicMock(
+                    build_claims=AsyncMock(return_value={})
+                ),
             )
         assert exc_info.value.status_code == 401
         detail = exc_info.value.detail
@@ -263,6 +269,9 @@ class TestTokenEndpointClientAuth:
                 jwt_service=mock_jwt,
                 oauth2_service=oauth2_service,
                 refresh_token_service=mock_rt_service,
+                claim_policy_service=MagicMock(
+                    build_claims=AsyncMock(return_value={})
+                ),
             )
         assert exc_info.value.status_code == 400
         detail = exc_info.value.detail
@@ -303,6 +312,9 @@ class TestTokenEndpointClientAuth:
                 jwt_service=mock_jwt,
                 oauth2_service=oauth2_service,
                 refresh_token_service=mock_rt_service,
+                claim_policy_service=MagicMock(
+                    build_claims=AsyncMock(return_value={})
+                ),
             )
         assert exc_info.value.status_code == 400
         detail = exc_info.value.detail
@@ -363,6 +375,9 @@ class TestTokenEndpointClientAuth:
                 jwt_service=mock_jwt,
                 oauth2_service=oauth2_service,
                 refresh_token_service=mock_rt_service,
+                claim_policy_service=MagicMock(
+                    build_claims=AsyncMock(return_value={})
+                ),
             )
         assert exc_info.value.status_code == 400
         detail = exc_info.value.detail
@@ -459,6 +474,9 @@ class TestTokenEndpointClientAuth:
             jwt_service=mock_jwt,
             oauth2_service=oauth2_service,
             refresh_token_service=mock_rt_service,
+            claim_policy_service=MagicMock(
+                build_claims=AsyncMock(return_value={})
+            ),
             audit_service=audit_mock,
         )
 

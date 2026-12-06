@@ -268,7 +268,7 @@ async def _issue_tokens(
     # client has none) is consulted to build the extra
     # claims — see ``services/claim_policy.py`` for the
     # namespacing rules per OIDC §5.1.2.
-    claim_policy_service = ctx.claim_policy_factory()
+    claim_policy_service = ctx.claim_policy_service
     extra_claims = await claim_policy_service.build_claims(
         user,
         client_id=auth_code.client_id,
