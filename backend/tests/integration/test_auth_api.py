@@ -176,9 +176,7 @@ class TestTokenEndpointClientAuth:
                 jwt_service=mock_jwt,
                 oauth2_service=oauth2_service,
                 refresh_token_service=mock_rt_service,
-                claim_policy_service=MagicMock(
-                    build_claims=AsyncMock(return_value={})
-                ),
+                claim_policy_service=MagicMock(build_claims=AsyncMock(return_value={})),
             )
         assert exc_info.value.status_code == 401
         # RFC 6749 §5.2 envelope: ``detail`` carries the flat wire body.
@@ -226,9 +224,7 @@ class TestTokenEndpointClientAuth:
                 jwt_service=mock_jwt,
                 oauth2_service=oauth2_service,
                 refresh_token_service=mock_rt_service,
-                claim_policy_service=MagicMock(
-                    build_claims=AsyncMock(return_value={})
-                ),
+                claim_policy_service=MagicMock(build_claims=AsyncMock(return_value={})),
             )
         assert exc_info.value.status_code == 401
         detail = exc_info.value.detail
@@ -269,9 +265,7 @@ class TestTokenEndpointClientAuth:
                 jwt_service=mock_jwt,
                 oauth2_service=oauth2_service,
                 refresh_token_service=mock_rt_service,
-                claim_policy_service=MagicMock(
-                    build_claims=AsyncMock(return_value={})
-                ),
+                claim_policy_service=MagicMock(build_claims=AsyncMock(return_value={})),
             )
         assert exc_info.value.status_code == 400
         detail = exc_info.value.detail
@@ -312,9 +306,7 @@ class TestTokenEndpointClientAuth:
                 jwt_service=mock_jwt,
                 oauth2_service=oauth2_service,
                 refresh_token_service=mock_rt_service,
-                claim_policy_service=MagicMock(
-                    build_claims=AsyncMock(return_value={})
-                ),
+                claim_policy_service=MagicMock(build_claims=AsyncMock(return_value={})),
             )
         assert exc_info.value.status_code == 400
         detail = exc_info.value.detail
@@ -375,9 +367,7 @@ class TestTokenEndpointClientAuth:
                 jwt_service=mock_jwt,
                 oauth2_service=oauth2_service,
                 refresh_token_service=mock_rt_service,
-                claim_policy_service=MagicMock(
-                    build_claims=AsyncMock(return_value={})
-                ),
+                claim_policy_service=MagicMock(build_claims=AsyncMock(return_value={})),
             )
         assert exc_info.value.status_code == 400
         detail = exc_info.value.detail
@@ -474,9 +464,7 @@ class TestTokenEndpointClientAuth:
             jwt_service=mock_jwt,
             oauth2_service=oauth2_service,
             refresh_token_service=mock_rt_service,
-            claim_policy_service=MagicMock(
-                build_claims=AsyncMock(return_value={})
-            ),
+            claim_policy_service=MagicMock(build_claims=AsyncMock(return_value={})),
             audit_service=audit_mock,
         )
 
@@ -556,7 +544,7 @@ class TestInviteUserSetPasswordLink:
     def test_invite_user_sends_set_password_link_not_temp_password(
         self, _invite_app, test_settings, jwt_service
     ):
-        from unittest.mock import AsyncMock, MagicMock, patch
+        from unittest.mock import AsyncMock, MagicMock
 
         from authglow.models.user import User
         from authglow.services.password import hash_password
@@ -607,30 +595,24 @@ class TestInviteUserSetPasswordLink:
             scopes=admin_user.scopes,
         )
 
-        with (
-            patch(
-                "authglow.api.auth.EmailVerificationService",
-                return_value=mock_verification,
-            ),
-            patch(
-                "authglow.api.auth.get_email_service",
-                return_value=mock_email,
-            ),
-            patch(
-                "authglow.api.auth.get_user_storage",
-                return_value=mock_storage,
-            ),
-        ):
-            response = _invite_app.post(
-                "/api/users/invite",
-                json={
-                    "email": "invited@test.com",
-                    "first_name": "Invited",
-                    "last_name": "User",
-                    "scopes": ["read"],
-                },
-                headers={"Authorization": f"Bearer {token}"},
-            )
+        from authglow.api.dependencies import get_email_verification_service
+        from authglow.services.email.factory import get_email_service
+
+        _invite_app.app.dependency_overrides[get_email_verification_service] = lambda: (
+            mock_verification
+        )
+        _invite_app.app.dependency_overrides[get_email_service] = lambda: mock_email
+
+        response = _invite_app.post(
+            "/api/users/invite",
+            json={
+                "email": "invited@test.com",
+                "first_name": "Invited",
+                "last_name": "User",
+                "scopes": ["read"],
+            },
+            headers={"Authorization": f"Bearer {token}"},
+        )
 
         assert response.status_code == 201
         assert "set_password_url" in captured_context, (
@@ -660,7 +642,7 @@ class TestInviteUserSetPasswordLink:
         assert code[4] == "-" and code[9] == "-", f"reset_code must be XXXX-XXXX-XXXX: {code!r}"
 
     def test_invited_user_gets_password_reset_token(self, _invite_app, test_settings, jwt_service):
-        from unittest.mock import AsyncMock, MagicMock, patch
+        from unittest.mock import AsyncMock, MagicMock
         from uuid import uuid4
 
         user_id = str(uuid4())
@@ -739,30 +721,30 @@ class TestInviteUserSetPasswordLink:
             scopes=admin_user.scopes,
         )
 
-        with (
-            patch(
-                "authglow.api.auth.EmailVerificationService",
-                return_value=mock_verification,
-            ),
-            patch(
-                "authglow.api.auth.get_email_service",
-                return_value=mock_email,
-            ),
-            patch(
-                "authglow.api.auth.PasswordResetService",
-                return_value=mock_reset_service,
-            ),
-        ):
-            response = _invite_app.post(
-                "/api/users/invite",
-                json={
-                    "email": email_addr,
-                    "first_name": "Flow",
-                    "last_name": "Test",
-                    "scopes": ["read"],
-                },
-                headers={"Authorization": f"Bearer {admin_token}"},
-            )
+        from authglow.api.dependencies import (
+            get_email_verification_service,
+            get_password_reset_service,
+        )
+        from authglow.services.email.factory import get_email_service
+
+        _invite_app.app.dependency_overrides[get_email_verification_service] = lambda: (
+            mock_verification
+        )
+        _invite_app.app.dependency_overrides[get_email_service] = lambda: mock_email
+        _invite_app.app.dependency_overrides[get_password_reset_service] = lambda: (
+            mock_reset_service
+        )
+
+        response = _invite_app.post(
+            "/api/users/invite",
+            json={
+                "email": email_addr,
+                "first_name": "Flow",
+                "last_name": "Test",
+                "scopes": ["read"],
+            },
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
 
         assert response.status_code == 201
 

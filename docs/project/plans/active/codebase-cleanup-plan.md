@@ -398,8 +398,9 @@ il task è stato fatto male.
   - **Tappa 3 (fatta, 2026-12-06)**: il gruppo token esce dal file verso
     `api/oauth_token.py` (`token`, api-key exchange, `mfa-verify`); misure e
     migrazione dei test in CLEAN-23 tappa 3 (fase A/B). La tappa 4 sposta la
-    sessione in `api/session.py`: `auth.py` è a **417 righe**. Restano invito e
-    registrazione (`api/account.py`) per chiudere il task.
+    sessione in `api/session.py`, la tappa 5 l'account in `api/account.py`:
+    `auth.py` è a **210 righe**, restano solo csrf/config/scopes e la facciata
+    di re-export (tappa 6).
 - **Goal**: un file da **2.815 righe** che contiene tre domini distinti.
 - **Stato attuale** (confini reali dei decoratori):
 
@@ -1107,10 +1108,32 @@ il task è stato fatto male.
     registrazione/account e 1 su `_first_party_oauth_client`).
     Verifica: cookie/matrix/par/csrf/rbac/auth/mfa/revoke/vapt + token suite
     verdi; ruff, `ruff format --check` e `mypy authglow/` (211 file) puliti.
-  - **Tappa 5 (prossima)**: account — `invite_user` e `register_user` in
-    `api/account.py`, con le 9 patch di `test_registration` convertite a
-    `get_settings_dep` + factory per `EmailVerificationService` /
-    `get_email_service`.
+  - **Tappa 5 (fatta, 2026-12-07)**: `api/account.py` (247 righe) con
+    `invite_user` e `register_user`; `auth.py` li monta con `add_api_route`
+    (`response_model=UserResponse`, `status_code=201`). Nuove factory in
+    `api/dependencies.py`: `get_email_verification_service` e
+    `get_password_reset_service`; l'email service passa da
+    `Depends(get_email_service)`, come già fa `api/password_reset.py`; anche
+    qui `settings` da `get_settings_dep`.
+    Test: le 5 prove di `test_registration` passano `settings`,
+    `verification_service` ed `email_service` esplicitamente (sparite le 9
+    patch); i 2 test d'invito in `test_auth_api` usano
+    `app.dependency_overrides` sul fixture (via anche la patch morta di
+    `get_user_storage`).
+    OpenAPI identico (159 path). `auth.py`: 417 → **210 righe**.
+    `grep 'patch("authglow.api.auth.<...>"'`: **10 → 1** (resta solo
+    `_first_party_oauth_client` in `test_device_auth_api`, probabile no-op
+    da verificare nella tappa finale).
+    Verifica: registrazione/auth/setup/permissions/rbac/admin + suite
+    token/sessione/mfa/oidc/revoke/csrf/matrix/par verdi; ruff,
+    `ruff format --check` e `mypy authglow/` (212 file) puliti.
+  - **Tappa 6 (prossima)**: chiudere il file — `csrf_token_endpoint` (30
+    righe), `first_party_oidc_config` e `list_available_scopes` (~40 righe
+    totali) fuori dalla facciata, verifica se `_first_party_oauth_client`
+    ri-esportato serve ancora, e riduzione di `__all__` ai soli simboli che i
+    test importano davvero. Solo dopo si può valutare il `done when`
+    (< 60 righe), altrimenti documentare la facciata come eccezione al
+    target.
 
 ## Decisioni necessarie prima di partire
 

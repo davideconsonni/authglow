@@ -8,6 +8,8 @@ endpoint (CLEAN-23).
 from authglow.core import config
 from authglow.core.config import Settings
 from authglow.services.claim_policy import ClaimPolicyService
+from authglow.services.email_verification import EmailVerificationService
+from authglow.services.password_reset import PasswordResetService
 
 
 def get_settings_dep() -> Settings:
@@ -32,3 +34,18 @@ def get_claim_policy_service() -> ClaimPolicyService:
     knowing which module owns the endpoint (CLEAN-23).
     """
     return ClaimPolicyService()
+
+
+def get_email_verification_service() -> EmailVerificationService:
+    """Per-request email-verification service (CLEAN-23).
+
+    The account endpoints previously called ``EmailVerificationService()``
+    inline, which the tests could only replace by patching the router
+    module.
+    """
+    return EmailVerificationService()
+
+
+def get_password_reset_service() -> PasswordResetService:
+    """Per-request password-reset service (CLEAN-23), see above."""
+    return PasswordResetService()
