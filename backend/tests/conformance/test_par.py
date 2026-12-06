@@ -37,6 +37,7 @@ def par_app(test_settings, storage, jwt_service, oauth2_service, mfa_service, se
     from authglow.api import auth as auth_mod
     from authglow.api import oidc as oidc_mod
     from authglow.api import par as par_mod
+    from authglow.core.jwt_singleton import get_jwt_service
     from authglow.repositories.file.par import FilePushedAuthorizationRequestRepository
     from authglow.services.claim_policy import ClaimPolicyService
     from authglow.services.par import PushedAuthorizationService
@@ -59,7 +60,7 @@ def par_app(test_settings, storage, jwt_service, oauth2_service, mfa_service, se
 
     app.dependency_overrides[auth_mod.get_user_storage] = lambda: storage
     app.dependency_overrides[auth_mod.get_oauth2_service] = lambda: oauth2_service
-    app.dependency_overrides[auth_mod.get_jwt_service] = lambda: jwt_service
+    app.dependency_overrides[get_jwt_service] = lambda: jwt_service
     app.dependency_overrides[auth_mod.get_mfa_service] = lambda: mfa_service
     app.dependency_overrides[auth_mod.get_session_service] = lambda: session_service
     app.dependency_overrides[auth_mod.get_audit_service] = lambda: mock_audit
@@ -80,7 +81,9 @@ def par_app(test_settings, storage, jwt_service, oauth2_service, mfa_service, se
         stack.enter_context(
             patch("authglow.services.refresh_token.get_settings", return_value=test_settings)
         )
-        stack.enter_context(patch("authglow.api.oidc.OAuth2ClientStorage", return_value=MagicMock()))
+        stack.enter_context(
+            patch("authglow.api.oidc.OAuth2ClientStorage", return_value=MagicMock())
+        )
         yield TestClient(app, follow_redirects=False)
 
 
@@ -130,9 +133,7 @@ def _make_par_client(test_settings, allowed_scopes, require_par=False) -> dict:
 def _basic(bundle) -> dict:
     import base64
 
-    creds = base64.b64encode(
-        f"{bundle['client'].client_id}:{bundle['secret']}".encode()
-    ).decode()
+    creds = base64.b64encode(f"{bundle['client'].client_id}:{bundle['secret']}".encode()).decode()
     return {"Authorization": f"Basic {creds}"}
 
 
@@ -222,9 +223,7 @@ class TestPARService:
 class TestPARFlow:
     """HTTP: push → authorize with request_uri → code → tokens."""
 
-    def test_roundtrip_uses_stored_params(
-        self, par_app, test_settings, storage, oauth2_service
-    ):
+    def test_roundtrip_uses_stored_params(self, par_app, test_settings, storage, oauth2_service):
         """OA-501: stored params win — the echoed state is the pushed one."""
         bundle = _make_par_client(test_settings, ["openid", "read", "offline_access"])
         user, email = _make_user(test_settings, storage, ["openid", "read", "offline_access"])
@@ -290,9 +289,7 @@ class TestPARFlow:
         assert res.status_code == 302, res.text
         assert "invalid_request" in res.headers["location"], res.headers["location"]
 
-    def test_require_par_client_rejects_plain_authorize(
-        self, par_app, test_settings, storage
-    ):
+    def test_require_par_client_rejects_plain_authorize(self, par_app, test_settings, storage):
         """OA-501: FAPI-marked client without request_uri → 302 invalid_request."""
         bundle = _make_par_client(test_settings, ["openid", "read"], require_par=True)
         user, email = _make_user(test_settings, storage, ["openid", "read"])

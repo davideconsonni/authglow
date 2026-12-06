@@ -143,6 +143,7 @@ class TestVapt046InternalFlowsHaveAudience:
 
         from fastapi import FastAPI
 
+        from authglow.api.admin_services import get_refresh_token_service
         from authglow.api.auth import (
             get_audit_service,
             get_jwt_service,
@@ -221,18 +222,12 @@ class TestVapt046InternalFlowsHaveAudience:
 
         original_build = ClaimPolicyService.build_claims
         ClaimPolicyService.build_claims = AsyncMock(return_value={})
-        # Patch the inline ``RefreshTokenService()`` factory by
-        # replacing the symbol on the auth module so the route
-        # handlers' ``lambda: RefreshTokenService()`` picks up
-        # the stub.
-        import authglow.api.auth as auth_module
-
-        original = auth_module.RefreshTokenService
-        auth_module.RefreshTokenService = _StubRTService  # type: ignore[assignment]
+        # CLEAN-23/D6: stub the refresh-token service through the stable
+        # dependency key the cookie routes now use.
+        app.dependency_overrides[get_refresh_token_service] = lambda: _StubRTService()
         try:
             yield app, jwt_svc
         finally:
-            auth_module.RefreshTokenService = original  # type: ignore[assignment]
             ClaimPolicyService.build_claims = original_build
 
     def test_password_login_audience_is_internal(self, test_settings, _mocked_app):
