@@ -30,6 +30,7 @@ from fastapi.testclient import TestClient
 
 from authglow.api import auth as auth_mod
 from authglow.api import mfa as mfa_mod
+from authglow.core.jwt_singleton import get_jwt_service
 
 
 def _build_e2e_app(
@@ -71,7 +72,7 @@ def _build_e2e_app(
 
     app.dependency_overrides[auth_mod.get_user_storage] = lambda: storage
     app.dependency_overrides[mfa_mod.get_user_storage] = lambda: storage
-    app.dependency_overrides[auth_mod.get_jwt_service] = lambda: jwt_service
+    app.dependency_overrides[get_jwt_service] = lambda: jwt_service
     app.dependency_overrides[auth_mod.get_oauth2_service] = lambda: oauth2_svc
     app.dependency_overrides[auth_mod.get_mfa_service] = lambda: mfa_service
     app.dependency_overrides[auth_mod.get_session_service] = lambda: session_service

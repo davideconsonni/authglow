@@ -1,6 +1,6 @@
 """Tests for cookie-based auth flow (VAPT-001 remediation)."""
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -128,16 +128,15 @@ class TestGetCurrentUserReadsCookie:
         audit_service.log_event = AsyncMock()
         oauth2_service = MagicMock()
 
-        with patch("authglow.api.auth.get_settings", return_value=test_settings):
-            result = await get_current_user(
-                request=request,
-                token=None,
-                storage=storage,
-                jwt_service=jwt_service,
-                api_key_service=api_key_service,
-                audit_service=audit_service,
-                oauth2_service=oauth2_service,
-            )
+        result = await get_current_user(
+            request=request,
+            token=None,
+            storage=storage,
+            jwt_service=jwt_service,
+            api_key_service=api_key_service,
+            audit_service=audit_service,
+            oauth2_service=oauth2_service,
+        )
 
         assert result is user_mock
         jwt_service.decode_token.assert_called_once_with("valid-access-token")
@@ -158,17 +157,16 @@ class TestGetCurrentUserReadsCookie:
         audit_service = MagicMock()
         oauth2_service = MagicMock()
 
-        with patch("authglow.api.auth.get_settings", return_value=test_settings):
-            with pytest.raises(HTTPException) as exc:
-                await get_current_user(
-                    request=request,
-                    token=None,
-                    storage=storage,
-                    jwt_service=jwt_service,
-                    api_key_service=api_key_service,
-                    audit_service=audit_service,
-                    oauth2_service=oauth2_service,
-                )
+        with pytest.raises(HTTPException) as exc:
+            await get_current_user(
+                request=request,
+                token=None,
+                storage=storage,
+                jwt_service=jwt_service,
+                api_key_service=api_key_service,
+                audit_service=audit_service,
+                oauth2_service=oauth2_service,
+            )
 
         assert exc.value.status_code == 401
 
@@ -200,17 +198,16 @@ class TestGetCurrentUserReadsCookie:
         audit_service.log_event = AsyncMock()
         oauth2_service = MagicMock()
 
-        with patch("authglow.api.auth.get_settings", return_value=test_settings):
-            with pytest.raises(HTTPException) as exc:
-                await get_current_user(
-                    request=request,
-                    token=None,
-                    storage=storage,
-                    jwt_service=jwt_service,
-                    api_key_service=api_key_service,
-                    audit_service=audit_service,
-                    oauth2_service=oauth2_service,
-                )
+        with pytest.raises(HTTPException) as exc:
+            await get_current_user(
+                request=request,
+                token=None,
+                storage=storage,
+                jwt_service=jwt_service,
+                api_key_service=api_key_service,
+                audit_service=audit_service,
+                oauth2_service=oauth2_service,
+            )
 
         assert exc.value.status_code == 400
         assert "Inactive user" in exc.value.detail
@@ -239,53 +236,32 @@ class TestAuthCookieEndpointsRegistered:
 
     def test_refresh_endpoint_requires_cookie(self):
         """cookie_refresh returns 401 when no refresh_token cookie present."""
-        from unittest.mock import patch
-
+        from fastapi import FastAPI
         from fastapi.testclient import TestClient
 
         from authglow.api.auth import router
 
-        with patch("authglow.api.auth.get_settings") as mock_get_settings:
-            mock_settings = MagicMock()
-            mock_settings.auth_cookie_refresh_name = "refresh_token"
-            mock_get_settings.return_value = mock_settings
+        app = FastAPI()
+        app.include_router(router)
 
-            from fastapi import FastAPI
-
-            app = FastAPI()
-            app.include_router(router)
-
-            client = TestClient(app)
-            response = client.post("/api/auth/refresh")
-            assert response.status_code == 401
+        client = TestClient(app)
+        response = client.post("/api/auth/refresh")
+        assert response.status_code == 401
 
     def test_logout_clears_cookies(self):
         """cookie_logout returns {"ok": true} and clears cookies."""
-        from unittest.mock import patch
-
+        from fastapi import FastAPI
         from fastapi.testclient import TestClient
 
         from authglow.api.auth import router
 
-        with patch("authglow.api.auth.get_settings") as mock_get_settings:
-            mock_settings = MagicMock()
-            mock_settings.auth_cookie_refresh_name = "refresh_token"
-            mock_settings.auth_cookie_access_name = "access_token"
-            mock_settings.auth_cookie_secure = False
-            mock_settings.auth_cookie_samesite = "lax"
-            mock_settings.auth_cookie_path = "/api"
-            mock_settings.auth_cookie_domain = None
-            mock_get_settings.return_value = mock_settings
+        app = FastAPI()
+        app.include_router(router)
 
-            from fastapi import FastAPI
-
-            app = FastAPI()
-            app.include_router(router)
-
-            client = TestClient(app)
-            response = client.post("/api/auth/logout")
-            assert response.status_code == 200
-            assert response.json() == {"ok": True}
+        client = TestClient(app)
+        response = client.post("/api/auth/logout")
+        assert response.status_code == 200
+        assert response.json() == {"ok": True}
 
 
 class TestConfigCookieSettings:

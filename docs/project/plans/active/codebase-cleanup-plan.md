@@ -397,9 +397,9 @@ il task è stato fatto male.
     confrontato prima/dopo.
   - **Tappa 3 (fatta, 2026-12-06)**: il gruppo token esce dal file verso
     `api/oauth_token.py` (`token`, api-key exchange, `mfa-verify`); misure e
-    migrazione dei test in CLEAN-23 tappa 3 (fase A/B). `auth.py` è a
-    **666 righe**. Restano sessione (refresh/logout/me/my-token) e account
-    (invite/registrazione) per chiudere il task.
+    migrazione dei test in CLEAN-23 tappa 3 (fase A/B). La tappa 4 sposta la
+    sessione in `api/session.py`: `auth.py` è a **417 righe**. Restano invito e
+    registrazione (`api/account.py`) per chiudere il task.
 - **Goal**: un file da **2.815 righe** che contiene tre domini distinti.
 - **Stato attuale** (confini reali dei decoratori):
 
@@ -1086,9 +1086,31 @@ il task è stato fatto male.
     `authglow.api.oauth_token`.
     Verifica: 16 file token/mfa/api-key/auth verdi, ruff e `mypy authglow/`
     (210 file) puliti.
-  - **Tappa 4 (prossima)**: sessione — `api/session.py` con `cookie_refresh`,
-    `cookie_logout`, `read_users_me`, `get_my_token`; poi `get_settings_dep`
-    nei test di `test_cookie_auth.py`.
+  - **Tappa 4 (fatta, 2026-12-07)**: `api/session.py` (288 righe) con
+    `_resolve_cookie_refresh_owner`, `cookie_refresh`, `cookie_logout`,
+    `read_users_me` e `get_my_token`; `auth.py` li monta con `add_api_route`
+    (`/api/users/me` conserva `response_model=UserResponse`).
+    Le tre chiamate a `get_settings()` e le due `Depends(lambda:
+    RefreshTokenService())` / `ClaimPolicyService()` inline diventano
+    `Depends(get_settings_dep)` / `Depends(get_refresh_token_service)` /
+    `Depends(get_claim_policy_service)`; proprio quei nomi erano il motivo per
+    cui `test_oauth2_oidc_matrix` e `test_cookie_auth` patchavano il namespace.
+    Patch rimosse: 2 class patch in matrix (gli override della fase A coprono
+    gli stessi oggetti) e 5 `get_settings` in `test_cookie_auth` (2 diventate
+    inutili col `Depends`, 3 erano già morte perché `get_current_user` vive in
+    `oauth_shared`). `test_vapt046` stuba il refresh service con l'override
+    invece di sostituire il simbolo nel modulo. Matrix/par/`test_mfa_login`
+    usano l'import canonico di `get_jwt_service`; `auth.py` continua a
+    ri-esportarlo per gli altri test.
+    OpenAPI identico (159 path). `auth.py`: 666 → **417 righe**.
+    `grep 'patch("authglow.api.auth.<...>"'`: **17 → 10** (restano 9 di
+    registrazione/account e 1 su `_first_party_oauth_client`).
+    Verifica: cookie/matrix/par/csrf/rbac/auth/mfa/revoke/vapt + token suite
+    verdi; ruff, `ruff format --check` e `mypy authglow/` (211 file) puliti.
+  - **Tappa 5 (prossima)**: account — `invite_user` e `register_user` in
+    `api/account.py`, con le 9 patch di `test_registration` convertite a
+    `get_settings_dep` + factory per `EmailVerificationService` /
+    `get_email_service`.
 
 ## Decisioni necessarie prima di partire
 
