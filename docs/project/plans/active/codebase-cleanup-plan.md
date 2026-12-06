@@ -398,9 +398,10 @@ il task è stato fatto male.
   - **Tappa 3 (fatta, 2026-12-06)**: il gruppo token esce dal file verso
     `api/oauth_token.py` (`token`, api-key exchange, `mfa-verify`); misure e
     migrazione dei test in CLEAN-23 tappa 3 (fase A/B). La tappa 4 sposta la
-    sessione in `api/session.py`, la tappa 5 l'account in `api/account.py`:
-    `auth.py` è a **210 righe**, restano solo csrf/config/scopes e la facciata
-    di re-export (tappa 6).
+    sessione in `api/session.py`, la tappa 5 l'account in `api/account.py`,
+    la tappa 6 gli endpoint pubblici in `api/auth_public.py`: `auth.py` è a
+    **167 righe** di sola facciata. La tappa 7 rimuove i re-export e lo porta
+    a `router` + registrazioni.
 - **Goal**: un file da **2.815 righe** che contiene tre domini distinti.
 - **Stato attuale** (confini reali dei decoratori):
 
@@ -1127,13 +1128,21 @@ il task è stato fatto male.
     Verifica: registrazione/auth/setup/permissions/rbac/admin + suite
     token/sessione/mfa/oidc/revoke/csrf/matrix/par verdi; ruff,
     `ruff format --check` e `mypy authglow/` (212 file) puliti.
-  - **Tappa 6 (prossima)**: chiudere il file — `csrf_token_endpoint` (30
-    righe), `first_party_oidc_config` e `list_available_scopes` (~40 righe
-    totali) fuori dalla facciata, verifica se `_first_party_oauth_client`
-    ri-esportato serve ancora, e riduzione di `__all__` ai soli simboli che i
-    test importano davvero. Solo dopo si può valutare il `done when`
-    (< 60 righe), altrimenti documentare la facciata come eccezione al
-    target.
+  - **Tappa 6 (fatta, 2026-12-07)**: `api/auth_public.py` (71 righe) con i tre
+    endpoint pubblici usati dalla SPA di login — `csrf_token_endpoint`,
+    `first_party_oidc_config`, `list_available_scopes`. Anche qui settings da
+    `get_settings_dep` (il CSRF faceva un import locale). `auth.py`: 210 →
+    **167 righe**, ormai sola facciata: `__all__`, import e registrazioni.
+    OpenAPI identico (159 path). Verifica: csrf/oidc/auth/state/authorize/
+    setup/cookie/matrix verdi; ruff, format e mypy (213 file) puliti.
+  - **Tappa 7 (prossima)**: togliere la facciata. Ritarget dei **38 import in
+    19 moduli non-test** e degli **80 import nei test** verso i moduli canonici
+    (`api/oauth_shared.py` per factory e `get_current_user`,
+    `api/oauth_helpers.py` per gli helper privati, `api/oauth_token.py` /
+    `api/session.py` / `api/account.py` / `api/auth_public.py` per gli
+    endpoint). `auth.py` resta `router` + `add_api_route` (~40 righe), così il
+    `done when` del task è verificabile. Da controllare anche la patch
+    `_first_party_oauth_client` in `test_device_auth_api` (probabile no-op).
 
 ## Decisioni necessarie prima di partire
 
