@@ -1048,9 +1048,31 @@ il task è stato fatto male.
     (`test_vapt048` ×2, `test_vapt050`, `test_expired_password_flow`)
     retargettati al modulo nuovo.
     Verifica: suite completa `tests/unit tests/integration` verde, ruff pulito.
-  - **Tappa 3 (prossima)**: CLEAN-09 — estrarre `resolve_pushed_request`,
-    `validate_pkce`, `build_authorization_result` da
-    `api/oauth_authorize.py`.
+  - **Tappa 3 (fatta, 2026-12-06)**: gruppo token fuori dal namespace del router.
+    `get_claim_policy_service()` in `api/dependencies.py` e
+    `Depends(get_refresh_token_service)` (factory già esistente in
+    `admin_services`) sostituiscono la classe passata a mano e
+    `Depends(lambda: RefreshTokenService())`. `TokenContext` porta ora
+    l'istanza (`claim_policy_service`) invece della factory, così i 4 grant
+    non costruiscono più il servizio da soli.
+    **Misura corretta leggendo FastAPI**: 24 delle patch migrate erano già
+    **no-op** — `patch("authglow.api.auth.get_user_storage")` non può
+    colpire un `Depends(...)`, che cattura l'oggetto al momento della
+    decorazione (verificato su `route.dependant.dependencies`). Sono state
+    eliminate (12 `get_user_storage`, 12 `get_jwt_service`); le 12
+    `RefreshTokenService` e le 5 `ClaimPolicyService` erano invece efficaci
+    e sono diventate override. Rimosso lo scaffold morto
+    `_MagicAsyncJWTServiceProxy` dal test DPoP (citava `_real` fuori scope).
+    Le chiamate dirette a `token_endpoint` in `test_auth_api.py` (6) ora
+    passano `claim_policy_service` esplicitamente.
+    `grep 'patch("authglow.api.auth.<Classe>"'` sui test: **55 → 17**
+    (restano sessione e registrazione, tappe 4-5).
+    Verifica: 80 test nei 7 file coinvolti + `test_auth_api`,
+    `test_token_error_envelope`, `test_global_error_handler` verdi; ruff e
+    `ruff format --check` puliti.
+  - **Tappa 4 (prossima)**: sessione — `api/session.py` con `cookie_refresh`,
+    `cookie_logout`, `read_users_me`, `get_my_token`; poi `get_settings_dep`
+    nei test di `test_cookie_auth.py`.
 
 ## Decisioni necessarie prima di partire
 

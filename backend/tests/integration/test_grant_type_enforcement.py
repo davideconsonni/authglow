@@ -8,11 +8,13 @@ the enforcement for every supported branch of the token endpoint.
 
 import base64
 import hashlib
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+
+from authglow.api.admin_services import get_refresh_token_service
 
 GRANTS = ["authorization_code", "client_credentials", "refresh_token"]
 
@@ -102,10 +104,10 @@ def test_registered_grant_passes_the_guard(grant):
     app = _build_app(allowed=True)
     rt_svc = MagicMock()
     rt_svc.validate_and_rotate = AsyncMock(return_value=(None, "invalid refresh token"))
-    with patch("authglow.api.auth.RefreshTokenService", return_value=rt_svc):
-        res = TestClient(app).post(
-            "/oauth2/token", data=_request_data(grant), headers=_basic_headers()
-        )
+    app.dependency_overrides[get_refresh_token_service] = lambda: rt_svc
+    res = TestClient(app).post(
+        "/oauth2/token", data=_request_data(grant), headers=_basic_headers()
+    )
 
     body = res.json()
     assert res.status_code != 400 or body.get("error") != "unauthorized_client", res.text
@@ -118,20 +120,20 @@ def test_refresh_grant_propagates_scope_request():
     app = _build_app(allowed=True)
     rt_svc = MagicMock()
     rt_svc.validate_and_rotate = AsyncMock(return_value=(None, "invalid refresh token"))
-    with patch("authglow.api.auth.RefreshTokenService", return_value=rt_svc):
-        # With an explicit scope request.
-        data = _request_data("refresh_token")
-        data["scope"] = "read"
-        TestClient(app).post("/oauth2/token", data=data, headers=_basic_headers())
-        rt_svc.validate_and_rotate.assert_awaited_once()
-        kwargs = rt_svc.validate_and_rotate.await_args.kwargs
-        assert kwargs["requested_scopes"] == ["read"]
+    app.dependency_overrides[get_refresh_token_service] = lambda: rt_svc
+    # With an explicit scope request.
+    data = _request_data("refresh_token")
+    data["scope"] = "read"
+    TestClient(app).post("/oauth2/token", data=data, headers=_basic_headers())
+    rt_svc.validate_and_rotate.assert_awaited_once()
+    kwargs = rt_svc.validate_and_rotate.await_args.kwargs
+    assert kwargs["requested_scopes"] == ["read"]
 
-        # Without the form field: no narrowing requested.
-        rt_svc.validate_and_rotate.reset_mock()
-        TestClient(app).post(
-            "/oauth2/token", data=_request_data("refresh_token"), headers=_basic_headers()
-        )
-        rt_svc.validate_and_rotate.assert_awaited_once()
-        kwargs = rt_svc.validate_and_rotate.await_args.kwargs
-        assert kwargs["requested_scopes"] is None
+    # Without the form field: no narrowing requested.
+    rt_svc.validate_and_rotate.reset_mock()
+    TestClient(app).post(
+        "/oauth2/token", data=_request_data("refresh_token"), headers=_basic_headers()
+    )
+    rt_svc.validate_and_rotate.assert_awaited_once()
+    kwargs = rt_svc.validate_and_rotate.await_args.kwargs
+    assert kwargs["requested_scopes"] is None

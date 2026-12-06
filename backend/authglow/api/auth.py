@@ -7,6 +7,8 @@ import structlog
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 
+from authglow.api.admin_services import get_refresh_token_service
+from authglow.api.dependencies import get_claim_policy_service
 from authglow.api.oauth_authorize import authorize_post
 from authglow.api.oauth_errors import (
     INVALID_CLIENT,
@@ -247,7 +249,8 @@ async def token_endpoint(
     storage: UserStorage = Depends(get_user_storage),
     jwt_service: JWTService = Depends(get_jwt_service),
     oauth2_service: OAuth2Service = Depends(get_oauth2_service),
-    refresh_token_service: RefreshTokenService = Depends(lambda: RefreshTokenService()),
+    refresh_token_service: RefreshTokenService = Depends(get_refresh_token_service),
+    claim_policy_service: ClaimPolicyService = Depends(get_claim_policy_service),
     audit_service: AuditService = Depends(get_audit_service),
 ):
     """OAuth2 token endpoint - exchanges code for tokens."""
@@ -279,7 +282,7 @@ async def token_endpoint(
         audit_service=audit_service,
         storage=storage,
         settings=settings,
-        claim_policy_factory=ClaimPolicyService,
+        claim_policy_service=claim_policy_service,
     )
 
     handler = _GRANT_HANDLERS.get(grant_type)

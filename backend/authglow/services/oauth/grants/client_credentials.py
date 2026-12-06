@@ -106,7 +106,7 @@ async def handle_client_credentials(
     # policy is consulted with ``user=None`` so RBAC and
     # USER_FIELD rules produce no value (no subject to look
     # up) — only STATIC and JWT_META rules can contribute.
-    claim_policy_service = ctx.claim_policy_factory()
+    claim_policy_service = ctx.claim_policy_service
     extra_claims = await claim_policy_service.build_claims(
         user=None,
         client_id=resolved_client_id,

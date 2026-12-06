@@ -99,7 +99,7 @@ async def handle_refresh_token(
     # first-party policy if the refresh token was issued on
     # a first-party flow) decides which custom claims are
     # embedded.
-    claim_policy_service = ctx.claim_policy_factory()
+    claim_policy_service = ctx.claim_policy_service
     extra_claims = await claim_policy_service.build_claims(
         user,
         client_id=req.client_id,

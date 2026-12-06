@@ -25,6 +25,8 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from authglow.api.admin_services import get_refresh_token_service
+
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -174,6 +176,9 @@ def _build_app_and_storage(
     from authglow.api.oauth_errors import register_oauth2_error_handler
 
     register_oauth2_error_handler(app)
+    # CLEAN-23/D6: the refresh-token service comes from the stable
+    # dependency key, not from patching ``authglow.api.auth``.
+    app.dependency_overrides[get_refresh_token_service] = lambda: refresh_token_service
 
     return (
         app,
@@ -207,7 +212,7 @@ class TestAuthorizationCodeWithClientSecretJwt:
         (
             app,
             storage,
-            jwt_svc,
+            _jwt_svc,
             oauth2_svc,
             _,
             _,
@@ -222,17 +227,7 @@ class TestAuthorizationCodeWithClientSecretJwt:
         )
         http = TestClient(app)
         with (
-            patch("authglow.api.auth.get_user_storage", return_value=storage),
-            patch("authglow.api.auth.get_jwt_service", return_value=jwt_svc),
             patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
-            patch(
-                "authglow.api.auth.RefreshTokenService",
-                return_value=MagicMock(
-                    create_refresh_token=AsyncMock(
-                        return_value=MagicMock(token="rt-fake")
-                    )
-                ),
-            ),
             patch("authglow.services.audit.AuditService", return_value=audit),
         ):
             res = http.post(
@@ -262,8 +257,8 @@ class TestAuthorizationCodeWithClientSecretJwt:
         jwt_plain = "shared-hs256-key"
         (
             app,
-            storage,
-            jwt_svc,
+            _storage,
+            _jwt_svc,
             oauth2_svc,
             _,
             _,
@@ -278,17 +273,7 @@ class TestAuthorizationCodeWithClientSecretJwt:
         )
         http = TestClient(app)
         with (
-            patch("authglow.api.auth.get_user_storage", return_value=storage),
-            patch("authglow.api.auth.get_jwt_service", return_value=jwt_svc),
             patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
-            patch(
-                "authglow.api.auth.RefreshTokenService",
-                return_value=MagicMock(
-                    create_refresh_token=AsyncMock(
-                        return_value=MagicMock(token="rt-fake")
-                    )
-                ),
-            ),
             patch("authglow.services.audit.AuditService", return_value=audit),
         ):
             res = http.post(
@@ -311,8 +296,8 @@ class TestAuthorizationCodeWithClientSecretJwt:
         jwt_plain = "shared-hs256-key"
         (
             app,
-            storage,
-            jwt_svc,
+            _storage,
+            _jwt_svc,
             oauth2_svc,
             _,
             _,
@@ -338,17 +323,7 @@ class TestAuthorizationCodeWithClientSecretJwt:
             "client_assertion": token,
         }
         patches = [
-            patch("authglow.api.auth.get_user_storage", return_value=storage),
-            patch("authglow.api.auth.get_jwt_service", return_value=jwt_svc),
             patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
-            patch(
-                "authglow.api.auth.RefreshTokenService",
-                return_value=MagicMock(
-                    create_refresh_token=AsyncMock(
-                        return_value=MagicMock(token="rt-fake")
-                    )
-                ),
-            ),
             patch("authglow.services.audit.AuditService", return_value=audit),
         ]
         # First call — accepted.
@@ -373,8 +348,8 @@ class TestAuthorizationCodeWithClientSecretJwt:
         jwt_plain = "shared-hs256-key"
         (
             app,
-            storage,
-            jwt_svc,
+            _storage,
+            _jwt_svc,
             oauth2_svc,
             _,
             _,
@@ -389,17 +364,7 @@ class TestAuthorizationCodeWithClientSecretJwt:
         )
         http = TestClient(app)
         with (
-            patch("authglow.api.auth.get_user_storage", return_value=storage),
-            patch("authglow.api.auth.get_jwt_service", return_value=jwt_svc),
             patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
-            patch(
-                "authglow.api.auth.RefreshTokenService",
-                return_value=MagicMock(
-                    create_refresh_token=AsyncMock(
-                        return_value=MagicMock(token="rt-fake")
-                    )
-                ),
-            ),
             patch("authglow.services.audit.AuditService", return_value=audit),
         ):
             res = http.post(
@@ -433,7 +398,7 @@ class TestAuthorizationCodeWithPrivateKeyJwt:
         (
             app,
             storage,
-            jwt_svc,
+            _jwt_svc,
             oauth2_svc,
             _,
             _,
@@ -451,17 +416,7 @@ class TestAuthorizationCodeWithPrivateKeyJwt:
         )
         http = TestClient(app)
         with (
-            patch("authglow.api.auth.get_user_storage", return_value=storage),
-            patch("authglow.api.auth.get_jwt_service", return_value=jwt_svc),
             patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
-            patch(
-                "authglow.api.auth.RefreshTokenService",
-                return_value=MagicMock(
-                    create_refresh_token=AsyncMock(
-                        return_value=MagicMock(token="rt-fake")
-                    )
-                ),
-            ),
             patch("authglow.services.audit.AuditService", return_value=audit),
         ):
             res = http.post(
@@ -487,8 +442,8 @@ class TestAuthorizationCodeWithPrivateKeyJwt:
         jwk = _jwk_dict(priv)
         (
             app,
-            storage,
-            jwt_svc,
+            _storage,
+            _jwt_svc,
             oauth2_svc,
             _,
             _,
@@ -506,17 +461,7 @@ class TestAuthorizationCodeWithPrivateKeyJwt:
         )
         http = TestClient(app)
         with (
-            patch("authglow.api.auth.get_user_storage", return_value=storage),
-            patch("authglow.api.auth.get_jwt_service", return_value=jwt_svc),
             patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
-            patch(
-                "authglow.api.auth.RefreshTokenService",
-                return_value=MagicMock(
-                    create_refresh_token=AsyncMock(
-                        return_value=MagicMock(token="rt-fake")
-                    )
-                ),
-            ),
             patch("authglow.services.audit.AuditService", return_value=audit),
         ):
             res = http.post(
@@ -552,8 +497,8 @@ class TestClientCredentialsWithClientSecretJwt:
         ciphertext = encrypt_client_jwt_key_value(jwt_plain)
         (
             app,
-            storage,
-            jwt_svc,
+            _storage,
+            _jwt_svc,
             oauth2_svc,
             _,
             _,
@@ -572,17 +517,7 @@ class TestClientCredentialsWithClientSecretJwt:
         )
         http = TestClient(app)
         with (
-            patch("authglow.api.auth.get_user_storage", return_value=storage),
-            patch("authglow.api.auth.get_jwt_service", return_value=jwt_svc),
             patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
-            patch(
-                "authglow.api.auth.RefreshTokenService",
-                return_value=MagicMock(
-                    create_refresh_token=AsyncMock(
-                        return_value=MagicMock(token="rt-fake")
-                    )
-                ),
-            ),
             patch("authglow.services.audit.AuditService", return_value=audit),
         ):
             res = http.post(
@@ -618,8 +553,8 @@ class TestClientAssertionTypeEnforced:
         # only accepts the form-encoded client_assertion.
         (
             app,
-            storage,
-            jwt_svc,
+            _storage,
+            _jwt_svc,
             oauth2_svc,
             _,
             _,
@@ -637,17 +572,7 @@ class TestClientAssertionTypeEnforced:
             jti=f"jti-bearer-{time.time_ns()}",
         )
         with (
-            patch("authglow.api.auth.get_user_storage", return_value=storage),
-            patch("authglow.api.auth.get_jwt_service", return_value=jwt_svc),
             patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
-            patch(
-                "authglow.api.auth.RefreshTokenService",
-                return_value=MagicMock(
-                    create_refresh_token=AsyncMock(
-                        return_value=MagicMock(token="rt-fake")
-                    )
-                ),
-            ),
             patch("authglow.services.audit.AuditService", return_value=audit),
         ):
             res = http.post(

@@ -7,6 +7,7 @@ endpoint (CLEAN-23).
 
 from authglow.core import config
 from authglow.core.config import Settings
+from authglow.services.claim_policy import ClaimPolicyService
 
 
 def get_settings_dep() -> Settings:
@@ -19,3 +20,15 @@ def get_settings_dep() -> Settings:
     ``app.dependency_overrides[get_settings_dep]``.
     """
     return config.get_settings()
+
+
+def get_claim_policy_service() -> ClaimPolicyService:
+    """Per-request claim-policy service.
+
+    A dependency instead of a direct ``ClaimPolicyService()`` in the
+    endpoint: the token handlers only see the instance carried by
+    ``TokenContext``, so tests can swap it through
+    ``app.dependency_overrides[get_claim_policy_service]`` without
+    knowing which module owns the endpoint (CLEAN-23).
+    """
+    return ClaimPolicyService()
