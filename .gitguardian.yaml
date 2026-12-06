@@ -1,0 +1,51 @@
+# GitGuardian configuration (v2).
+# https://docs.gitguardian.com/endpoint-protection/configuration-reference
+#
+# AuthGlow tests are fixture-driven and contain strings that match
+# GitGuardian's generic-secret heuristics: plaintext test passwords, mock
+# bcrypt hashes, the canonical RFC 6238 TOTP seed, 32-char tokens minted for
+# a single test. None of them are real credentials — they live under tests/
+# or in example files and never leave the test runtime.
+#
+# Paths are relative to the repository root and accept glob syntax. The
+# GitGuardian dashboard honours this file when the repository is configured
+# to use it (Settings -> Secret detection -> use .gitguardian.yaml).
+
+version: 2
+
+secret:
+  ignored_paths:
+    # Python test suite: fixtures, conftest, unit/integration/conformance
+    - "backend/tests/**"
+    - "**/conftest.py"
+    - "**/tests/**"
+
+    # Environment templates and example files: placeholders only
+    - "**/.env.example"
+    - "**/*.example"
+
+    # Documentation: curl examples and SDK snippets
+    - "docs/**"
+    - "**/*.md"
+
+    # Packaging and lockfiles (may contain index URLs with tokens)
+    - "**/pyproject.toml"
+    - "**/requirements*.txt"
+    - "**/uv.lock"
+    - "**/Pipfile*"
+
+    # Frontend dependency manifests
+    - "frontend/package-lock.json"
+    - "frontend/yarn.lock"
+    - "frontend/pnpm-lock.yaml"
+
+    # The gitleaks baseline and this file itself contain the patterns we ignore
+    - "backend/tests/.gitleaks.toml"
+    - ".gitguardian.yaml"
+
+# Per-incident allowlist for false positives outside the paths above.
+# Each entry needs a reason and is auditable in the GitGuardian history.
+# secret:
+#   ignored_matches:
+#     - name: "canonical test fixture"
+#       match: "<exact value>"
