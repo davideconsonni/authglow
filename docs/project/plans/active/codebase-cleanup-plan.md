@@ -395,6 +395,11 @@ il task è stato fatto male.
     senza spostare le funzioni endpoint fuori dal modulo.
   - Cambiare un blocco per commit, `pytest -n 0` sui file toccati e OpenAPI
     confrontato prima/dopo.
+  - **Tappa 3 (fatta, 2026-12-06)**: il gruppo token esce dal file verso
+    `api/oauth_token.py` (`token`, api-key exchange, `mfa-verify`); misure e
+    migrazione dei test in CLEAN-23 tappa 3 (fase A/B). `auth.py` è a
+    **666 righe**. Restano sessione (refresh/logout/me/my-token) e account
+    (invite/registrazione) per chiudere il task.
 - **Goal**: un file da **2.815 righe** che contiene tre domini distinti.
 - **Stato attuale** (confini reali dei decoratori):
 
@@ -1070,6 +1075,17 @@ il task è stato fatto male.
     Verifica: 80 test nei 7 file coinvolti + `test_auth_api`,
     `test_token_error_envelope`, `test_global_error_handler` verdi; ruff e
     `ruff format --check` puliti.
+  - **Tappa 3, fase B (fatta, 2026-12-06)**: `token_endpoint`,
+    `exchange_api_key_for_token` e `oauth2_mfa_verify` vivono in
+    `api/oauth_token.py` (355 righe) insieme a `_GRANT_HANDLERS`; `auth.py` li
+    registra con `add_api_route` (router piatto) e li ri-esporta in `__all__`,
+    così i 17 import dei test passano ancora da `authglow.api.auth`. OpenAPI
+    confrontato prima/dopo: **identico** (159 path, stessi `operationId`).
+    `auth.py`: 974 → **666 righe**. Unico ritocco ai test: il `patch.dict` di
+    `_GRANT_HANDLERS` in `test_token_endpoint_dispatch` ora punta a
+    `authglow.api.oauth_token`.
+    Verifica: 16 file token/mfa/api-key/auth verdi, ruff e `mypy authglow/`
+    (210 file) puliti.
   - **Tappa 4 (prossima)**: sessione — `api/session.py` con `cookie_refresh`,
     `cookie_logout`, `read_users_me`, `get_my_token`; poi `get_settings_dep`
     nei test di `test_cookie_auth.py`.
