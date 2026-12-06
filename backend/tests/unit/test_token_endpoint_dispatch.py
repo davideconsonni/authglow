@@ -16,10 +16,10 @@ from authglow.services.oauth.types import ClaimsRequestError
 
 
 async def test_authorization_code_claims_error_becomes_json_response(http_request):
-    from authglow.api.auth import token_endpoint
+    from authglow.api.oauth_token import token_endpoint
 
     with patch.dict(
-        "authglow.api.auth._GRANT_HANDLERS",
+        "authglow.api.oauth_token._GRANT_HANDLERS",
         {
             "authorization_code": AsyncMock(
                 side_effect=ClaimsRequestError("Essential claim missing: acr")
