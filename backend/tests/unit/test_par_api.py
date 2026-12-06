@@ -71,10 +71,10 @@ def _call(
         patch.object(par_api, "get_settings", return_value=settings),
         patch.object(
             par_api,
-            "_authenticate_client_at_token_endpoint",
+            "authenticate_client",
             AsyncMock(return_value=resolved_client),
         ),
-        patch.object(par_api, "_enforce_grant_allowed", AsyncMock()),
+        patch.object(par_api, "enforce_grant_allowed", AsyncMock()),
     ):
         out = _run(
             par_api.pushed_authorization_request(

@@ -218,9 +218,8 @@ class FileTrustedDeviceRepository(BaseFileRepository, TrustedDeviceRepository):
         now = utcnow()
         deleted = 0
         for device in devices:
-            if device.expires_at <= now:
-                if await self._delete(self._path_for(device.id)):
-                    deleted += 1
+            if device.expires_at <= now and await self._delete(self._path_for(device.id)):
+                deleted += 1
         return deleted
 
     async def _collect(
@@ -247,8 +246,7 @@ class FileTrustedDeviceRepository(BaseFileRepository, TrustedDeviceRepository):
                 continue
             if user_id is not None and device.user_id != user_id:
                 continue
-            if not include_expired:
-                if device.expires_at <= utcnow():
-                    continue
+            if not include_expired and device.expires_at <= utcnow():
+                continue
             devices.append(device)
         return devices

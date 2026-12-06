@@ -14,7 +14,6 @@ import pytest
 from fastapi import BackgroundTasks, HTTPException
 
 from authglow.api import admin as admin_mod
-from authglow.api import admin_sessions as admin_sessions_mod
 from authglow.api import admin_users as admin_users_mod
 from authglow.core.datetime import utcnow
 from authglow.services.admin_action import AdminActionService
@@ -529,10 +528,13 @@ class TestRevokeRefreshTokenFailure:
         service.get_refresh_token_by_id = AsyncMock(return_value=rt)
         service.revoke_token_by_id = AsyncMock(return_value=False)
         audit = _audit()
-        with patch.object(admin_sessions_mod, "RefreshTokenService", return_value=service):
-            out = await admin_mod.revoke_refresh_token_admin(
-                token_id="t-1", current_user=_admin(), audit_service=audit
-            )
+        out = await admin_mod.revoke_refresh_token_admin(
+            token_id="t-1",
+            current_user=_admin(),
+            audit_service=audit,
+            refresh_token_service=service,
+            user_storage=MagicMock(),
+        )
         assert out["message"] == "Token revoked successfully"
         audit.log_event.assert_not_awaited()
 

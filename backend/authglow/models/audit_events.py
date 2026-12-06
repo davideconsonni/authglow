@@ -143,21 +143,40 @@ class AuditEventType(str, Enum):
             "account_unlocked",
         }:
             return "auth"
-        if self.value.startswith("user_") or self.value.startswith("email_") or self.value.startswith("phone_") or self.value.startswith("profile_") or self.value.startswith("password_") or self.value == "account_deleted":
+        if (
+            self.value.startswith("user_")
+            or self.value.startswith("email_")
+            or self.value.startswith("phone_")
+            or self.value.startswith("profile_")
+            or self.value.startswith("password_")
+            or self.value == "account_deleted"
+        ):
             return "lifecycle"
-        if self.value.startswith("mfa_") or self.value.startswith("backup_code_") or self.value.startswith("passkey_") or self.value.startswith("trusted_device_"):
+        if (
+            self.value.startswith("mfa_")
+            or self.value.startswith("backup_code_")
+            or self.value.startswith("passkey_")
+            or self.value.startswith("trusted_device_")
+        ):
             return "mfa"
-        if self.value.startswith("authorization_code_") or self.value.startswith("access_token_") or self.value.startswith("id_token_") or self.value.startswith("refresh_token_") or self.value in {
-            "token_introspected",
-            "consent_granted",
-            "consent_revoked",
-            "consent_updated",
-            "device_code_created",
-            "device_code_authorized",
-            "device_code_denied",
-            "device_code_expired",
-            "client_credentials_token_issued",
-        }:
+        if (
+            self.value.startswith("authorization_code_")
+            or self.value.startswith("access_token_")
+            or self.value.startswith("id_token_")
+            or self.value.startswith("refresh_token_")
+            or self.value
+            in {
+                "token_introspected",
+                "consent_granted",
+                "consent_revoked",
+                "consent_updated",
+                "device_code_created",
+                "device_code_authorized",
+                "device_code_denied",
+                "device_code_expired",
+                "client_credentials_token_issued",
+            }
+        ):
             return "oauth2"
         if self.value.startswith("admin_"):
             return "admin"

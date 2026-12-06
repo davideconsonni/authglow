@@ -103,7 +103,6 @@ def matrix_app(test_settings, storage, jwt_service, oauth2_service, mfa_service,
     app.dependency_overrides[adv_mod.get_user_storage] = lambda: storage
 
     with ExitStack() as stack:
-        stack.enter_context(patch("authglow.api.auth.get_settings", return_value=test_settings))
         stack.enter_context(patch("authglow.api.oidc.get_settings", return_value=test_settings))
         stack.enter_context(
             patch("authglow.api.oauth2_advanced.get_settings", return_value=test_settings)
@@ -139,7 +138,7 @@ def matrix_app(test_settings, storage, jwt_service, oauth2_service, mfa_service,
         )
         stack.enter_context(patch("authglow.services.user.UserService", return_value=storage))
         stack.enter_context(patch("authglow.api.oidc.AuditService", return_value=mock_audit))
-        stack.enter_context(patch("authglow.api.auth.AuditService", return_value=mock_audit))
+        stack.enter_context(patch("authglow.api.oauth_shared.AuditService", return_value=mock_audit))
         stack.enter_context(
             patch(
                 "authglow.services.auth.token_blacklist.get_token_blacklist_repository",

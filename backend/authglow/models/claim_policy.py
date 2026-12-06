@@ -97,7 +97,6 @@ OIDC_STANDARD_CLAIMS: frozenset[str] = frozenset(
         # --- RFC 9449 (DPoP) ---
         "cnf",
         # --- General JWT / OAuth2 ---
-        "iat",
         "token_type",
     }
 )
@@ -292,20 +291,19 @@ class ClaimRule(BaseModel):
                     "source=CUSTOM takes only custom_resolver/custom_config "
                     "(user_field, value, jwt_meta, api_key_field must all be None)."
                 )
-        if self.source in (ClaimSource.RBAC_ROLES, ClaimSource.RBAC_PERMISSIONS):
-            if (
-                cfg.user_field
-                or cfg.value is not None
-                or cfg.jwt_meta
-                or cfg.api_key_field
-                or cfg.custom_resolver
-                or cfg.custom_config is not None
-            ):
-                raise ValueError(
-                    f"source={self.source.value} takes no source_config "
-                    "fields (user_field, value, jwt_meta, api_key_field, "
-                    "custom_resolver, custom_config must all be None)."
-                )
+        if self.source in (ClaimSource.RBAC_ROLES, ClaimSource.RBAC_PERMISSIONS) and (
+            cfg.user_field
+            or cfg.value is not None
+            or cfg.jwt_meta
+            or cfg.api_key_field
+            or cfg.custom_resolver
+            or cfg.custom_config is not None
+        ):
+            raise ValueError(
+                f"source={self.source.value} takes no source_config "
+                "fields (user_field, value, jwt_meta, api_key_field, "
+                "custom_resolver, custom_config must all be None)."
+            )
         if self.source != ClaimSource.CUSTOM and (
             cfg.custom_resolver or cfg.custom_config is not None
         ):

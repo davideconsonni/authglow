@@ -47,7 +47,7 @@ class PushedAuthorizationRequest(BaseModel):
         """Extract the opaque id from a ``request_uri`` URN, or ``None``."""
         if not request_uri.startswith(REQUEST_URI_PREFIX):
             return None
-        tail = request_uri[len(REQUEST_URI_PREFIX):]
+        tail = request_uri[len(REQUEST_URI_PREFIX) :]
         return tail or None
 
 

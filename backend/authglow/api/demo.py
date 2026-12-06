@@ -22,10 +22,10 @@ from authglow.core.config import get_settings
 from authglow.core.rate_limit import limiter
 from authglow.services.email.demo_mailbox import CapturedEmail, get_demo_mailbox
 
-router = APIRouter(tags=["Demo"])
+router = APIRouter(prefix="/api/demo", tags=["Demo"])
 
 
-@router.get("/api/demo/inbox")
+@router.get("/inbox")
 @limiter.limit("60/minute")
 async def demo_inbox(request: Request, email: str) -> dict:
     """Return the demo mailbox for a recipient address.

@@ -5,6 +5,12 @@
 ### Added
 - Docker images read a `UVICORN_WORKERS` environment variable (default `1`) and pass it to `uvicorn --workers`, so running several worker processes inside one container is an explicit opt-in instead of an undocumented limitation. `docs/internals/architecture/deployment.md` gains a "Process Scaling" section: orchestrator replicas remain the recommended path, and the per-process state that multiplies with workers (in-memory caches, rate-limiter counters, background sweeps) is listed with the configuration to set first.
 
+### Changed
+- Backend OAuth and federation endpoints are split into testable modules without changing behavior: the token endpoint delegates each grant to `services/oauth/grants/*` (860 → 105 lines), `POST /api/oauth2/authorize` is driven by a typed request context (609 → 146 lines), and the federation callback returns its outcome to the router (429 → 125 lines). Protocol errors, audit payloads and redirect shapes are unchanged.
+- `api/auth.py` is now an aggregator: shared OAuth HTTP helpers and `get_current_user` live in `api/oauth_shared.py`, and the authorize endpoint lives in `api/oauth_authorize.py`.
+- Tests inject services through `app.dependency_overrides` or explicit arguments instead of patching class names in router namespaces, so modules can move without rewriting the tests.
+- Type checking is ratcheted: the strict bundle is enforced on `authglow.core` and `authglow.models`, `disallow_untyped_defs` on `authglow.repositories` and `authglow.services`, and `mypy authglow/` is clean.
+
 ### Fixed
 - Per-key asyncio locks guarding concurrent read-modify-write sequences were created once and kept forever, so every new identifier seen by the process (authorization codes, PAR requests, reset tokens, consents — a fresh key per request on the hot paths) permanently grew the process memory. Entries are now removed when the last coroutine holding or waiting on a key leaves. As a side effect, a lock that was contended under one event loop can no longer poison a later loop with `RuntimeError: bound to a different event loop`.
 - Refresh-token rotation under concurrent load no longer corrupts the encrypted token index files: every index update now runs as a single locked, atomic write per file, so `/oauth2/token` no longer returns HTTP 500 when a reader hits a half-written index and freshly issued refresh tokens are no longer silently lost (`invalid_grant` on valid sessions). A damaged or tampered index payload now degrades to the documented empty-index behavior instead of raising a decryption error.

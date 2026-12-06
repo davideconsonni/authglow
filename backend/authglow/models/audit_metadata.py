@@ -32,6 +32,7 @@ class BaseAuditMetadata(BaseModel):
 # Authentication & Session Metadata
 # ============================================================
 
+
 class AuthMetadata(BaseAuditMetadata):
     """Base metadata for authentication events."""
 
@@ -87,6 +88,7 @@ class AccountLockMetadata(BaseAuditMetadata):
 # ============================================================
 # User Lifecycle & Profile Metadata
 # ============================================================
+
 
 class LifecycleMetadata(BaseAuditMetadata):
     """Base metadata for lifecycle events."""
@@ -165,6 +167,7 @@ class AccountDeletedMetadata(LifecycleMetadata):
 # ============================================================
 # MFA, Passkeys, Trusted Devices Metadata
 # ============================================================
+
 
 class MFAMetadata(BaseAuditMetadata):
     """Base metadata for MFA events."""
@@ -250,6 +253,7 @@ class TrustedDeviceMetadata(BaseAuditMetadata):
 # ============================================================
 # OAuth2/OIDC Protocol Metadata
 # ============================================================
+
 
 class OAuth2BaseMetadata(BaseAuditMetadata):
     """Base metadata for OAuth2 events."""
@@ -340,7 +344,9 @@ class DeviceCodeMetadata(OAuth2BaseMetadata):
 class ClientCredentialsMetadata(OAuth2BaseMetadata):
     """Metadata for client credentials grant."""
 
-    client_auth_method: str  # client_secret_basic, client_secret_post, private_key_jwt, client_secret_jwt
+    client_auth_method: (
+        str  # client_secret_basic, client_secret_post, private_key_jwt, client_secret_jwt
+    )
     # Issuance details (same as TokenIssuedMetadata — the validator
     # dispatches this event to this schema, so the fields live here).
     token_id: Optional[str] = None
@@ -353,6 +359,7 @@ class ClientCredentialsMetadata(OAuth2BaseMetadata):
 # ============================================================
 # Admin Actions Metadata
 # ============================================================
+
 
 class AdminActionMetadata(BaseAuditMetadata):
     """Base metadata for admin actions."""
@@ -415,6 +422,7 @@ class AdminRoleMetadata(AdminActionMetadata):
 # API Key Metadata
 # ============================================================
 
+
 class APIKeyMetadata(BaseAuditMetadata):
     """Base metadata for API key events."""
 
@@ -456,6 +464,7 @@ class APIKeyRotatedMetadata(APIKeyMetadata):
 # ============================================================
 # Security & Anomaly Metadata
 # ============================================================
+
 
 class SecurityEventMetadata(BaseAuditMetadata):
     """Base metadata for security events."""
@@ -503,6 +512,7 @@ class RateLimitExceededMetadata(SecurityEventMetadata):
 # ============================================================
 # Federation Metadata
 # ============================================================
+
 
 class FederationMetadata(BaseAuditMetadata):
     """Base metadata for federated identity events."""

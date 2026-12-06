@@ -264,8 +264,6 @@ class EmailVerificationService:
 
 
 def _default_repository(settings: Settings) -> EmailVerificationRepository:
-    from authglow.repositories.file.email_verification import (
-        FileEmailVerificationRepository,
-    )
+    from authglow.repositories.dependencies import get_email_verification_repository
 
-    return FileEmailVerificationRepository(settings)
+    return get_email_verification_repository(settings=settings)

@@ -1,6 +1,7 @@
 """Configuration management for AuthGlow."""
 
 import asyncio
+import contextlib
 import os
 import secrets
 import warnings
@@ -18,15 +19,16 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # lives in ``authglow.repositories.file.keystore``; we re-export
 # via module-level ``__getattr__`` to avoid the circular import
 # (the repository imports from ``authglow.repositories.file.base``
-# which imports from this module).
+# which imports from this module). The three private names are only
+# bound at first access, so F822 has nothing to see at import time.
 __all__ = [  # noqa: F822
-    "Settings",
-    "get_settings",
-    "get_or_generate_keyring",
-    "get_or_generate_setup_token",
     "_KEYRING_FILENAME",
+    "Settings",
     "_generate_key_pair",
     "_new_kid",
+    "get_or_generate_keyring",
+    "get_or_generate_setup_token",
+    "get_settings",
 ]
 
 
@@ -124,14 +126,11 @@ def get_or_generate_keyring(
             pool.submit(asyncio.run, _run()).result()
     finally:
         if previous_loop is not None:
-            try:
+            # The previous loop may already be closed (e.g. the conftest's
+            # ``_ensure_event_loop`` created and closed it in the same test):
+            # nothing to restore in that case.
+            with contextlib.suppress(RuntimeError):
                 asyncio.set_event_loop(previous_loop)
-            except RuntimeError:
-                # The previous loop is already closed (e.g. the
-                # conftest's ``_ensure_event_loop`` created and
-                # closed it in the same test). Nothing to
-                # restore.
-                pass
 
 
 def get_or_generate_setup_token(keys_dir: str) -> str:
@@ -177,10 +176,8 @@ def get_or_generate_setup_token(keys_dir: str) -> str:
         tmp_file.write_text(new_token, encoding="utf-8")
         os.replace(tmp_file, token_file)
     except OSError:
-        try:
+        with contextlib.suppress(OSError):
             tmp_file.unlink()
-        except OSError:
-            pass
         raise
 
     structlog.get_logger("authglow.setup").warning(
@@ -234,7 +231,7 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 30
     refresh_token_expire_days: int = 7
 
-    def __init__(self, **values):
+    def __init__(self, **values: Any) -> None:
         super().__init__(**values)
         get_or_generate_keyring(
             self.keys_dir,
@@ -252,6 +249,7 @@ class Settings(BaseSettings):
                 "Set cors_allowed_headers to explicit comma-separated headers such as "
                 "'Authorization, Content-Type, X-Requested-With, Accept'.",
                 UserWarning,
+                stacklevel=2,
             )
 
     # Server Settings
@@ -622,6 +620,7 @@ class Settings(BaseSettings):
                 "SECRET_KEY appears to be a placeholder (e.g. 'change-in-production'). "
                 "Generate a real cryptographic key with: openssl rand -hex 32",
                 UserWarning,
+                stacklevel=2,
             )
         return v
 
@@ -657,11 +656,12 @@ class Settings(BaseSettings):
                 "full API surface without authentication — make sure this "
                 "deployment is not internet-facing.",
                 UserWarning,
+                stacklevel=2,
             )
         return data
 
     @model_validator(mode="after")
-    def _validate_debug_not_enabled_in_production(self):
+    def _validate_debug_not_enabled_in_production(self) -> "Settings":
         if self.is_production and self.debug:
             raise ValueError(
                 "DEBUG must be 'false' when app_env is 'production'. "
@@ -677,14 +677,14 @@ class Settings(BaseSettings):
         return v.lower() if isinstance(v, str) else v
 
     @model_validator(mode="after")
-    def _validate_auth_cookie_policy(self):
+    def _validate_auth_cookie_policy(self) -> "Settings":
         """Reject unsafe or internally inconsistent cookie policies."""
         if self.auth_cookie_samesite == "none" and not self.auth_cookie_secure:
             raise ValueError("AUTH_COOKIE_SAMESITE=none requires HTTPS and Secure cookies")
         return self
 
     @model_validator(mode="after")
-    def _validate_secret_key_for_environment(self):
+    def _validate_secret_key_for_environment(self) -> "Settings":
         """Hard-fail in production if SECRET_KEY is a known placeholder.
 
         A UserWarning is too easy to miss in production logs — for an
@@ -718,7 +718,7 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
-    def _validate_oauth2_defaults_for_production(self):
+    def _validate_oauth2_defaults_for_production(self) -> "Settings":
         """Hard-fail in production if OAuth2 client credentials use known defaults.
 
         The default client-id / client-secret are public knowledge. In production,
@@ -759,7 +759,7 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
-    def _validate_passkey_defaults_for_production(self):
+    def _validate_passkey_defaults_for_production(self) -> "Settings":
         """VAPT-069: hard-fail in production on localhost passkey defaults.
 
         ``passkey_rp_id`` / ``passkey_origin`` default to localhost
@@ -798,7 +798,7 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
-    def _validate_cors_wildcard_credentials(self):
+    def _validate_cors_wildcard_credentials(self) -> "Settings":
         """Fail fast in production on CORS wildcard origins + credentials.
 
         Starlette's CORSMiddleware with ``allowed_origins=["*"]`` and
@@ -832,7 +832,7 @@ class Settings(BaseSettings):
             )
         return self
 
-    def get_storage_options(self) -> dict:
+    def get_storage_options(self) -> dict[str, object]:
         """Get storage options based on backend."""
         options: dict[str, object] = {}
 
@@ -849,32 +849,35 @@ class Settings(BaseSettings):
             if self.google_application_credentials:
                 options = {"token": self.google_application_credentials}
 
-        elif self.storage_backend == "abfs":
-            if self.azure_storage_account_name and self.azure_storage_account_key:
-                options = {
-                    "account_name": self.azure_storage_account_name,
-                    "account_key": self.azure_storage_account_key,
-                }
+        elif (
+            self.storage_backend == "abfs"
+            and self.azure_storage_account_name
+            and self.azure_storage_account_key
+        ):
+            options = {
+                "account_name": self.azure_storage_account_name,
+                "account_key": self.azure_storage_account_key,
+            }
 
         return options
 
-    def get_cors_origins(self) -> list:
+    def get_cors_origins(self) -> list[str]:
         """Get CORS allowed origins as a list."""
         if self.cors_allowed_origins == "*":
             return ["*"]
         return [origin.strip() for origin in self.cors_allowed_origins.split(",") if origin.strip()]
 
-    def get_cors_methods(self) -> list:
+    def get_cors_methods(self) -> list[str]:
         """Get CORS allowed methods as a list."""
         return [method.strip() for method in self.cors_allowed_methods.split(",") if method.strip()]
 
-    def get_cors_headers(self) -> list:
+    def get_cors_headers(self) -> list[str]:
         """Get CORS allowed headers as a list."""
         if self.cors_allowed_headers == "*":
             return ["*"]
         return [header.strip() for header in self.cors_allowed_headers.split(",") if header.strip()]
 
-    def get_trusted_proxies(self) -> list:
+    def get_trusted_proxies(self) -> list[str]:
         """Get trusted proxy IPs/CIDR ranges as a list."""
         if not self.trusted_proxies:
             return []

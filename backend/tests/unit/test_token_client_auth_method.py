@@ -1,9 +1,9 @@
 """Strict ``token_endpoint_auth_method`` enforcement at the token endpoint.
 
-Direct tests for ``_authenticate_client_at_token_endpoint`` (auth.py):
-exactly one method per request, and the method must match the
-registration. Service-level matrix lives in
-``tests/unit/test_oauth2.py::TestVerifyClientStrictMethod``.
+Direct tests for ``authenticate_client``
+(``services/oauth/client_auth.py``): exactly one method per request,
+and the method must match the registration. Service-level matrix lives
+in ``tests/unit/test_oauth2.py::TestVerifyClientStrictMethod``.
 """
 
 import asyncio
@@ -41,17 +41,13 @@ def _run(coro):
 
 class TestAuthenticateClientStrictMethod:
     def _auth(self, svc, **kwargs):
-        from authglow.api import auth as auth_mod
+        from authglow.services.oauth import client_auth
 
-        with patch.object(auth_mod, "get_settings") as mock_settings:
+        with patch.object(client_auth, "get_settings") as mock_settings:
             from authglow.core.config import get_settings as _real
 
             mock_settings.return_value = _real()
-            return _run(
-                auth_mod._authenticate_client_at_token_endpoint(
-                    MagicMock(), svc, **kwargs
-                )
-            )
+            return _run(client_auth.authenticate_client(svc, **kwargs))
 
     def test_basic_via_basic_header_ok(self, test_settings):
         svc = _service(_client("client_secret_basic"))

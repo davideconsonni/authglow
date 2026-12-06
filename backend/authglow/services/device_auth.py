@@ -42,11 +42,11 @@ class DeviceAuthorizationService:
         self.audit_service = AuditService()
 
     def _default_repository(self) -> DeviceAuthorizationRepository:
-        from authglow.repositories.file.device_authorization import (
-            FileDeviceAuthorizationRepository,
+        from authglow.repositories.dependencies import (
+            get_device_authorization_repository,
         )
 
-        return FileDeviceAuthorizationRepository(settings=self.settings)
+        return get_device_authorization_repository(settings=self.settings)
 
     @staticmethod
     def _generate_user_code() -> str:

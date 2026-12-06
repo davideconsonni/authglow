@@ -2,7 +2,7 @@
 
 import secrets
 from datetime import datetime
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
@@ -43,13 +43,13 @@ class TokenData(BaseModel):
     # T.3 / RFC 9449 / RFC 7800: ``cnf`` confirmation claim binds the
     # token to a specific key. Present for DPoP-bound tokens
     # (e.g. ``{"jkt": "<thumbprint>"}``). ``None`` for legacy bearer.
-    cnf: Optional[dict] = None
+    cnf: Optional[Dict[str, Any]] = None
     # All other claims emitted by the claim policy land here as
     # a free-form dict so the consumer (resource server, UI)
     # can iterate over them without the JWT layer having to
     # model each one. Reserved claims (iss, sub, exp, ...) are
     # kept on the typed fields above and never duplicated.
-    extra_claims: Optional[dict] = None
+    extra_claims: Optional[Dict[str, Any]] = None
 
 
 class AuthorizationCode(BaseModel):
@@ -82,7 +82,7 @@ class AuthorizationCode(BaseModel):
     # ``/oauth2/userinfo`` endpoint applies the ``userinfo``
     # portion. ``None`` when the client did not send a
     # ``claims`` parameter (the legacy / common case).
-    requested_claims: Optional[dict] = None
+    requested_claims: Optional[Dict[str, Any]] = None
 
 
 class DeviceAuthorization(BaseModel):

@@ -80,9 +80,7 @@ def require_user_with_permission(
         current_user: User = Depends(get_current_user),
     ) -> User:
         checker = PermissionChecker(
-            required_permissions=[permission]
-            if isinstance(permission, str)
-            else list(permission)
+            required_permissions=[permission] if isinstance(permission, str) else list(permission)
         )
         await checker(request, credentials)
         return current_user

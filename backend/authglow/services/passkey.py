@@ -108,7 +108,7 @@ class PasskeyService:
         """Delete a passkey."""
         return await self._passkey_repo.delete(user_id, credential_id)
 
-    async def update_passkey_usage(self, user_id: str, credential_id: str, sign_count: int):
+    async def update_passkey_usage(self, user_id: str, credential_id: str, sign_count: int) -> None:
         """Update passkey last used time and sign count.
 
         Protected by a named lock to prevent concurrent sign_count
@@ -142,7 +142,7 @@ class PasskeyService:
         """Get and validate a challenge (auto-deletes expired)."""
         return await self._challenge_repo.get(challenge_str)
 
-    async def delete_challenge(self, challenge_str: str):
+    async def delete_challenge(self, challenge_str: str) -> None:
         """Delete a challenge after use."""
         await self._challenge_repo.delete(challenge_str)
 

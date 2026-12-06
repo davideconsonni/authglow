@@ -7,12 +7,14 @@ repository backed by the real FileClientClaimPolicyRepository
 """
 
 import asyncio
-from unittest.mock import AsyncMock, MagicMock, patch
+import contextlib
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from authglow.api.claim_policy import get_api_key_service, get_client_storage
 from authglow.api.claim_policy import router as claim_policy_router
 from authglow.models.api_key import APIKey
 from authglow.models.claim_policy import (
@@ -55,6 +57,38 @@ def _make_api_key(key_id: str = "test-key-1") -> APIKey:
     )
 
 
+def _provide(value):
+    """Zero-argument dependency override (FastAPI inspects the signature)."""
+
+    def _dependency():
+        return value
+
+    return _dependency
+
+
+@contextlib.contextmanager
+def _api_key_service(http_client, api_key):
+    """Override the API-key service factory for the block."""
+    service = MagicMock()
+    service.get_key = AsyncMock(return_value=api_key)
+    http_client.app.dependency_overrides[get_api_key_service] = _provide(service)
+    try:
+        yield service
+    finally:
+        http_client.app.dependency_overrides.pop(get_api_key_service, None)
+
+
+@contextlib.contextmanager
+def _client_storage(http_client, client):
+    """Override the OAuth2 client-storage factory for the block."""
+    storage = MagicMock()
+    storage.get_client = AsyncMock(return_value=client)
+    http_client.app.dependency_overrides[get_client_storage] = _provide(storage)
+    try:
+        yield storage
+    finally:
+        http_client.app.dependency_overrides.pop(get_client_storage, None)
+
 @pytest.fixture
 def admin_client(admin_user_with_role, admin_auth_headers):
     """A FastAPI ``TestClient`` authenticated as the persisted RBAC
@@ -62,15 +96,11 @@ def admin_client(admin_user_with_role, admin_auth_headers):
     app = FastAPI()
     app.include_router(claim_policy_router)
     return TestClient(app, headers=admin_auth_headers)
-    return TestClient(app)
 
 
 class TestGetApiKeyClaimPolicy:
     def test_returns_404_when_key_not_found(self, admin_client, test_settings):
-        with patch(
-            "authglow.api.claim_policy.APIKeyService"
-        ) as MockService:
-            MockService.return_value.get_key = AsyncMock(return_value=None)
+        with _api_key_service(admin_client, None):
             resp = admin_client.get(
                 "/api/admin/api-keys/nonexistent/claim-policy"
             )
@@ -79,12 +109,7 @@ class TestGetApiKeyClaimPolicy:
     def test_returns_default_payload_for_existing_key_without_policy(
         self, admin_client, test_settings
     ):
-        with patch(
-            "authglow.api.claim_policy.APIKeyService"
-        ) as MockService:
-            MockService.return_value.get_key = AsyncMock(
-                return_value=_make_api_key("k-no-policy")
-            )
+        with _api_key_service(admin_client, _make_api_key("k-no-policy")):
             resp = admin_client.get(
                 "/api/admin/api-keys/k-no-policy/claim-policy"
             )
@@ -109,12 +134,7 @@ class TestGetApiKeyClaimPolicy:
         no policy is saved, the admin must see an empty
         "Current Rules" list — not the system defaults
         masquerading as user rules."""
-        with patch(
-            "authglow.api.claim_policy.OAuth2ClientStorage"
-        ) as MockStorage:
-            MockStorage.return_value.get_client = AsyncMock(
-                return_value=_make_oauth_client("c-no-policy")
-            )
+        with _client_storage(admin_client, _make_oauth_client("c-no-policy")):
             resp = admin_client.get(
                 "/api/admin/oauth-clients/c-no-policy/claim-policy"
             )
@@ -129,12 +149,7 @@ class TestGetApiKeyClaimPolicy:
     ):
         from authglow.models.api_key_claim_policy import APIKeyClaimPolicy
 
-        with patch(
-            "authglow.api.claim_policy.APIKeyService"
-        ) as MockService:
-            MockService.return_value.get_key = AsyncMock(
-                return_value=_make_api_key("k-saved")
-            )
+        with _api_key_service(admin_client, _make_api_key("k-saved")):
             saved = APIKeyClaimPolicy(
                 api_key_id="k-saved",
                 rules=[
@@ -166,12 +181,7 @@ class TestGetApiKeyClaimPolicy:
 
 class TestPutApiKeyClaimPolicy:
     def test_put_replaces_saved_policy(self, admin_client, test_settings):
-        with patch(
-            "authglow.api.claim_policy.APIKeyService"
-        ) as MockService:
-            MockService.return_value.get_key = AsyncMock(
-                return_value=_make_api_key("k-put")
-            )
+        with _api_key_service(admin_client, _make_api_key("k-put")):
             body = {
                 "rules": [
                     {
@@ -195,12 +205,7 @@ class TestPutApiKeyClaimPolicy:
             )
 
     def test_put_with_empty_rules_deletes_saved(self, admin_client, test_settings):
-        with patch(
-            "authglow.api.claim_policy.APIKeyService"
-        ) as MockService:
-            MockService.return_value.get_key = AsyncMock(
-                return_value=_make_api_key("k-empty")
-            )
+        with _api_key_service(admin_client, _make_api_key("k-empty")):
             from authglow.services.claim_policy import ClaimPolicyService
 
             svc = ClaimPolicyService()
@@ -220,12 +225,7 @@ class TestPutApiKeyClaimPolicy:
             assert data["is_custom"] is False
 
     def test_put_rejects_non_uri_claim_name(self, admin_client):
-        with patch(
-            "authglow.api.claim_policy.APIKeyService"
-        ) as MockService:
-            MockService.return_value.get_key = AsyncMock(
-                return_value=_make_api_key("k-bad")
-            )
+        with _api_key_service(admin_client, _make_api_key("k-bad")):
             body = {
                 "rules": [
                     {
@@ -242,12 +242,7 @@ class TestPutApiKeyClaimPolicy:
             assert resp.status_code == 422
 
     def test_put_rejects_unknown_source(self, admin_client):
-        with patch(
-            "authglow.api.claim_policy.APIKeyService"
-        ) as MockService:
-            MockService.return_value.get_key = AsyncMock(
-                return_value=_make_api_key("k-bad-source")
-            )
+        with _api_key_service(admin_client, _make_api_key("k-bad-source")):
             body = {
                 "rules": [
                     {
@@ -263,12 +258,7 @@ class TestPutApiKeyClaimPolicy:
             assert resp.status_code == 422
 
     def test_put_rejects_duplicate_claim_names(self, admin_client):
-        with patch(
-            "authglow.api.claim_policy.APIKeyService"
-        ) as MockService:
-            MockService.return_value.get_key = AsyncMock(
-                return_value=_make_api_key("k-dup")
-            )
+        with _api_key_service(admin_client, _make_api_key("k-dup")):
             body = {
                 "rules": [
                     {
@@ -293,12 +283,7 @@ class TestPutApiKeyClaimPolicy:
     def test_put_accepts_api_key_field_source(self, admin_client):
         """The new ``api_key_field`` source is valid (covered
         by the model validator) — the API accepts it."""
-        with patch(
-            "authglow.api.claim_policy.APIKeyService"
-        ) as MockService:
-            MockService.return_value.get_key = AsyncMock(
-                return_value=_make_api_key("k-api-key-source")
-            )
+        with _api_key_service(admin_client, _make_api_key("k-api-key-source")):
             body = {
                 "rules": [
                     {
@@ -318,12 +303,7 @@ class TestPutApiKeyClaimPolicy:
 
 class TestDeleteApiKeyClaimPolicy:
     def test_delete_removes_saved_policy(self, admin_client, test_settings):
-        with patch(
-            "authglow.api.claim_policy.APIKeyService"
-        ) as MockService:
-            MockService.return_value.get_key = AsyncMock(
-                return_value=_make_api_key("k-del")
-            )
+        with _api_key_service(admin_client, _make_api_key("k-del")):
             from authglow.services.claim_policy import ClaimPolicyService
 
             svc = ClaimPolicyService()
@@ -347,22 +327,14 @@ class TestDeleteApiKeyClaimPolicy:
             assert resp.json()["is_custom"] is False
 
     def test_delete_when_no_saved_is_idempotent_204(self, admin_client):
-        with patch(
-            "authglow.api.claim_policy.APIKeyService"
-        ) as MockService:
-            MockService.return_value.get_key = AsyncMock(
-                return_value=_make_api_key("k-del-empty")
-            )
+        with _api_key_service(admin_client, _make_api_key("k-del-empty")):
             resp = admin_client.delete(
                 "/api/admin/api-keys/k-del-empty/claim-policy"
             )
             assert resp.status_code == 204
 
     def test_delete_unknown_key_is_404(self, admin_client):
-        with patch(
-            "authglow.api.claim_policy.APIKeyService"
-        ) as MockService:
-            MockService.return_value.get_key = AsyncMock(return_value=None)
+        with _api_key_service(admin_client, None):
             resp = admin_client.delete(
                 "/api/admin/api-keys/does-not-exist/claim-policy"
             )
@@ -403,12 +375,7 @@ class TestApiKeyBuildClaimsReplace:
     ) -> None:
         from authglow.services.claim_policy import ClaimPolicyService
 
-        with patch(
-            "authglow.api.claim_policy.APIKeyService"
-        ) as MockService:
-            MockService.return_value.get_key = AsyncMock(
-                return_value=self._mock_key("k-clean")
-            )
+        with _api_key_service(admin_client, self._mock_key("k-clean")):
 
             svc = ClaimPolicyService()
             from authglow.models.user import User
@@ -440,12 +407,7 @@ class TestApiKeyBuildClaimsReplace:
     ) -> None:
         from authglow.services.claim_policy import ClaimPolicyService
 
-        with patch(
-            "authglow.api.claim_policy.APIKeyService"
-        ) as MockService:
-            MockService.return_value.get_key = AsyncMock(
-                return_value=self._mock_key("k-rule")
-            )
+        with _api_key_service(admin_client, self._mock_key("k-rule")):
 
             svc = ClaimPolicyService()
             from authglow.models.user import User

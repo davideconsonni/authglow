@@ -121,9 +121,7 @@ class TokenBlacklist:
 
         # Cache miss: ask the repository. ``exists`` is sync on
         # purpose; the File impl does an ``os.path.isfile``.
-        if not self._repository.exists(jti):
-            return False
-
+        #
         # The on-disk file exists but its ``expires_at`` is unknown
         # without an async read, and this hot path is sync by
         # protocol — no re-hydration is scheduled from here. We
@@ -131,7 +129,7 @@ class TokenBlacklist:
         # another instance is never missed; the entry joins the
         # cache at the next ``startup_hydrate`` (or via a local
         # ``revoke``), and until then every check pays one stat().
-        return True
+        return self._repository.exists(jti)
 
     async def cleanup_expired(self) -> int:
         """Delete expired entries from disk and prune the in-memory cache.

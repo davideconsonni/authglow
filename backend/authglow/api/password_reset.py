@@ -31,7 +31,7 @@ from authglow.services.user import UserService
 # Back-compat alias for Fase 21 transition window
 UserStorage = UserService
 
-router = APIRouter()
+router = APIRouter(tags=["Password Reset"])
 
 settings = get_settings()
 
@@ -106,7 +106,7 @@ async def request_password_reset(
     await reset_service.revoke_user_tokens(user.id)
 
     # Create new reset token
-    token, plaintext_token, reset_code = await reset_service.create_reset_token(
+    token, _plaintext_token, reset_code = await reset_service.create_reset_token(
         user_id=user.id,
         email=user.email,
         ip_address=request.client.host if request.client else None,
@@ -238,6 +238,7 @@ async def change_expired_password(
     other password setter, and clears the ``password_expired`` flag via
     ``set_password(require_change=False)``.
     """
+
     async def _reject_invalid_credentials() -> NoReturn:
         await audit_service.log_event(
             event_type="expired_password_change_failed",
@@ -314,9 +315,7 @@ async def list_password_resets(
     reset_service: PasswordResetService = Depends(get_reset_service),
 ):
     """List all password reset tokens (requires sessions.manage or view-only admin.read).."""
-    if not await user_has_any_permission(
-        current_user.id, ["sessions.manage", "admin.read"]
-    ):
+    if not await user_has_any_permission(current_user.id, ["sessions.manage", "admin.read"]):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
 
     tokens = await reset_service.list_all_tokens(
@@ -337,9 +336,7 @@ async def list_user_password_resets(
     reset_service: PasswordResetService = Depends(get_reset_service),
 ):
     """List password reset tokens for a specific user (requires sessions.manage or view-only admin.read).."""
-    if not await user_has_any_permission(
-        current_user.id, ["sessions.manage", "admin.read"]
-    ):
+    if not await user_has_any_permission(current_user.id, ["sessions.manage", "admin.read"]):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
 
     tokens = await reset_service.list_user_tokens(user_id, active_only=active_only)
@@ -434,9 +431,7 @@ async def get_password_reset_stats(
     reset_service: PasswordResetService = Depends(get_reset_service),
 ):
     """Get password reset statistics (requires sessions.manage or view-only admin.read).."""
-    if not await user_has_any_permission(
-        current_user.id, ["sessions.manage", "admin.read"]
-    ):
+    if not await user_has_any_permission(current_user.id, ["sessions.manage", "admin.read"]):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
 
     stats = await reset_service.get_stats()

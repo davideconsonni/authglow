@@ -119,9 +119,7 @@ class FileWebhookRepository(BaseFileRepository, WebhookRepository):
     # Protocol: update
     # ------------------------------------------------------------------
 
-    async def update(
-        self, webhook_id: str, updates: Dict[str, Any]
-    ) -> Optional[WebhookEndpoint]:
+    async def update(self, webhook_id: str, updates: Dict[str, Any]) -> Optional[WebhookEndpoint]:
         """Apply the given non-``None`` field updates and persist.
 
         Returns the updated webhook, or ``None`` if it was missing.
@@ -138,9 +136,7 @@ class FileWebhookRepository(BaseFileRepository, WebhookRepository):
                 setattr(webhook, key, value)
         webhook.updated_at = utcnow()
 
-        await self._write_json(
-            self._webhook_path(webhook_id), self._encrypt_webhook(webhook)
-        )
+        await self._write_json(self._webhook_path(webhook_id), self._encrypt_webhook(webhook))
         return webhook
 
     # ------------------------------------------------------------------
@@ -185,9 +181,7 @@ class FileWebhookDeliveryRepository(BaseFileRepository, WebhookDeliveryRepositor
         doc["deliveries"] = doc["deliveries"][:MAX_DELIVERIES_PER_ENDPOINT]
         await self._write_json(path, doc)
 
-    async def list_for_webhook(
-        self, webhook_id: str, limit: int = 20
-    ) -> List[WebhookDelivery]:
+    async def list_for_webhook(self, webhook_id: str, limit: int = 20) -> List[WebhookDelivery]:
         path = await self._deliveries_path(webhook_id)
         raw = await self._read_json(path)
         if not isinstance(raw, dict) or not isinstance(raw.get("deliveries"), list):

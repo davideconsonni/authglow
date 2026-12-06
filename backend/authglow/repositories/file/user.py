@@ -336,11 +336,10 @@ class FileUserRepository(BaseFileRepository, UserRepository):
             user.last_login is None or user.last_login < last_login_after
         ):
             return False
-        if last_login_before is not None and (
-            user.last_login is None or user.last_login > last_login_before
-        ):
-            return False
-        return True
+        return not (
+            last_login_before is not None
+            and (user.last_login is None or user.last_login > last_login_before)
+        )
 
     async def count(self) -> int:
         """Return the total number of users.

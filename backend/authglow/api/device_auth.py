@@ -9,7 +9,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from pydantic import BaseModel
 
-from authglow.api.auth import get_current_user  # noqa: E402
+from authglow.api.auth import get_current_user
 from authglow.api.oauth_errors import (
     INVALID_CLIENT,
     INVALID_SCOPE,

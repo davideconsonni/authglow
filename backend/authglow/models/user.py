@@ -1,7 +1,7 @@
 """User data models."""
 
 from datetime import datetime
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
@@ -30,7 +30,7 @@ class User(BaseModel):
     last_name: Optional[str] = None
     phone: Optional[str] = None
     avatar_url: Optional[str] = None
-    address: Optional[dict] = None
+    address: Optional[Dict[str, Any]] = None
 
     # OAuth2 related
     scopes: List[str] = Field(default_factory=list)

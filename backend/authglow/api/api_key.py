@@ -33,7 +33,7 @@ from authglow.services.user import UserService
 # Back-compat alias for Fase 21 transition window
 UserStorage = UserService
 
-router = APIRouter()
+router = APIRouter(tags=["API Keys"])
 
 
 class RotateSecretChallenge(BaseModel):
@@ -64,7 +64,7 @@ async def create_api_key(
     The API key secret will only be shown once, so save it securely!
     """
     if key_data.user_email:
-        if (not await user_has_permission(current_user.id, "users.manage")):
+        if not await user_has_permission(current_user.id, "users.manage"):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Requires the users.manage permission to create API keys for other users",
@@ -99,7 +99,7 @@ async def create_api_key(
             key_name=api_key.name,
             scopes=api_key.scopes,
             created_by=current_user.id,
-            expires_at=api_key.expires_at if hasattr(api_key, 'expires_at') else None,
+            expires_at=api_key.expires_at if hasattr(api_key, "expires_at") else None,
         ),
         ip_address=request.client.host if request.client else None,
     )
@@ -140,7 +140,9 @@ async def get_api_key(
         raise HTTPException(status_code=404, detail="API key not found")
 
     # Check ownership
-    if api_key.user_id != current_user.id and (not await user_has_permission(current_user.id, "keys.manage")):
+    if api_key.user_id != current_user.id and (
+        not await user_has_permission(current_user.id, "keys.manage")
+    ):
         raise HTTPException(status_code=403, detail="Not authorized to view this key")
 
     # Enrich with user email
@@ -169,7 +171,9 @@ async def update_api_key(
         raise HTTPException(status_code=404, detail="API key not found")
 
     # Check ownership
-    if api_key.user_id != current_user.id and (not await user_has_permission(current_user.id, "keys.manage")):
+    if api_key.user_id != current_user.id and (
+        not await user_has_permission(current_user.id, "keys.manage")
+    ):
         raise HTTPException(status_code=403, detail="Not authorized to update this key")
 
     # Update
@@ -215,7 +219,9 @@ async def revoke_api_key(
         raise HTTPException(status_code=404, detail="API key not found")
 
     # Check ownership
-    if api_key.user_id != current_user.id and (not await user_has_permission(current_user.id, "keys.manage")):
+    if api_key.user_id != current_user.id and (
+        not await user_has_permission(current_user.id, "keys.manage")
+    ):
         raise HTTPException(status_code=403, detail="Not authorized to revoke this key")
 
     # Revoke
@@ -256,10 +262,10 @@ async def request_delete_api_key_challenge(
     api_key = await api_key_service.get_key(key_id)
     if not api_key:
         raise HTTPException(status_code=404, detail="API key not found")
-    if api_key.user_id != current_user.id and (not await user_has_permission(current_user.id, "keys.manage")):
-        raise HTTPException(
-            status_code=403, detail="Not authorized to delete this key"
-        )
+    if api_key.user_id != current_user.id and (
+        not await user_has_permission(current_user.id, "keys.manage")
+    ):
+        raise HTTPException(status_code=403, detail="Not authorized to delete this key")
 
     issued = issue_challenge(key_id, SafewordPurpose.API_KEY_DELETE)
     return RotateSecretChallenge(
@@ -281,9 +287,7 @@ async def delete_api_key(
 ):
     """Permanently delete an API key. Requires a valid safeword
     challenge from ``/api/keys/{key_id}/delete/challenge``."""
-    consume_challenge(
-        body.challenge_id, key_id, body.word, SafewordPurpose.API_KEY_DELETE
-    )
+    consume_challenge(body.challenge_id, key_id, body.word, SafewordPurpose.API_KEY_DELETE)
 
     api_key = await api_key_service.get_key(key_id)
 
@@ -291,7 +295,9 @@ async def delete_api_key(
         raise HTTPException(status_code=404, detail="API key not found")
 
     # Check ownership
-    if api_key.user_id != current_user.id and (not await user_has_permission(current_user.id, "keys.manage")):
+    if api_key.user_id != current_user.id and (
+        not await user_has_permission(current_user.id, "keys.manage")
+    ):
         raise HTTPException(status_code=403, detail="Not authorized to delete this key")
 
     # Delete
@@ -338,10 +344,10 @@ async def request_rotate_api_key_challenge(
     api_key = await api_key_service.get_key(key_id)
     if not api_key:
         raise HTTPException(status_code=404, detail="API key not found")
-    if api_key.user_id != current_user.id and (not await user_has_permission(current_user.id, "keys.manage")):
-        raise HTTPException(
-            status_code=403, detail="Not authorized to rotate this key"
-        )
+    if api_key.user_id != current_user.id and (
+        not await user_has_permission(current_user.id, "keys.manage")
+    ):
+        raise HTTPException(status_code=403, detail="Not authorized to rotate this key")
 
     issued = issue_challenge(key_id, SafewordPurpose.API_KEY_ROTATE)
     return RotateSecretChallenge(
@@ -367,17 +373,15 @@ async def rotate_api_key(
     ``/api/keys/{key_id}/rotate/challenge``. Returns the rotated
     key with its new ``api_key`` (plaintext) shown **once**.
     """
-    consume_challenge(
-        body.challenge_id, key_id, body.word, SafewordPurpose.API_KEY_ROTATE
-    )
+    consume_challenge(body.challenge_id, key_id, body.word, SafewordPurpose.API_KEY_ROTATE)
 
     api_key = await api_key_service.get_key(key_id)
     if not api_key:
         raise HTTPException(status_code=404, detail="API key not found")
-    if api_key.user_id != current_user.id and (not await user_has_permission(current_user.id, "keys.manage")):
-        raise HTTPException(
-            status_code=403, detail="Not authorized to rotate this key"
-        )
+    if api_key.user_id != current_user.id and (
+        not await user_has_permission(current_user.id, "keys.manage")
+    ):
+        raise HTTPException(status_code=403, detail="Not authorized to rotate this key")
 
     rotated = await api_key_service.rotate_key(key_id)
     if rotated is None:
@@ -419,7 +423,7 @@ async def list_all_api_keys(
     api_key_service: APIKeyService = Depends(get_api_key_service),
 ):
     """List all API keys (requires keys.manage or view-only admin.read)."""
-    if (not await user_has_any_permission(current_user.id, ["keys.manage", "admin.read"])):
+    if not await user_has_any_permission(current_user.id, ["keys.manage", "admin.read"]):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     keys = await api_key_service.list_all_keys(limit=limit, offset=offset, active_only=active_only)
@@ -443,7 +447,7 @@ async def get_single_api_key(
     api_key_service: APIKeyService = Depends(get_api_key_service),
 ):
     """Get a single API key by ID (requires keys.manage or view-only admin.read)."""
-    if (not await user_has_any_permission(current_user.id, ["keys.manage", "admin.read"])):
+    if not await user_has_any_permission(current_user.id, ["keys.manage", "admin.read"]):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     api_key = await api_key_service.get_key(key_id)
@@ -464,7 +468,7 @@ async def list_user_api_keys(
     api_key_service: APIKeyService = Depends(get_api_key_service),
 ):
     """List all API keys for a specific user (requires keys.manage or view-only admin.read)."""
-    if (not await user_has_any_permission(current_user.id, ["keys.manage", "admin.read"])):
+    if not await user_has_any_permission(current_user.id, ["keys.manage", "admin.read"]):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     keys = await api_key_service.get_user_keys(user_id)
@@ -478,7 +482,7 @@ async def cleanup_expired_keys(
     audit_service: AuditService = Depends(get_audit_service),
 ):
     """Delete all expired and inactive API keys (requires keys.manage)."""
-    if (not await user_has_permission(current_user.id, "keys.manage")):
+    if not await user_has_permission(current_user.id, "keys.manage"):
         raise HTTPException(status_code=403, detail="Admin access required")
 
     deleted_count = await api_key_service.cleanup_expired_keys()

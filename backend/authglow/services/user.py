@@ -30,6 +30,7 @@ never stored on disk.
 """
 
 import asyncio
+import contextlib
 import os
 import secrets
 from datetime import datetime
@@ -253,12 +254,10 @@ class UserService:
 
         if self.settings.timing_leak_protection:
             if result is None:
-                try:
-                    # Read a non-existent padding file to match the
-                    # I/O cost of a real read.
+                # Read a non-existent padding file to match the I/O cost
+                # of a real read.
+                with contextlib.suppress(Exception):
                     await self._afs.read_json(f"{self.storage_path}/__timing_padding.json")
-                except Exception:
-                    pass
             jitter_ms = secrets.randbelow(50)
             await asyncio.sleep(jitter_ms / 1000.0)
 

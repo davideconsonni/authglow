@@ -6,15 +6,12 @@ authorize call carries only ``client_id`` + ``request_uri`` instead of
 the full parameter set (see ``authorize_post``).
 """
 
+import contextlib
 from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, Form, Request, status
 
-from authglow.api.auth import (
-    _authenticate_client_at_token_endpoint,
-    _enforce_grant_allowed,
-    _extract_basic_auth,
-)
+from authglow.api.auth import _extract_basic_auth
 from authglow.api.oauth_errors import (
     INVALID_CLIENT,
     INVALID_REQUEST,
@@ -25,6 +22,7 @@ from authglow.core.config import get_settings
 from authglow.core.rate_limit import limiter
 from authglow.models.par import PushedAuthorizationResponse
 from authglow.services.audit import AuditService
+from authglow.services.oauth.client_auth import authenticate_client, enforce_grant_allowed
 from authglow.services.oauth2 import OAuth2Service
 from authglow.services.par import PushedAuthorizationService
 
@@ -46,7 +44,9 @@ def get_audit_service() -> AuditService:
     return AuditService()
 
 
-@router.post("/oauth2/par", response_model=PushedAuthorizationResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/oauth2/par", response_model=PushedAuthorizationResponse, status_code=status.HTTP_201_CREATED
+)
 @limiter.limit("60/minute")
 async def pushed_authorization_request(
     request: Request,
@@ -84,8 +84,7 @@ async def pushed_authorization_request(
 
     # RFC 9126 §2: the pushed request is authenticated like a token
     # request (same helper, same methods). Unknown clients fail here.
-    oauth_client = await _authenticate_client_at_token_endpoint(
-        request,
+    oauth_client = await authenticate_client(
         oauth2_service,
         resolved_client_id=resolved_client_id,
         resolved_client_secret=resolved_client_secret,
@@ -124,7 +123,7 @@ async def pushed_authorization_request(
             status_code=400,
         )
 
-    await _enforce_grant_allowed(
+    await enforce_grant_allowed(
         oauth2_service,
         client_id=resolved_client_id,
         grant_type="authorization_code",
@@ -133,8 +132,8 @@ async def pushed_authorization_request(
     requested_scopes = scope.split() if scope else []
     try:
         validated = await oauth2_service.process_scopes(resolved_client_id, requested_scopes)
-    except ValueError:
-        raise OAuth2Error(INVALID_SCOPE, "Invalid scope", status_code=400)
+    except ValueError as exc:
+        raise OAuth2Error(INVALID_SCOPE, "Invalid scope", status_code=400) from exc
 
     par = await par_service.create_request(
         client_id=resolved_client_id,
@@ -150,7 +149,7 @@ async def pushed_authorization_request(
         claims=claims,
     )
 
-    try:
+    with contextlib.suppress(Exception):
         await audit_service.log_event(
             event_type="par_request_created",
             user_id=None,
@@ -163,8 +162,6 @@ async def pushed_authorization_request(
                 "scopes": validated,
             },
         )
-    except Exception:
-        pass
 
     return PushedAuthorizationResponse(
         request_uri=par.request_uri,
