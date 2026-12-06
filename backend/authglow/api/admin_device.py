@@ -25,9 +25,10 @@ from authglow.api.admin_services import (
 from authglow.models.user import User
 from authglow.services.audit import AuditService
 
-router = APIRouter()
+router = APIRouter(prefix="/api/admin")
 
-@router.get("/api/admin/device-authorizations")
+
+@router.get("/device-authorizations")
 async def list_device_authorizations(
     status: Optional[str] = Query(None),
     current_user: User = require_user_with_permission(["sessions.manage", "admin.read"]),
@@ -55,7 +56,9 @@ async def list_device_authorizations(
         ],
         "total": len(auths),
     }
-@router.post("/api/admin/device-authorizations/{device_code}/revoke")
+
+
+@router.post("/device-authorizations/{device_code}/revoke")
 async def revoke_device_authorization(
     device_code: str,
     request: Request,

@@ -27,7 +27,7 @@ from authglow.services.auth.token_blacklist import token_blacklist
 from authglow.services.refresh_token import RefreshTokenService
 from authglow.services.user_profile import UserProfileService
 
-router = APIRouter(tags=["User Profile"])
+router = APIRouter(prefix="/api/profile", tags=["User Profile"])
 
 
 class DeactivateConfirm(BaseModel):
@@ -38,7 +38,7 @@ class DeactivateConfirm(BaseModel):
     word: str
 
 
-@router.get("/api/profile/me", response_model=UserProfileResponse)
+@router.get("/me", response_model=UserProfileResponse)
 async def get_my_profile(current_user: User = Depends(get_current_user)):
     """Get current user's profile."""
     profile_service = UserProfileService()
@@ -52,7 +52,7 @@ async def get_my_profile(current_user: User = Depends(get_current_user)):
     return profile
 
 
-@router.patch("/api/profile/me", response_model=UserProfileResponse)
+@router.patch("/me", response_model=UserProfileResponse)
 async def update_my_profile(
     profile_update: UserProfileUpdate, current_user: User = Depends(get_current_user)
 ):
@@ -66,7 +66,7 @@ async def update_my_profile(
     return profile
 
 
-@router.post("/api/profile/me/change-password")
+@router.post("/me/change-password")
 async def change_my_password(
     password_request: ChangePasswordRequest,
     request: Request,
@@ -106,7 +106,7 @@ async def change_my_password(
     return {"message": "Password changed. Please sign in again with your new password."}
 
 
-@router.post("/api/profile/me/change-email")
+@router.post("/me/change-email")
 async def change_my_email(
     email_request: ChangeEmailRequest,
     request: Request,
@@ -127,7 +127,7 @@ async def change_my_email(
     return {"message": message}
 
 
-@router.delete("/api/profile/me", status_code=status.HTTP_200_OK)
+@router.delete("/me", status_code=status.HTTP_200_OK)
 async def delete_my_account(
     delete_request: DeleteAccountRequest,
     current_user: User = Depends(get_current_user),
@@ -145,7 +145,7 @@ async def delete_my_account(
     return {"message": message}
 
 
-@router.post("/api/profile/me/deactivate/challenge", response_model=RotateSecretChallenge)
+@router.post("/me/deactivate/challenge", response_model=RotateSecretChallenge)
 @limiter.limit("30/hour")
 async def request_deactivate_challenge(
     request: Request,
@@ -164,7 +164,7 @@ async def request_deactivate_challenge(
     )
 
 
-@router.post("/api/profile/me/deactivate")
+@router.post("/me/deactivate")
 @limiter.limit("20/hour")
 async def deactivate_my_account(
     confirm: DeactivateConfirm,
@@ -202,7 +202,7 @@ async def deactivate_my_account(
     return {"message": message}
 
 
-@router.post("/api/profile/me/reactivate")
+@router.post("/me/reactivate")
 async def reactivate_my_account(current_user: User = Depends(get_current_user)):
     """Reactivate current user's account."""
     profile_service = UserProfileService()
@@ -215,7 +215,7 @@ async def reactivate_my_account(current_user: User = Depends(get_current_user)):
     return {"message": message}
 
 
-@router.get("/api/profile/me/preferences", response_model=UserPreferences)
+@router.get("/me/preferences", response_model=UserPreferences)
 async def get_my_preferences(current_user: User = Depends(get_current_user)):
     """Get current user's preferences."""
     profile_service = UserProfileService()
@@ -224,7 +224,7 @@ async def get_my_preferences(current_user: User = Depends(get_current_user)):
     return preferences
 
 
-@router.patch("/api/profile/me/preferences", response_model=UserPreferences)
+@router.patch("/me/preferences", response_model=UserPreferences)
 async def update_my_preferences(
     preferences_update: UserPreferencesUpdate,
     current_user: User = Depends(get_current_user),

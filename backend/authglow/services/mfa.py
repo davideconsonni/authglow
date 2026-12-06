@@ -149,13 +149,13 @@ class MFAService:
     # Backup codes — persistence
     # ------------------------------------------------------------------
 
-    async def save_backup_codes(self, user_id: str, codes: List[str]):
+    async def save_backup_codes(self, user_id: str, codes: List[str]) -> None:
         """Save hashed backup codes for a user.
 
         Hashes run concurrently in the thread pool (bcrypt releases the
         GIL), so wall time is one bcrypt cost instead of ``len(codes)``
-        sequential costs — and the event loop is never blocked (a sync
-        10× bcrypt here made ``/api/mfa/enroll`` take ~3s and stalled
+        sequential costs - and the event loop is never blocked (a sync
+        10x bcrypt here made ``/api/mfa/enroll`` take ~3s and stalled
         every other request).
         """
         from authglow.services.password import hash_password_async
@@ -171,7 +171,7 @@ class MFAService:
         """Get backup codes for a user."""
         return await self._bc_repo.get(user_id)
 
-    async def delete_backup_codes(self, user_id: str):
+    async def delete_backup_codes(self, user_id: str) -> None:
         """Delete backup codes for a user."""
         await self._bc_repo.delete(user_id)
 
@@ -213,7 +213,7 @@ class MFAService:
             await self._record_backup_code_failure(user_id)
             return False
 
-    async def _record_backup_code_failure(self, user_id: str):
+    async def _record_backup_code_failure(self, user_id: str) -> None:
         """Record a failed backup code attempt and lock out if threshold reached."""
         existing = await self._attempts_repo.get(user_id)
         if existing is None:
@@ -289,6 +289,6 @@ class MFAService:
         # The API layer will handle audit logging
         return await self._td_repo.delete(device_id)
 
-    async def cleanup_expired_devices(self):
+    async def cleanup_expired_devices(self) -> None:
         """Remove all expired trusted devices."""
         await self._td_repo.cleanup_expired()

@@ -1,6 +1,5 @@
 """Admin jwk key administration endpoints."""
 
-
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
@@ -33,16 +32,21 @@ from authglow.core.safeword_store import (
 from authglow.models.user import User
 from authglow.services.audit import AuditService
 
-router = APIRouter()
+router = APIRouter(prefix="/api/admin")
+
 
 class JwkRotateChallenge(BaseModel):
     challenge_id: str
     word: str
     expires_at: str
+
+
 class JwkRotateConfirm(BaseModel):
     challenge_id: str
     word: str
-@router.get("/api/admin/jwk-keys")
+
+
+@router.get("/jwk-keys")
 async def get_jwk_keys(
     current_user: User = require_user_with_permission(["keys.manage", "admin.read"]),
 ):
@@ -91,7 +95,9 @@ async def get_jwk_keys(
 
     keys_list.sort(key=lambda k: k.get("created_at", ""), reverse=True)
     return {"active_kid": info["active_kid"], "keys": keys_list}
-@router.post("/api/admin/jwk-keys/rotate/challenge", response_model=JwkRotateChallenge)
+
+
+@router.post("/jwk-keys/rotate/challenge", response_model=JwkRotateChallenge)
 @limiter.limit("120/hour")
 async def request_rotate_jwk_keys_challenge(
     request: Request,
@@ -114,7 +120,9 @@ async def request_rotate_jwk_keys_challenge(
         word=issued["word"],
         expires_at=issued["expires_at"].isoformat(),
     )
-@router.post("/api/admin/jwk-keys/rotate")
+
+
+@router.post("/jwk-keys/rotate")
 @limiter.limit("20/minute")
 async def rotate_jwk_keys(
     request: Request,
@@ -127,9 +135,7 @@ async def rotate_jwk_keys(
     Requires a valid safeword challenge from
     ``/api/admin/jwk-keys/rotate/challenge``.
     """
-    consume_challenge(
-        body.challenge_id, "global", body.word, SafewordPurpose.JWK_ROTATE
-    )
+    consume_challenge(body.challenge_id, "global", body.word, SafewordPurpose.JWK_ROTATE)
 
     jwt_service = await get_jwt_service()
     result = await jwt_service.rotate_keys()
@@ -147,7 +153,9 @@ async def rotate_jwk_keys(
         "old_kid": result["old_kid"],
         "new_kid": result["new_kid"],
     }
-@router.post("/api/admin/jwk-keys/{kid}/revoke")
+
+
+@router.post("/jwk-keys/{kid}/revoke")
 @limiter.limit("20/minute")
 async def revoke_jwk_key(
     kid: str,

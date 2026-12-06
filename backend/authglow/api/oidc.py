@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+import contextlib
 import hashlib
 import json
 from html import escape as _html_escape
@@ -225,7 +226,6 @@ async def jwks(request: Request, response: Response):
     keystore = get_keystore_repository(settings=settings)
     keys = []
     for kid in _publishable_kids(keyring_info):
-
         pub_pem = await keystore.read_public_key(kid)
         if pub_pem is None:
             continue
@@ -393,14 +393,13 @@ async def userinfo(
             # the failure is DPoP-related, not bearer-related.
             headers = dict(exc.headers or {})
             headers["WWW-Authenticate"] = (
-                'DPoP error="invalid_dpop_proof", '
-                'error_description="DPoP proof validation failed"'
+                'DPoP error="invalid_dpop_proof", error_description="DPoP proof validation failed"'
             )
             raise HTTPException(
                 status_code=exc.status_code,
                 detail=exc.detail,
                 headers=headers,
-            )
+            ) from exc
 
     # Get user info based on scopes
     user_info = await oidc_service.get_user_info(token_data.sub, token_data.scopes)
@@ -826,7 +825,7 @@ async def register_oauth_client(
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=str(exc),
-            )
+            ) from exc
 
     # --- DCR hardening (P.1 + P.2 + P.3) ---
 
@@ -862,7 +861,7 @@ async def register_oauth_client(
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=f"{field_name}: {exc}",
-                )
+                ) from exc
 
     # P.3 (OA-205): this server has no trust anchor for DCR software
     # statements, so none can be verified — and an unverified statement
@@ -955,7 +954,7 @@ async def register_oauth_client(
 
     issued_at = int(client.created_at.timestamp())
 
-    try:
+    with contextlib.suppress(Exception):
         await audit_service.log_event(
             event_type="oauth_client_dynamic_registration",
             user_id=None,
@@ -964,14 +963,12 @@ async def register_oauth_client(
                 "client_id": client.client_id,
                 "client_name": client.client_name,
                 "grant_types": allowed_grant_types,
-        "token_endpoint_auth_method": client.token_endpoint_auth_method,
-        "require_par": client.require_par,
-        "dpop_bound": client.dpop_bound,
+                "token_endpoint_auth_method": client.token_endpoint_auth_method,
+                "require_par": client.require_par,
+                "dpop_bound": client.dpop_bound,
             },
             ip_address=request.client.host if request.client else None,
         )
-    except Exception:
-        pass
 
     return {
         "client_id": client.client_id,
@@ -1094,7 +1091,6 @@ async def _authenticate_client_for_dcr(
         from authglow.services.client_jwt_auth import verify_client_assertion
 
         await verify_client_assertion(
-            request,
             client,
             client_assertion_type=("urn:ietf:params:oauth:client-assertion-type:jwt-bearer"),
             client_assertion=bearer_token,

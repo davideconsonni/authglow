@@ -17,7 +17,7 @@ from authglow.services.user import UserService
 # Back-compat alias for Fase 21 transition window
 UserStorage = UserService
 
-router = APIRouter()
+router = APIRouter(tags=["OAuth2 Consent"])
 
 SCOPE_DESCRIPTIONS = {
     "openid": "Verify your identity",

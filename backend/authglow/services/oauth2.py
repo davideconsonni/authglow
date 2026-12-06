@@ -234,13 +234,12 @@ class OAuth2Service:
         if client_id != self.settings.oauth2_client_id:
             return False
 
-        if client_secret:
-            if not secrets.compare_digest(
+        return not (
+            client_secret
+            and not secrets.compare_digest(
                 client_secret, self.settings.oauth2_client_secret.get_secret_value()
-            ):
-                return False
-
-        return True
+            )
+        )
 
     async def verify_redirect_uri(self, client_id: str, redirect_uri: str) -> bool:
         """Verify if redirect_uri is allowed for the client."""
@@ -318,8 +317,6 @@ class OAuth2Service:
 
 
 def _default_repository(settings: Settings) -> AuthorizationCodeRepository:
-    from authglow.repositories.file.authorization_code import (
-        FileAuthorizationCodeRepository,
-    )
+    from authglow.repositories.dependencies import get_authorization_code_repository
 
-    return FileAuthorizationCodeRepository(settings)
+    return get_authorization_code_repository(settings=settings)

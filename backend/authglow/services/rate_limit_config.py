@@ -71,9 +71,7 @@ def bind_limiter(limiter: "Limiter") -> None:
     for func_name, limit_list in getattr(limiter, "_route_limits", {}).items():
         if func_name in _ORIGINAL_ROUTE_LIMITS or not limit_list:
             continue
-        _ORIGINAL_ROUTE_LIMITS[func_name] = [
-            str(limit.limit) for limit in limit_list
-        ]
+        _ORIGINAL_ROUTE_LIMITS[func_name] = [str(limit.limit) for limit in limit_list]
 
 
 def reset_originals() -> None:
@@ -107,9 +105,7 @@ def iter_effective_routes(app: "FastAPI") -> Any:
             path = getattr(route, "path", None)
             methods = getattr(route, "methods", None)
             if methods is None:
-                methods = getattr(
-                    getattr(route, "starlette_route", None), "methods", None
-                )
+                methods = getattr(getattr(route, "starlette_route", None), "methods", None)
             if endpoint is None or path is None:
                 continue
             yield path, endpoint, methods
@@ -172,9 +168,7 @@ class RateLimitConfigService:
         )
 
         self.settings = settings or get_settings()
-        self._repo = repository or get_rate_limit_config_repository(
-            settings=self.settings
-        )
+        self._repo = repository or get_rate_limit_config_repository(settings=self.settings)
         self._limiter = limiter or default_limiter
         self._route_map: Dict[str, List[str]] = {}
         self._applied: Optional[RateLimitConfig] = None
@@ -258,9 +252,8 @@ class RateLimitConfigService:
             return False
         if config is None:
             return False
-        if (
-            self._applied is not None
-            and config.model_dump(mode="json") == self._applied.model_dump(mode="json")
+        if self._applied is not None and config.model_dump(mode="json") == self._applied.model_dump(
+            mode="json"
         ):
             return False
         self._apply(config)
@@ -315,11 +308,7 @@ class RateLimitConfigService:
         if applied_paths < len(config.overrides):
             logger.warning(
                 "rate_limit_config_unresolved_paths",
-                unresolved=[
-                    path
-                    for path in config.overrides
-                    if not self._route_map.get(path)
-                ],
+                unresolved=[path for path in config.overrides if not self._route_map.get(path)],
             )
         self._applied = config
 

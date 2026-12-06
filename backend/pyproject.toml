@@ -49,6 +49,32 @@ module = [
 ]
 ignore_missing_imports = true
 
+# ``strict = true`` in a per-module override is applied run-wide by the
+# installed mypy (2.4.0), so the strict bundle is spelled out explicitly.
+# Keep this list in sync with the documented expansion of --strict.
+[[tool.mypy.overrides]]
+module = [
+    "authglow.core.*",
+    "authglow.models.*",
+]
+disallow_any_generics = true
+disallow_subclassing_any = true
+disallow_untyped_calls = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+disallow_untyped_decorators = true
+no_implicit_reexport = true
+strict_equality = true
+extra_checks = true
+
+# CLEAN-18 tappa 2-3: no new untyped definitions below the API layer.
+[[tool.mypy.overrides]]
+module = [
+    "authglow.repositories.*",
+    "authglow.services.*",
+]
+disallow_untyped_defs = true
+
 [tool.ruff]
 target-version = "py313"
 line-length = 100
@@ -56,14 +82,31 @@ exclude = ["tests/"]
 
 [tool.ruff.lint]
 select = [
-    "F",   # Pyflakes
-    "E",   # pycodestyle errors
-    "W",   # pycodestyle warnings
-    "I",   # isort
+    "F",       # Pyflakes
+    "E",       # pycodestyle errors
+    "W",       # pycodestyle warnings
+    "I",       # isort
+    "B",       # flake8-bugbear
+    "C4",      # flake8-comprehensions
+    "SIM",     # flake8-simplify
+    "ASYNC",   # flake8-async
+    "RUF",     # ruff-specific rules
 ]
 ignore = [
     "E501",  # line too long (handled by formatter)
+    # FastAPI declares dependencies as default arguments by design:
+    # ``param: Service = Depends(factory)``.
+    "B008",
 ]
+
+[tool.ruff.lint.per-file-ignores]
+# ``__all__`` is grouped by kind (protocols, exceptions, repositories) on
+# purpose; alphabetical order would destroy the grouping.
+"authglow/repositories/__init__.py" = ["RUF022"]
+
+# Not enabled yet, each needs its own migration:
+#   UP   - 2030 findings, 1811 would rewrite Optional[T]/List[T] into PEP 604/585
+#          syntax, which contradicts the typing convention in AGENTS.md
 
 [tool.ruff.lint.isort]
 known-first-party = ["authglow"]

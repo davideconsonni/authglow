@@ -109,7 +109,7 @@ class UserUpdate(BaseModel):
 
     @field_validator("scopes")
     @classmethod
-    def _scopes_rfc6749_charset(cls, v):
+    def _scopes_rfc6749_charset(cls, v: Optional[List[str]]) -> Optional[List[str]]:
         return validate_scope_tokens(v) if v is not None else v
 
 

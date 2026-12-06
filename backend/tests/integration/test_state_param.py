@@ -125,8 +125,7 @@ class TestVapt044StateValidation:
         """OA-201: no state → the flow proceeds (fails later on credentials, not state)."""
         _, app = self._build_client_app(test_settings)
 
-        with patch("authglow.api.auth.get_settings", return_value=test_settings):
-            response = self._post(app, self._base_form())
+        response = self._post(app, self._base_form())
 
         # Past the state gate: 400 comes from the auth path
         # ("Credentials required"), never from the state validator.
@@ -139,11 +138,10 @@ class TestVapt044StateValidation:
 
         _, app = self._build_client_app(test_settings)
 
-        with patch("authglow.api.auth.get_settings", return_value=test_settings):
-            response = self._post(
-                app,
-                self._base_form(state="short"),  # 5 chars — below the 16-char floor
-            )
+        response = self._post(
+            app,
+            self._base_form(state="short"),  # 5 chars — below the 16-char floor
+        )
 
         assert response.status_code == 302, response.text
         query = parse_qs(urlparse(response.headers["location"]).query)
@@ -158,15 +156,14 @@ class TestVapt044StateValidation:
 
         _, app = self._build_client_app(test_settings)
 
-        with patch("authglow.api.auth.get_settings", return_value=test_settings):
-            response = self._post(
-                app,
-                self._base_form(
-                    # 16 chars (passes the length check) but contains
-                    # whitespace — a classic log-injection vector.
-                    state="goodstate-good\nFAKE"
-                ),
-            )
+        response = self._post(
+            app,
+            self._base_form(
+                # 16 chars (passes the length check) but contains
+                # whitespace — a classic log-injection vector.
+                state="goodstate-good\nFAKE"
+            ),
+        )
 
         assert response.status_code == 302, response.text
         location = response.headers["location"]
@@ -179,8 +176,7 @@ class TestVapt044StateValidation:
 
         _, app = self._build_client_app(test_settings)
 
-        with patch("authglow.api.auth.get_settings", return_value=test_settings):
-            response = self._post(app, self._base_form(state="good|rm -rf /etc/"))
+        response = self._post(app, self._base_form(state="good|rm -rf /etc/"))
 
         assert response.status_code == 302, response.text
         query = parse_qs(urlparse(response.headers["location"]).query)
@@ -195,13 +191,12 @@ class TestVapt044StateValidation:
         does NOT reject it upfront."""
         _, app = self._build_client_app(test_settings)
 
-        with patch("authglow.api.auth.get_settings", return_value=test_settings):
-            response = self._post(
-                app,
-                self._base_form(
-                    state="abc123def456789012345678901234ab"  # 32 hex
-                ),
-            )
+        response = self._post(
+            app,
+            self._base_form(
+                state="abc123def456789012345678901234ab"  # 32 hex
+            ),
+        )
 
         # Not 400 from the state validator (the response may
         # still be 400/401 from the auth path because no
@@ -224,8 +219,7 @@ class TestVapt044StateValidation:
 
         _, app = self._build_client_app(test_settings)
 
-        with patch("authglow.api.auth.get_settings", return_value=test_settings):
-            response = self._post(app, self._base_form(state=valid_state))
+        response = self._post(app, self._base_form(state=valid_state))
 
         if response.status_code == 400:
             assert "state" not in response.json()["detail"].lower()
@@ -238,13 +232,12 @@ class TestVapt044StateValidation:
 
         _, app = self._build_client_app(test_settings)
 
-        with patch("authglow.api.auth.get_settings", return_value=test_settings):
-            response = self._post(
-                app,
-                self._base_form(
-                    state="a" * 513,  # 1 over the 512 cap
-                ),
-            )
+        response = self._post(
+            app,
+            self._base_form(
+                state="a" * 513,  # 1 over the 512 cap
+            ),
+        )
 
         assert response.status_code == 302, response.text
         query = parse_qs(urlparse(response.headers["location"]).query)

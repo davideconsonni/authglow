@@ -50,9 +50,13 @@ class EmailVerificationRequest(BaseModel):
     @classmethod
     def _validate_code_shape(cls, value: str) -> str:
         normalised = value.strip()
-        if len(normalised) == 14 and normalised[4] == "-" and normalised[9] == "-":
-            if _VERIFICATION_CODE_REGEX.match(normalised.upper()):
-                return normalised.upper()
+        if (
+            len(normalised) == 14
+            and normalised[4] == "-"
+            and normalised[9] == "-"
+            and _VERIFICATION_CODE_REGEX.match(normalised.upper())
+        ):
+            return normalised.upper()
         if 14 <= len(normalised) <= _LEGACY_LONG_TOKEN_MAX:
             return normalised
         raise ValueError("Verification code must be 14 characters in the format XXXX-XXXX-XXXX")
@@ -60,9 +64,8 @@ class EmailVerificationRequest(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def _accept_legacy_field_names(cls, data: Any) -> Any:
-        if isinstance(data, Dict):
-            if "token" not in data and "verification_code" in data:
-                data = {**data, "token": data["verification_code"]}
+        if isinstance(data, Dict) and "token" not in data and "verification_code" in data:
+            data = {**data, "token": data["verification_code"]}
         return data
 
 

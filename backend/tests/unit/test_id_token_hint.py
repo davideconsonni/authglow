@@ -117,7 +117,7 @@ class TestIdTokenHintPrePopulation:
 
         with (
             patch(
-                "authglow.api.auth.get_jwt_service",
+                "authglow.api.oauth_authorize_request.get_jwt_service",
                 new_callable=AsyncMock,
                 return_value=jwt_svc,
             ),
@@ -169,7 +169,7 @@ class TestIdTokenHintPrePopulation:
 
         with (
             patch(
-                "authglow.api.auth.get_jwt_service",
+                "authglow.api.oauth_authorize_request.get_jwt_service",
                 new_callable=AsyncMock,
                 return_value=jwt_svc,
             ),

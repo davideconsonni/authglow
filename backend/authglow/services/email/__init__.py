@@ -10,15 +10,15 @@ from authglow.services.email.sendgrid import SendGridEmailProvider
 from authglow.services.email.smtp import SMTPEmailProvider
 
 __all__ = [
+    "ConsoleEmailProvider",
     "EmailProvider",
     "EmailService",
     "EmailTemplateRenderer",
-    "create_email_provider",
-    "register_email_provider",
-    "ConsoleEmailProvider",
     "FileStorageEmailProvider",
-    "SMTPEmailProvider",
-    "SendGridEmailProvider",
     "MailgunEmailProvider",
     "ResendEmailProvider",
+    "SMTPEmailProvider",
+    "SendGridEmailProvider",
+    "create_email_provider",
+    "register_email_provider",
 ]

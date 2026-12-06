@@ -225,8 +225,6 @@ class OAuth2ConsentService:
 
 
 def _default_repository(settings: Settings) -> OAuth2ConsentRepository:
-    from authglow.repositories.file.oauth_consent import (
-        FileOAuth2ConsentRepository,
-    )
+    from authglow.repositories.dependencies import get_oauth2_consent_repository
 
-    return FileOAuth2ConsentRepository(settings)
+    return get_oauth2_consent_repository(settings=settings)

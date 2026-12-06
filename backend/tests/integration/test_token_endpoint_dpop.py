@@ -202,7 +202,7 @@ class TestDpopBoundAuthorizationCode:
         with (
             patch("authglow.api.auth.get_user_storage", return_value=storage),
             patch("authglow.api.auth.get_jwt_service", return_value=jwt_svc),
-            patch("authglow.api.auth.OAuth2Service", return_value=oauth2_svc),
+            patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
             patch("authglow.api.auth.RefreshTokenService", return_value=rt_svc),
             patch("authglow.services.audit.AuditService", return_value=audit),
         ):
@@ -231,7 +231,7 @@ class TestDpopBoundAuthorizationCode:
         with (
             patch("authglow.api.auth.get_user_storage", return_value=storage),
             patch("authglow.api.auth.get_jwt_service", return_value=jwt_svc),
-            patch("authglow.api.auth.OAuth2Service", return_value=oauth2_svc),
+            patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
             patch("authglow.api.auth.RefreshTokenService", return_value=rt_svc),
             patch("authglow.services.audit.AuditService", return_value=audit),
         ):
@@ -266,7 +266,7 @@ class TestDpopBoundAuthorizationCode:
         with (
             patch("authglow.api.auth.get_user_storage", return_value=storage),
             patch("authglow.api.auth.get_jwt_service", return_value=jwt_svc),
-            patch("authglow.api.auth.OAuth2Service", return_value=oauth2_svc),
+            patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
             patch("authglow.api.auth.RefreshTokenService", return_value=rt_svc),
             patch("authglow.services.audit.AuditService", return_value=audit),
         ):
@@ -299,7 +299,7 @@ class TestNonDpopBoundAuthorizationCode:
         with (
             patch("authglow.api.auth.get_user_storage", return_value=storage),
             patch("authglow.api.auth.get_jwt_service", return_value=jwt_svc),
-            patch("authglow.api.auth.OAuth2Service", return_value=oauth2_svc),
+            patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
             patch("authglow.api.auth.RefreshTokenService", return_value=rt_svc),
             patch("authglow.services.audit.AuditService", return_value=audit),
         ):

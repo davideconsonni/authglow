@@ -30,9 +30,10 @@ from authglow.models.user import User
 from authglow.services.audit import AuditService
 from authglow.services.oauth_consent import OAuth2ConsentService
 
-router = APIRouter()
+router = APIRouter(prefix="/api/admin")
 
-@router.get("/api/admin/oauth-consents")
+
+@router.get("/oauth-consents")
 async def get_oauth_consents_admin(
     email: Optional[str] = Query(None),
     limit: int = Query(50, ge=1, le=500),
@@ -43,7 +44,9 @@ async def get_oauth_consents_admin(
     consent_service = OAuth2ConsentService()
     items, total = await consent_service.list_all_for_admin(limit=limit, offset=offset, email=email)
     return PaginatedResponse(items=items, total=total, limit=limit, offset=offset)
-@router.post("/api/admin/oauth-consents/{consent_id}/revoke")
+
+
+@router.post("/oauth-consents/{consent_id}/revoke")
 async def revoke_consent_admin(
     consent_id: str,
     current_user: User = require_user_with_permission("sessions.manage"),

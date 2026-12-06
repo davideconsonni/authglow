@@ -55,7 +55,7 @@ _USER_AGENT_MAX_LEN = 256
 class AuditService:
     """Write-only audit logging service via structlog (stdout JSON)."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.settings = get_settings()
 
     @staticmethod
@@ -195,6 +195,7 @@ class AuditService:
             event_type_str = event_type
             # Infer category from event_type string
             from authglow.models.audit_events import AuditEventType as _AuditEventType
+
             try:
                 event_category = _AuditEventType(event_type_str).category
                 default_severity = _AuditEventType(event_type_str).default_severity
@@ -215,7 +216,9 @@ class AuditService:
                 event_type=event_type_str,
                 ip_address=ip_address,
                 user_agent=user_agent,
-                metadata=metadata.model_dump(mode="json", exclude_none=True) if isinstance(metadata, BaseAuditMetadata) else (metadata or {}),
+                metadata=metadata.model_dump(mode="json", exclude_none=True)
+                if isinstance(metadata, BaseAuditMetadata)
+                else (metadata or {}),
                 severity=final_severity,
                 request_id=request_id,
                 session_id=session_id,

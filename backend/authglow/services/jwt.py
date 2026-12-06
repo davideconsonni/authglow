@@ -60,6 +60,7 @@ def _extract_extra_claims(payload: Dict[str, Any]) -> Dict[str, Any]:
     }
     return {k: v for k, v in payload.items() if k not in excluded}
 
+
 # VAPT-046: audience identifier for tokens issued on the
 # internal first-party flows (password login, API-key
 # exchange, refresh-token rotation, passkey login). The OAuth2
@@ -153,10 +154,16 @@ class JWTService:
         await svc._load_keyring_snapshot()
         return svc
 
-    def _build_repository(self):
+    def _build_repository(self) -> Any:
         """Build the keyring repository honouring
         ``Settings.storage_backend`` (the same factory every
-        other entity uses)."""
+        other entity uses).
+
+        ``Any`` on purpose: the keyring code drives private repository
+        internals (``_afs``, ``_kid_pub_path``, ``_load_keyring``) that
+        are not part of the public protocol. Narrowing this needs those
+        helpers promoted to the protocol first (CLEAN-19).
+        """
         from authglow.repositories.dependencies import get_keystore_repository
 
         return get_keystore_repository(settings=self.settings)
@@ -290,9 +297,12 @@ class JWTService:
             decode_kwargs["audience"] = audience
 
         # Check if kid is revoked
-        if kid and kid in self._keyring["keys"]:
-            if self._keyring["keys"][kid].get("status") == "revoked":
-                return None
+        if (
+            kid
+            and kid in self._keyring["keys"]
+            and self._keyring["keys"][kid].get("status") == "revoked"
+        ):
+            return None
 
         # If kid is known and we have its public key, verify with it
         if kid and kid in self._public_keys:
@@ -308,9 +318,11 @@ class JWTService:
 
         # Fallback: try all non-revoked keys (back-compat for no-kid tokens)
         for verify_kid, pub_key in self._public_keys.items():
-            if verify_kid in self._keyring["keys"]:
-                if self._keyring["keys"][verify_kid].get("status") == "revoked":
-                    continue
+            if (
+                verify_kid in self._keyring["keys"]
+                and self._keyring["keys"][verify_kid].get("status") == "revoked"
+            ):
+                continue
             try:
                 decoded: dict[str, Any] = jwt.decode(
                     token,
@@ -481,11 +493,7 @@ class JWTService:
             email=email,
             # RFC 9068 §2.2: ``scope`` arrives as a space-delimited
             # string; TokenData keeps the parsed list internally.
-            scopes=(
-                payload["scope"].split()
-                if isinstance(payload.get("scope"), str)
-                else []
-            ),
+            scopes=(payload["scope"].split() if isinstance(payload.get("scope"), str) else []),
             exp=datetime.fromtimestamp(exp_val, tz=timezone.utc),
             iat=datetime.fromtimestamp(iat_val, tz=timezone.utc),
             token_type=str(payload.get("token_type", "access")),
@@ -571,10 +579,7 @@ class JWTService:
         by the JWT service.
         """
         iat = datetime.now(timezone.utc)
-        if expires_delta:
-            expire = iat + expires_delta
-        else:
-            expire = iat + timedelta(minutes=10)
+        expire = iat + expires_delta if expires_delta else iat + timedelta(minutes=10)
 
         id_token_data: dict[str, Any] = {
             "iss": self.settings.issuer,

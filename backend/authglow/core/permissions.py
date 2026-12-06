@@ -1,13 +1,13 @@
 """Permission checking decorators and utilities."""
 
-from typing import List, Optional, Union
+from typing import Any, List, Optional, Union
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from authglow.core.config import get_settings
 from authglow.core.jwt_singleton import get_jwt_service
-from authglow.models.rbac import ADMIN_ROLE_NAME  # noqa: F401  (re-exported)
+from authglow.models.rbac import ADMIN_ROLE_NAME
 from authglow.services.rbac import RBACService
 
 security = HTTPBearer(auto_error=False)
@@ -27,7 +27,7 @@ def _extract_token(request: Request, credentials: Optional[HTTPAuthorizationCred
     )
 
 
-def _require_audience(token_data) -> None:
+def _require_audience(token_data: Any) -> None:
     """OA-504: resource-server choke points require aud presence.
 
     Every access token minted today is aud-bound (``aud=client_id``
@@ -155,7 +155,7 @@ class PermissionChecker:
         return user_id
 
 
-def require_permission(permission: Union[str, List[str]], require_all: bool = False):
+def require_permission(permission: Union[str, List[str]], require_all: bool = False) -> Any:
     """Decorator to require specific permission(s).
 
     Args:
@@ -172,7 +172,7 @@ def require_permission(permission: Union[str, List[str]], require_all: bool = Fa
     )
 
 
-def require_role(role: Union[str, List[str]], require_all: bool = False):
+def require_role(role: Union[str, List[str]], require_all: bool = False) -> Any:
     """Decorator to require specific role(s).
 
     Args:
@@ -187,7 +187,7 @@ def require_role(role: Union[str, List[str]], require_all: bool = False):
     return Depends(PermissionChecker(required_roles=roles, require_all_roles=require_all))
 
 
-def require_administrator():
+def require_administrator() -> Any:
     """Dependency factory requiring the ``Authglow Administrator`` role."""
     return require_role(ADMIN_ROLE_NAME)
 

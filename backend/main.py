@@ -3,7 +3,7 @@
 import asyncio
 import os
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 import structlog
 from fastapi import FastAPI, HTTPException
@@ -210,18 +210,14 @@ async def lifespan(app: FastAPI):
     yield
 
     refresher_task.cancel()
-    try:
+    with suppress(asyncio.CancelledError):
         await refresher_task
-    except asyncio.CancelledError:
-        pass
 
     app.state.blacklist_sweeper_task = None
     if blacklist_sweeper_task is not None:
         blacklist_sweeper_task.cancel()
-        try:
+        with suppress(asyncio.CancelledError):
             await blacklist_sweeper_task
-        except asyncio.CancelledError:
-            pass
 
 
 app = FastAPI(
@@ -274,33 +270,35 @@ app.add_middleware(
 # on the way out, after the downstream stack has run.
 app.add_middleware(RequestIDMiddleware)
 
-app.include_router(setup_router, tags=["Setup"])
-app.include_router(auth_router, tags=["Authentication"])
-app.include_router(mfa_router, tags=["MFA"])
-app.include_router(admin_router, tags=["Admin"])
-app.include_router(admin_settings_router, tags=["Admin Settings"])
-app.include_router(passkey_router, tags=["Passkeys"])
-app.include_router(oauth_client_router, tags=["OAuth2 Clients"])
-app.include_router(api_key_router, tags=["API Keys"])
-app.include_router(password_reset_router, tags=["Password Reset"])
-app.include_router(phone_verification_router, tags=["Phone Verification"])
-app.include_router(email_verification_router, tags=["Email Verification"])
-app.include_router(consent_router, tags=["OAuth2 Consent"])
-app.include_router(rbac_router, tags=["RBAC"])
-app.include_router(user_profile_router, tags=["User Profile"])
-app.include_router(webhooks_router, tags=["Webhooks"])
-app.include_router(oidc_router, tags=["OpenID Connect"])
-app.include_router(par_router, tags=["Pushed Authorization"])
-app.include_router(oauth2_advanced_router, tags=["OAuth2 Advanced"])
-app.include_router(federation_router, tags=["Federation"])
-app.include_router(device_auth_router, tags=["Device Authorization"])
-app.include_router(claim_policy_router, tags=["Claim Policy"])
-app.include_router(meta_router, tags=["Meta"])
-app.include_router(demo_router, tags=["Demo"])
+# Router prefixes and OpenAPI tags live on the router itself (see
+# ``authglow/api/*.py``), so ``include_router`` only mounts them.
+app.include_router(setup_router)
+app.include_router(auth_router)
+app.include_router(mfa_router)
+app.include_router(admin_router)
+app.include_router(admin_settings_router)
+app.include_router(passkey_router)
+app.include_router(oauth_client_router)
+app.include_router(api_key_router)
+app.include_router(password_reset_router)
+app.include_router(phone_verification_router)
+app.include_router(email_verification_router)
+app.include_router(consent_router)
+app.include_router(rbac_router)
+app.include_router(user_profile_router)
+app.include_router(webhooks_router)
+app.include_router(oidc_router)
+app.include_router(par_router)
+app.include_router(oauth2_advanced_router)
+app.include_router(federation_router)
+app.include_router(device_auth_router)
+app.include_router(claim_policy_router)
+app.include_router(meta_router)
+app.include_router(demo_router)
 
 
 @app.get("/")
-async def root():
+def root():
     if _enable_frontend:
         index = os.path.join(_dist, "index.html")
         if os.path.isfile(index):
@@ -341,7 +339,9 @@ if _dist and os.path.isdir(_dist):
     _SPA_OAUTH_PAGES = {"/oauth2/authorize", "/oauth2/device/verify"}
 
     @app.get("/{path:path}", include_in_schema=False)
-    async def spa_fallback(path: str):
+    def spa_fallback(path: str):
+        # Sync on purpose: the handler stats the dist directory, and a sync
+        # endpoint runs in the threadpool instead of blocking the event loop.
         first = path.split("/", 1)[0].lower() if path else ""
         if first in ("api", "well-known", "docs", "redoc", "openapi.json") or (
             first == "oauth2" and "/" + path not in _SPA_OAUTH_PAGES

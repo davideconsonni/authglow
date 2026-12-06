@@ -10,7 +10,7 @@ from authglow.models.user import User
 from authglow.services.audit import AuditService
 from authglow.services.phone_verification import PhoneVerificationService
 
-router = APIRouter()
+router = APIRouter(prefix="/api/phone", tags=["Phone Verification"])
 
 
 def get_phone_verification_service() -> PhoneVerificationService:
@@ -23,7 +23,7 @@ def get_audit_service() -> AuditService:
     return AuditService()
 
 
-@router.post("/api/phone/request")
+@router.post("/request")
 @limiter.limit("5/hour")
 async def request_phone_code(
     request: Request,
@@ -64,7 +64,7 @@ async def request_phone_code(
     return {"message": "Verification code sent"}
 
 
-@router.post("/api/phone/verify")
+@router.post("/verify")
 @limiter.limit("10/hour")
 async def verify_phone_code(
     request: Request,

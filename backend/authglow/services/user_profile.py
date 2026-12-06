@@ -199,7 +199,7 @@ class UserProfileService:
 
             await self.user_storage.update_user(user, acquire_lock=False)
 
-# Credential rotation kills every refresh token issued to this
+            # Credential rotation kills every refresh token issued to this
             # user (ported from the removed POST /api/password/change
             # duplicate): stolen sessions cannot outlive the new password.
             from authglow.services.refresh_token import RefreshTokenService
@@ -225,8 +225,9 @@ class UserProfileService:
 
         # Send security notification (fire-and-forget — don't block
         # the response on SMTP / email provider availability).
-        import asyncio
-        asyncio.create_task(self.security_service.send_password_changed_alert(user, ip_address))
+        from authglow.core.background import spawn
+
+        spawn(self.security_service.send_password_changed_alert(user, ip_address))
 
         return True, "Password changed successfully"
 
@@ -275,10 +276,13 @@ class UserProfileService:
         await self.email_service.send_verification_email(user, token.verification_code)
 
         # Send notification to old email (fire-and-forget)
-        import asyncio
-        asyncio.create_task(self.security_service.send_email_changed_alert(
-            old_email, user.first_name or "User", new_email, ip_address
-        ))
+        from authglow.core.background import spawn
+
+        spawn(
+            self.security_service.send_email_changed_alert(
+                old_email, user.first_name or "User", new_email, ip_address
+            )
+        )
 
         # VAPT-130: audit the self-service email change. The admin
         # route already logs; this closes the gap where a
@@ -414,7 +418,7 @@ class UserProfileService:
 
         counts: dict[str, int] = {}
         names = ("login_history", "security_event", "admin_action", "oauth_consent")
-        for name, result in zip(names, results):
+        for name, result in zip(names, results, strict=True):
             if isinstance(result, BaseException):
                 counts[name] = -1  # sentinel for failure
             else:

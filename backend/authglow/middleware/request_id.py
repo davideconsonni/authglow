@@ -31,6 +31,7 @@ write its own headers (the existing
 ``SecurityHeadersMiddleware`` pattern is mirrored).
 """
 
+import contextlib
 import re
 import secrets
 from typing import Optional
@@ -129,8 +130,9 @@ class RequestIDMiddleware:
                 # pattern).
                 existing = message.get("headers", [])
                 if not any(name == _HEADER_NAME_BYTES for name, _value in existing):
-                    message["headers"] = list(existing) + [
-                        (_HEADER_NAME_BYTES, request_id.encode("latin-1"))
+                    message["headers"] = [
+                        *list(existing),
+                        (_HEADER_NAME_BYTES, request_id.encode("latin-1")),
                     ]
             await send(message)
 
@@ -139,11 +141,8 @@ class RequestIDMiddleware:
         finally:
             # 5. Unbind so the contextvar does not leak to
             # other coroutines that share the same asyncio
-            # task after the response is sent.
-            try:
+            # task after the response is sent. ``unbind_contextvars``
+            # raises if the key is not bound (e.g. on exception
+            # paths) — swallow to keep the middleware idempotent.
+            with contextlib.suppress(Exception):
                 unbind_contextvars("request_id")
-            except Exception:
-                # ``unbind_contextvars`` raises if the key is
-                # not bound (e.g. on exception paths) — swallow
-                # to keep the middleware idempotent.
-                pass

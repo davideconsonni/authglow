@@ -1,5 +1,7 @@
 """Global CSRF protection for cookie-authenticated state changes."""
 
+import contextlib
+
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
@@ -87,7 +89,7 @@ class CSRFMiddleware:
         self, scope, receive, send, request: Request, reason: str, detail: str
     ) -> None:
         """Audit the rejection (SIEM-visible trail) and answer 403."""
-        try:
+        with contextlib.suppress(Exception):
             await AuditService().log_event(
                 event_type="csrf_token_mismatch",
                 ip_address=request.client.host if request.client else None,
@@ -98,7 +100,5 @@ class CSRFMiddleware:
                     "origin": request.headers.get("origin"),
                 },
             )
-        except Exception:
-            pass
         response = JSONResponse(status_code=403, content={"detail": detail})
         await response(scope, receive, send)

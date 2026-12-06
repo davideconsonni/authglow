@@ -160,7 +160,6 @@ class TestAuthorizePostCsrfEnforcement:
         storage.check_and_enforce_concurrent_sessions = AsyncMock()
 
         with (
-            patch("authglow.api.auth.get_settings", return_value=test_settings),
             patch(
                 "authglow.services.login_history.LoginHistoryService",
                 return_value=AsyncMock(),
@@ -213,7 +212,6 @@ class TestAuthorizePostCsrfEnforcement:
         access_token = jwt_svc.create_access_token("user-1", "test@example.com", ["read"])
 
         with (
-            patch("authglow.api.auth.get_settings", return_value=test_settings),
             patch("authglow.middleware.csrf.get_settings", return_value=test_settings),
             patch("authglow.services.csrf.get_settings", return_value=test_settings),
         ):
@@ -281,7 +279,6 @@ class TestAuthorizePostCsrfEnforcement:
         access_token = jwt_svc.create_access_token("user-1", "test@example.com", ["read"])
 
         with (
-            patch("authglow.api.auth.get_settings", return_value=test_settings),
             patch("authglow.middleware.csrf.get_settings", return_value=test_settings),
             patch("authglow.services.csrf.get_settings", return_value=test_settings),
         ):

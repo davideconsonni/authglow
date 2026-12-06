@@ -26,6 +26,7 @@ preserved as-is by the refactor and tracked separately as a VAPT
 follow-up.
 """
 
+import contextlib
 import hashlib
 import hmac
 import secrets
@@ -119,10 +120,8 @@ class SessionService:
     async def delete_mfa_session(self, session_token: str) -> None:
         """Delete an MFA session."""
         token_lookup = self._compute_lookup(session_token)
-        try:
+        with contextlib.suppress(Exception):
             await self._repository.delete_mfa_session(token_lookup)
-        except Exception:
-            pass
 
     # ------------------------------------------------------------------
     # Consent sessions
@@ -193,13 +192,11 @@ class SessionService:
     async def delete_consent_session(self, session_token: str) -> None:
         """Delete a consent session."""
         token_lookup = self._compute_lookup(session_token)
-        try:
+        with contextlib.suppress(Exception):
             await self._repository.delete_consent_session(token_lookup)
-        except Exception:
-            pass
 
 
 def _default_repository(settings: Settings) -> SessionRepository:
-    from authglow.repositories.file.session import FileSessionRepository
+    from authglow.repositories.dependencies import get_session_repository
 
-    return FileSessionRepository(settings)
+    return get_session_repository(settings=settings)

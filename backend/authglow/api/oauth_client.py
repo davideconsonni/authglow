@@ -30,7 +30,7 @@ from authglow.services.client_jwt_auth import (
 )
 from authglow.services.oauth_client import OAuth2ClientStorage
 
-router = APIRouter(prefix="/api/oauth-clients")
+router = APIRouter(prefix="/api/oauth-clients", tags=["OAuth2 Clients"])
 
 
 # ---------------------------------------------------------------------------
@@ -138,9 +138,7 @@ async def create_oauth_client(
     # "show-once" UI flow. ``client_secret_jwt_key`` is excluded
     # from the dump because the response model re-receives the
     # PLAINTEXT key below (the dump carries the encrypted copy).
-    response_kwargs = client.model_dump(
-        exclude={"client_secret", "client_secret_jwt_key"}
-    )
+    response_kwargs = client.model_dump(exclude={"client_secret", "client_secret_jwt_key"})
     response = OAuth2ClientWithSecret(
         **response_kwargs,
         client_secret=plaintext_secret,
@@ -257,9 +255,7 @@ async def delete_oauth_client(
     return {"message": "OAuth2 client deleted successfully"}
 
 
-@router.post(
-    "/{client_id}/rotate-secret/challenge", response_model=RotateSecretChallenge
-)
+@router.post("/{client_id}/rotate-secret/challenge", response_model=RotateSecretChallenge)
 @limiter.limit("120/hour")
 async def request_rotate_secret_challenge(
     request: Request,
@@ -279,9 +275,7 @@ async def request_rotate_secret_challenge(
     """
     client = await storage.get_client(client_id)
     if not client:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="OAuth2 client not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="OAuth2 client not found")
 
     issued = issue_challenge(client_id, SafewordPurpose.OAUTH_CLIENT_SECRET)
 
@@ -304,9 +298,7 @@ async def request_rotate_secret_challenge(
     )
 
 
-@router.post(
-    "/{client_id}/rotate-jwt-key/challenge", response_model=RotateSecretChallenge
-)
+@router.post("/{client_id}/rotate-jwt-key/challenge", response_model=RotateSecretChallenge)
 @limiter.limit("120/hour")
 async def request_rotate_jwt_key_challenge(
     request: Request,
@@ -324,9 +316,7 @@ async def request_rotate_jwt_key_challenge(
     """
     client = await storage.get_client(client_id)
     if not client:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="OAuth2 client not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="OAuth2 client not found")
     if client.token_endpoint_auth_method != "client_secret_jwt":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -374,15 +364,11 @@ async def rotate_client_secret(
     ``/{client_id}/rotate-secret/challenge``. The new secret is only
     shown once — store it securely.
     """
-    consume_challenge(
-        body.challenge_id, client_id, body.word, SafewordPurpose.OAUTH_CLIENT_SECRET
-    )
+    consume_challenge(body.challenge_id, client_id, body.word, SafewordPurpose.OAUTH_CLIENT_SECRET)
 
     client = await storage.get_client(client_id)
     if not client:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="OAuth2 client not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="OAuth2 client not found")
 
     new_secret = await storage.rotate_secret(client_id)
 
@@ -394,9 +380,7 @@ async def rotate_client_secret(
         severity="high",
     )
 
-    return OAuth2ClientSecretRotation(
-        client_id=client_id, new_client_secret=new_secret
-    )
+    return OAuth2ClientSecretRotation(client_id=client_id, new_client_secret=new_secret)
 
 
 @router.post("/{client_id}/rotate-jwt-key", response_model=OAuth2ClientSecretRotation)
@@ -417,15 +401,11 @@ async def rotate_client_jwt_key(
     only once. The encrypted copy is persisted, the plaintext is
     returned for handoff to the client operator.
     """
-    consume_challenge(
-        body.challenge_id, client_id, body.word, SafewordPurpose.OAUTH_CLIENT_JWT_KEY
-    )
+    consume_challenge(body.challenge_id, client_id, body.word, SafewordPurpose.OAUTH_CLIENT_JWT_KEY)
 
     client = await storage.get_client(client_id)
     if not client:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="OAuth2 client not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="OAuth2 client not found")
     if client.token_endpoint_auth_method != "client_secret_jwt":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -448,9 +428,7 @@ async def rotate_client_jwt_key(
     # Reuse the secret-rotation response envelope but the field
     # semantic is "new JWT key". The OpenAPI response_model documents
     # the actual field meaning through the description in the admin UI.
-    return OAuth2ClientSecretRotation(
-        client_id=client_id, new_client_secret=new_key
-    )
+    return OAuth2ClientSecretRotation(client_id=client_id, new_client_secret=new_key)
 
 
 @router.post("/{client_id}/activate")

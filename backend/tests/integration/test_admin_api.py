@@ -62,19 +62,17 @@ class TestGetActiveSessions:
 
         mock_rt_svc, mock_user_svc = _mock_services([], 0)
 
-        with (
-            patch("authglow.api.admin_sessions.RefreshTokenService", return_value=mock_rt_svc),
-            patch("authglow.api.admin_sessions.UserStorage", return_value=mock_user_svc),
-        ):
-            result = asyncio.get_event_loop().run_until_complete(
-                get_active_sessions(
-                    email=None,
-                    type="all",
-                    limit=50,
-                    offset=0,
-                    current_user=_make_admin_user(),
-                )
+        result = asyncio.get_event_loop().run_until_complete(
+            get_active_sessions(
+                email=None,
+                type="all",
+                limit=50,
+                offset=0,
+                current_user=_make_admin_user(),
+                refresh_token_service=mock_rt_svc,
+                user_storage=mock_user_svc,
             )
+        )
 
         assert result["sessions"] == []
         assert result["total_sessions"] == 0
@@ -91,19 +89,17 @@ class TestGetActiveSessions:
 
         mock_rt_svc, mock_user_svc = _mock_services([token], 1)
 
-        with (
-            patch("authglow.api.admin_sessions.RefreshTokenService", return_value=mock_rt_svc),
-            patch("authglow.api.admin_sessions.UserStorage", return_value=mock_user_svc),
-        ):
-            result = asyncio.get_event_loop().run_until_complete(
-                get_active_sessions(
-                    email=None,
-                    type="all",
-                    limit=50,
-                    offset=0,
-                    current_user=_make_admin_user(),
-                )
+        result = asyncio.get_event_loop().run_until_complete(
+            get_active_sessions(
+                email=None,
+                type="all",
+                limit=50,
+                offset=0,
+                current_user=_make_admin_user(),
+                refresh_token_service=mock_rt_svc,
+                user_storage=mock_user_svc,
             )
+        )
 
         assert len(result["sessions"]) == 1
         assert result["sessions"][0]["id"] == token.token_id
@@ -117,8 +113,6 @@ class TestGetActiveSessions:
     def test_excludes_revoked_tokens(self):
         import asyncio
         from authglow.api.admin import get_active_sessions
-        from authglow.core.datetime import utcnow
-        from datetime import timedelta
 
         # Token already handled by the service (active_only=True),
         # but get_user returns None (user deleted)
@@ -127,19 +121,17 @@ class TestGetActiveSessions:
         mock_rt_svc, mock_user_svc = _mock_services([token], 1)
         mock_user_svc.get_user = AsyncMock(return_value=None)
 
-        with (
-            patch("authglow.api.admin_sessions.RefreshTokenService", return_value=mock_rt_svc),
-            patch("authglow.api.admin_sessions.UserStorage", return_value=mock_user_svc),
-        ):
-            result = asyncio.get_event_loop().run_until_complete(
-                get_active_sessions(
-                    email=None,
-                    type="all",
-                    limit=50,
-                    offset=0,
-                    current_user=_make_admin_user(),
-                )
+        result = asyncio.get_event_loop().run_until_complete(
+            get_active_sessions(
+                email=None,
+                type="all",
+                limit=50,
+                offset=0,
+                current_user=_make_admin_user(),
+                refresh_token_service=mock_rt_svc,
+                user_storage=mock_user_svc,
             )
+        )
 
         assert result["sessions"] == []
         assert result["total_sessions"] == 1
@@ -148,7 +140,6 @@ class TestGetActiveSessions:
         import asyncio
         from authglow.api.admin import get_active_sessions
 
-        token_a = _make_token("t3a", "session-user-3a")
         token_b = _make_token("t3b", "session-user-3b")
 
         mock_rt_svc, mock_user_svc = _mock_services([token_b], 1)
@@ -161,19 +152,17 @@ class TestGetActiveSessions:
 
         mock_rt_svc.list_all_tokens = AsyncMock(return_value=([token_b], 1))
 
-        with (
-            patch("authglow.api.admin_sessions.RefreshTokenService", return_value=mock_rt_svc),
-            patch("authglow.api.admin_sessions.UserStorage", return_value=mock_user_svc),
-        ):
-            result = asyncio.get_event_loop().run_until_complete(
-                get_active_sessions(
-                    email="filtered@test.io",
-                    type="all",
-                    limit=50,
-                    offset=0,
-                    current_user=_make_admin_user(),
-                )
+        result = asyncio.get_event_loop().run_until_complete(
+            get_active_sessions(
+                email="filtered@test.io",
+                type="all",
+                limit=50,
+                offset=0,
+                current_user=_make_admin_user(),
+                refresh_token_service=mock_rt_svc,
+                user_storage=mock_user_svc,
             )
+        )
 
         assert len(result["sessions"]) == 1
         assert result["sessions"][0]["id"] == token_b.token_id
@@ -187,16 +176,16 @@ class TestGetActiveSessions:
         mock_user_svc = AsyncMock()
         mock_user_svc.get_user_by_email = AsyncMock(return_value=None)
 
-        with patch("authglow.api.admin_sessions.UserStorage", return_value=mock_user_svc):
-            result = asyncio.get_event_loop().run_until_complete(
-                get_active_sessions(
-                    email="nonexistent@test.io",
-                    type="all",
-                    limit=50,
-                    offset=0,
-                    current_user=_make_admin_user(),
-                )
+        result = asyncio.get_event_loop().run_until_complete(
+            get_active_sessions(
+                email="nonexistent@test.io",
+                type="all",
+                limit=50,
+                offset=0,
+                current_user=_make_admin_user(),
+                user_storage=mock_user_svc,
             )
+        )
 
         assert result["sessions"] == []
         assert result["total_sessions"] == 0
@@ -223,38 +212,34 @@ class TestGetActiveSessions:
             side_effect=lambda uid: _make_test_user(uid, f"{uid}@test.io")
         )
 
-        with (
-            patch("authglow.api.admin_sessions.RefreshTokenService", return_value=mock_rt_svc),
-            patch("authglow.api.admin_sessions.UserStorage", return_value=mock_user_svc),
-        ):
-            result = asyncio.get_event_loop().run_until_complete(
-                get_active_sessions(
-                    email=None,
-                    type="all",
-                    limit=3,
-                    offset=0,
-                    current_user=_make_admin_user(),
-                )
+        result = asyncio.get_event_loop().run_until_complete(
+            get_active_sessions(
+                email=None,
+                type="all",
+                limit=3,
+                offset=0,
+                current_user=_make_admin_user(),
+                refresh_token_service=mock_rt_svc,
+                user_storage=mock_user_svc,
             )
+        )
 
         assert len(result["sessions"]) == 3
         assert result["total_sessions"] == 10
         assert result["limit"] == 3
         assert result["offset"] == 0
 
-        with (
-            patch("authglow.api.admin_sessions.RefreshTokenService", return_value=mock_rt_svc),
-            patch("authglow.api.admin_sessions.UserStorage", return_value=mock_user_svc),
-        ):
-            result2 = asyncio.get_event_loop().run_until_complete(
-                get_active_sessions(
-                    email=None,
-                    type="all",
-                    limit=3,
-                    offset=3,
-                    current_user=_make_admin_user(),
-                )
+        result2 = asyncio.get_event_loop().run_until_complete(
+            get_active_sessions(
+                email=None,
+                type="all",
+                limit=3,
+                offset=3,
+                current_user=_make_admin_user(),
+                refresh_token_service=mock_rt_svc,
+                user_storage=mock_user_svc,
             )
+        )
 
         assert len(result2["sessions"]) == 3
         assert result2["total_sessions"] == 10
@@ -271,19 +256,17 @@ class TestGetActiveSessions:
 
         mock_rt_svc, mock_user_svc = _mock_services(page, 5)
 
-        with (
-            patch("authglow.api.admin_sessions.RefreshTokenService", return_value=mock_rt_svc),
-            patch("authglow.api.admin_sessions.UserStorage", return_value=mock_user_svc),
-        ):
-            result = asyncio.get_event_loop().run_until_complete(
-                get_active_sessions(
-                    email=None,
-                    type="all",
-                    limit=2,
-                    offset=0,
-                    current_user=_make_admin_user(),
-                )
+        result = asyncio.get_event_loop().run_until_complete(
+            get_active_sessions(
+                email=None,
+                type="all",
+                limit=2,
+                offset=0,
+                current_user=_make_admin_user(),
+                refresh_token_service=mock_rt_svc,
+                user_storage=mock_user_svc,
             )
+        )
 
         assert len(result["sessions"]) == 2
         assert result["total_sessions"] == 5
@@ -300,15 +283,15 @@ class TestGetUserSessions:
         mock_rt_svc = AsyncMock()
         mock_rt_svc.list_all_tokens = AsyncMock(return_value=([token], 1))
 
-        with patch("authglow.api.admin_sessions.RefreshTokenService", return_value=mock_rt_svc):
-            result = asyncio.get_event_loop().run_until_complete(
-                get_user_sessions(
-                    user_id="specific-user",
-                    limit=50,
-                    offset=0,
-                    current_user=_make_admin_user(),
-                )
+        result = asyncio.get_event_loop().run_until_complete(
+            get_user_sessions(
+                user_id="specific-user",
+                limit=50,
+                offset=0,
+                current_user=_make_admin_user(),
+                refresh_token_service=mock_rt_svc,
             )
+        )
 
         assert len(result.items) == 1
         assert result.items[0]["id"] == token.token_id
@@ -322,15 +305,15 @@ class TestGetUserSessions:
         mock_rt_svc = AsyncMock()
         mock_rt_svc.list_all_tokens = AsyncMock(return_value=([], 0))
 
-        with patch("authglow.api.admin_sessions.RefreshTokenService", return_value=mock_rt_svc):
-            result = asyncio.get_event_loop().run_until_complete(
-                get_user_sessions(
-                    user_id="no-sessions-user",
-                    limit=50,
-                    offset=0,
-                    current_user=_make_admin_user(),
-                )
+        result = asyncio.get_event_loop().run_until_complete(
+            get_user_sessions(
+                user_id="no-sessions-user",
+                limit=50,
+                offset=0,
+                current_user=_make_admin_user(),
+                refresh_token_service=mock_rt_svc,
             )
+        )
 
         assert result.items == []
         assert result.total == 0
@@ -343,15 +326,15 @@ class TestGetUserSessions:
         mock_rt_svc = AsyncMock()
         mock_rt_svc.list_all_tokens = AsyncMock(return_value=(tokens[:3], 10))
 
-        with patch("authglow.api.admin_sessions.RefreshTokenService", return_value=mock_rt_svc):
-            result = asyncio.get_event_loop().run_until_complete(
-                get_user_sessions(
-                    user_id="pag-user",
-                    limit=3,
-                    offset=0,
-                    current_user=_make_admin_user(),
-                )
+        result = asyncio.get_event_loop().run_until_complete(
+            get_user_sessions(
+                user_id="pag-user",
+                limit=3,
+                offset=0,
+                current_user=_make_admin_user(),
+                refresh_token_service=mock_rt_svc,
             )
+        )
 
         assert len(result.items) == 3
         assert result.total == 10
@@ -376,18 +359,15 @@ class TestRevokeAllUserSessions:
 
         user_id = "revoke-target"
 
-        with (
-            patch("authglow.api.admin_sessions.RefreshTokenService", return_value=mock_rt_svc),
-            patch("authglow.api.admin_sessions.UserStorage", return_value=mock_user_svc),
-            patch("authglow.api.admin_sessions.AuditService", return_value=audit_svc),
-        ):
-            result = asyncio.get_event_loop().run_until_complete(
-                revoke_all_user_sessions(
-                    user_id=user_id,
-                    current_user=_make_admin_user(),
-                    audit_service=audit_svc,
-                )
+        result = asyncio.get_event_loop().run_until_complete(
+            revoke_all_user_sessions(
+                user_id=user_id,
+                current_user=_make_admin_user(),
+                audit_service=audit_svc,
+                refresh_token_service=mock_rt_svc,
+                user_storage=mock_user_svc,
             )
+        )
 
         assert result["revoked_count"] == 3
         assert "Revoked" in result["message"]
@@ -401,15 +381,16 @@ class TestRevokeAllUserSessions:
         mock_user_svc = AsyncMock()
         mock_user_svc.get_user = AsyncMock(return_value=None)
 
-        with patch("authglow.api.admin_sessions.UserStorage", return_value=mock_user_svc):
-            with pytest.raises(HTTPException) as exc:
-                asyncio.get_event_loop().run_until_complete(
-                    revoke_all_user_sessions(
-                        user_id="nonexistent",
-                        current_user=_make_admin_user(),
-                        audit_service=MagicMock(),
-                    )
+        with pytest.raises(HTTPException) as exc:
+            asyncio.get_event_loop().run_until_complete(
+                revoke_all_user_sessions(
+                    user_id="nonexistent",
+                    current_user=_make_admin_user(),
+                    audit_service=MagicMock(),
+                    refresh_token_service=MagicMock(),
+                    user_storage=mock_user_svc,
                 )
+            )
 
         assert exc.value.status_code == 404
 
@@ -444,9 +425,6 @@ class TestDisableUserMFA:
         background_tasks = BackgroundTasks()
 
         with (
-            patch("authglow.api.admin_users.UserStorage", return_value=mock_storage),
-            patch("authglow.api.admin_users.AuditService", return_value=audit_svc),
-            patch("authglow.api.admin_users.MFAService", return_value=mfa_svc),
             patch("authglow.api.admin_users.SecurityNotificationService"),
         ):
             result = asyncio.get_event_loop().run_until_complete(
@@ -477,19 +455,18 @@ class TestDisableUserMFA:
         mock_storage = AsyncMock()
         mock_storage.get_user = AsyncMock(return_value=None)
 
-        with patch("authglow.api.admin_users.UserStorage", return_value=mock_storage):
-            with pytest.raises(HTTPException) as exc:
-                asyncio.get_event_loop().run_until_complete(
-                    disable_user_mfa(
-                        request=MagicMock(),
-                        user_id="nonexistent",
-                        background_tasks=BackgroundTasks(),
-                        current_user=_make_admin_user(),
-                        storage=mock_storage,
-                        audit_service=AsyncMock(),
-                        mfa_service=AsyncMock(),
-                    )
+        with pytest.raises(HTTPException) as exc:
+            asyncio.get_event_loop().run_until_complete(
+                disable_user_mfa(
+                    request=MagicMock(),
+                    user_id="nonexistent",
+                    background_tasks=BackgroundTasks(),
+                    current_user=_make_admin_user(),
+                    storage=mock_storage,
+                    audit_service=AsyncMock(),
+                    mfa_service=AsyncMock(),
                 )
+            )
 
         assert exc.value.status_code == 404
 
@@ -503,19 +480,18 @@ class TestDisableUserMFA:
         mock_user.mfa_enabled = False
         mock_storage.get_user = AsyncMock(return_value=mock_user)
 
-        with patch("authglow.api.admin_users.UserStorage", return_value=mock_storage):
-            with pytest.raises(HTTPException) as exc:
-                asyncio.get_event_loop().run_until_complete(
-                    disable_user_mfa(
-                        request=MagicMock(),
-                        user_id="no-mfa",
-                        background_tasks=BackgroundTasks(),
-                        current_user=_make_admin_user(),
-                        storage=mock_storage,
-                        audit_service=AsyncMock(),
-                        mfa_service=AsyncMock(),
-                    )
+        with pytest.raises(HTTPException) as exc:
+            asyncio.get_event_loop().run_until_complete(
+                disable_user_mfa(
+                    request=MagicMock(),
+                    user_id="no-mfa",
+                    background_tasks=BackgroundTasks(),
+                    current_user=_make_admin_user(),
+                    storage=mock_storage,
+                    audit_service=AsyncMock(),
+                    mfa_service=AsyncMock(),
                 )
+            )
 
         assert exc.value.status_code == 400
 
@@ -556,9 +532,6 @@ class TestResetUserMFANotification:
         mock_security_event.record_event = AsyncMock()
 
         with (
-            patch("authglow.api.admin_users.UserStorage", return_value=mock_storage),
-            patch("authglow.api.admin_users.AuditService", return_value=audit_svc),
-            patch("authglow.api.admin_users.MFAService", return_value=mfa_svc),
             patch("authglow.api.admin_users.SecurityNotificationService"),
             patch(
                 "authglow.services.admin_action.AdminActionService",
@@ -612,20 +585,15 @@ class TestRegenerateUserBackupCodes:
 
         audit_svc = AsyncMock()
 
-        with (
-            patch("authglow.api.admin_users.UserStorage", return_value=mock_storage),
-            patch("authglow.api.admin_users.AuditService", return_value=audit_svc),
-            patch("authglow.api.admin_users.MFAService", return_value=mfa_svc),
-        ):
-            result = asyncio.get_event_loop().run_until_complete(
-                regenerate_user_backup_codes(
-                    user_id="codes-target",
-                    current_user=_make_admin_user(),
-                    storage=mock_storage,
-                    audit_service=audit_svc,
-                    mfa_service=mfa_svc,
-                )
+        result = asyncio.get_event_loop().run_until_complete(
+            regenerate_user_backup_codes(
+                user_id="codes-target",
+                current_user=_make_admin_user(),
+                storage=mock_storage,
+                audit_service=audit_svc,
+                mfa_service=mfa_svc,
             )
+        )
 
         assert result["message"] == "Backup codes regenerated successfully"
         assert len(result["backup_codes"]) == 2
@@ -642,17 +610,16 @@ class TestRegenerateUserBackupCodes:
         mock_storage = AsyncMock()
         mock_storage.get_user = AsyncMock(return_value=None)
 
-        with patch("authglow.api.admin_users.UserStorage", return_value=mock_storage):
-            with pytest.raises(HTTPException) as exc:
-                asyncio.get_event_loop().run_until_complete(
-                    regenerate_user_backup_codes(
-                        user_id="nonexistent",
-                        current_user=_make_admin_user(),
-                        storage=mock_storage,
-                        audit_service=AsyncMock(),
-                        mfa_service=AsyncMock(),
-                    )
+        with pytest.raises(HTTPException) as exc:
+            asyncio.get_event_loop().run_until_complete(
+                regenerate_user_backup_codes(
+                    user_id="nonexistent",
+                    current_user=_make_admin_user(),
+                    storage=mock_storage,
+                    audit_service=AsyncMock(),
+                    mfa_service=AsyncMock(),
                 )
+            )
 
         assert exc.value.status_code == 404
 
@@ -694,7 +661,6 @@ class TestGetUserLoginHistory:
         mock_login_svc.get_login_history = AsyncMock(return_value=(items, 2))
 
         with (
-            patch("authglow.api.admin_users.UserStorage", return_value=mock_storage),
             patch(
                 "authglow.services.login_history.LoginHistoryService", return_value=mock_login_svc
             ),
@@ -723,17 +689,16 @@ class TestGetUserLoginHistory:
         mock_storage = AsyncMock()
         mock_storage.get_user = AsyncMock(return_value=None)
 
-        with patch("authglow.api.admin_users.UserStorage", return_value=mock_storage):
-            with pytest.raises(HTTPException) as exc:
-                asyncio.get_event_loop().run_until_complete(
-                    get_user_login_history(
-                        user_id="nonexistent",
-                        limit=50,
-                        offset=0,
-                        current_user=_make_admin_user(),
-                        storage=mock_storage,
-                    )
+        with pytest.raises(HTTPException) as exc:
+            asyncio.get_event_loop().run_until_complete(
+                get_user_login_history(
+                    user_id="nonexistent",
+                    limit=50,
+                    offset=0,
+                    current_user=_make_admin_user(),
+                    storage=mock_storage,
                 )
+            )
 
         assert exc.value.status_code == 404
 
@@ -773,7 +738,6 @@ class TestGetUserSecurityEvents:
         mock_event_svc.get_security_events = AsyncMock(return_value=(items, 2))
 
         with (
-            patch("authglow.api.admin_users.UserStorage", return_value=mock_storage),
             patch(
                 "authglow.services.security_event.SecurityEventService", return_value=mock_event_svc
             ),
@@ -801,17 +765,16 @@ class TestGetUserSecurityEvents:
         mock_storage = AsyncMock()
         mock_storage.get_user = AsyncMock(return_value=None)
 
-        with patch("authglow.api.admin_users.UserStorage", return_value=mock_storage):
-            with pytest.raises(HTTPException) as exc:
-                asyncio.get_event_loop().run_until_complete(
-                    get_user_security_events(
-                        user_id="nonexistent",
-                        limit=50,
-                        offset=0,
-                        current_user=_make_admin_user(),
-                        storage=mock_storage,
-                    )
+        with pytest.raises(HTTPException) as exc:
+            asyncio.get_event_loop().run_until_complete(
+                get_user_security_events(
+                    user_id="nonexistent",
+                    limit=50,
+                    offset=0,
+                    current_user=_make_admin_user(),
+                    storage=mock_storage,
                 )
+            )
 
         assert exc.value.status_code == 404
 
@@ -846,7 +809,6 @@ class TestGetUserOAuthConsents:
         mock_client_storage.get_client = AsyncMock(return_value=mock_client)
 
         with (
-            patch("authglow.api.admin_users.UserStorage", return_value=mock_storage),
             patch(
                 "authglow.api.admin_users.OAuth2ConsentService",
                 return_value=mock_consent_svc,
@@ -878,15 +840,14 @@ class TestGetUserOAuthConsents:
         mock_storage = AsyncMock()
         mock_storage.get_user = AsyncMock(return_value=None)
 
-        with patch("authglow.api.admin_users.UserStorage", return_value=mock_storage):
-            with pytest.raises(HTTPException) as exc:
-                asyncio.get_event_loop().run_until_complete(
-                    get_user_oauth_consents(
-                        user_id="nonexistent",
-                        current_user=_make_admin_user(),
-                        storage=mock_storage,
-                    )
+        with pytest.raises(HTTPException) as exc:
+            asyncio.get_event_loop().run_until_complete(
+                get_user_oauth_consents(
+                    user_id="nonexistent",
+                    current_user=_make_admin_user(),
+                    storage=mock_storage,
                 )
+            )
 
         assert exc.value.status_code == 404
 
@@ -918,8 +879,6 @@ class TestCreateUser:
             return fake_hash(pw)
 
         with (
-            patch("authglow.api.admin_users.UserStorage", return_value=mock_storage),
-            patch("authglow.api.admin_users.AuditService", return_value=audit_svc),
             patch("authglow.api.admin_users.hash_password_async", side_effect=fake_hash_async),
             patch("authglow.api.admin_users.EmailVerificationService") as mock_ver_svc,
         ):
@@ -962,16 +921,15 @@ class TestCreateUser:
 
         body = UserCreate(email="existing@test.io", password="StrongPass1!")
 
-        with patch("authglow.api.admin_users.UserStorage", return_value=mock_storage):
-            with pytest.raises(HTTPException) as exc:
-                asyncio.get_event_loop().run_until_complete(
-                    create_user(
-                        body=body,
-                        current_user=_make_admin_user(),
-                        storage=mock_storage,
-                        audit_service=AsyncMock(),
-                    )
+        with pytest.raises(HTTPException) as exc:
+            asyncio.get_event_loop().run_until_complete(
+                create_user(
+                    body=body,
+                    current_user=_make_admin_user(),
+                    storage=mock_storage,
+                    audit_service=AsyncMock(),
                 )
+            )
 
         assert exc.value.status_code == 400
 
@@ -988,7 +946,6 @@ class TestCreateUser:
         body = UserCreate(email="weak@test.io", password="abcdefgh")
 
         with (
-            patch("authglow.api.admin_users.UserStorage", return_value=mock_storage),
             patch("authglow.api.admin_users.hash_password_async"),
         ):
             with pytest.raises(HTTPException) as exc:
@@ -1027,19 +984,15 @@ class TestUpdateUserExtended:
             avatar_url="https://example.com/avatar.png",
         )
 
-        with (
-            patch("authglow.api.admin_users.UserStorage", return_value=mock_storage),
-            patch("authglow.api.admin_users.AuditService", return_value=audit_svc),
-        ):
-            result = asyncio.get_event_loop().run_until_complete(
-                update_user(
-                    user_id="ext-update",
-                    update_data=update_data,
-                    current_user=_make_admin_user(),
-                    storage=mock_storage,
-                    audit_service=audit_svc,
-                )
+        result = asyncio.get_event_loop().run_until_complete(
+            update_user(
+                user_id="ext-update",
+                update_data=update_data,
+                current_user=_make_admin_user(),
+                storage=mock_storage,
+                audit_service=audit_svc,
             )
+        )
 
         assert result.phone == "+1234567890"
         assert result.avatar_url == "https://example.com/avatar.png"
@@ -1064,8 +1017,6 @@ class TestUpdateUserExtended:
         update_data = UserUpdate(email="new@test.io")
 
         with (
-            patch("authglow.api.admin_users.UserStorage", return_value=mock_storage),
-            patch("authglow.api.admin_users.AuditService", return_value=audit_svc),
             patch("authglow.api.admin_users.EmailVerificationService") as mock_ver_svc,
         ):
             mock_ver = AsyncMock()
@@ -1106,20 +1057,16 @@ class TestUpdateUserExtended:
 
         update_data = UserUpdate(email="dup@test.io")
 
-        with (
-            patch("authglow.api.admin_users.UserStorage", return_value=mock_storage),
-            patch("authglow.api.admin_users.AuditService", return_value=AsyncMock()),
-        ):
-            with pytest.raises(HTTPException) as exc:
-                asyncio.get_event_loop().run_until_complete(
-                    update_user(
-                        user_id="dup-email",
-                        update_data=update_data,
-                        current_user=_make_admin_user(),
-                        storage=mock_storage,
-                        audit_service=AsyncMock(),
-                    )
+        with pytest.raises(HTTPException) as exc:
+            asyncio.get_event_loop().run_until_complete(
+                update_user(
+                    user_id="dup-email",
+                    update_data=update_data,
+                    current_user=_make_admin_user(),
+                    storage=mock_storage,
+                    audit_service=AsyncMock(),
                 )
+            )
 
 
 class TestFederatedUserAdminProtection:
@@ -1144,18 +1091,17 @@ class TestFederatedUserAdminProtection:
             }
         )
 
-        with patch("authglow.api.admin_users.UserStorage", return_value=mock_storage):
-            with pytest.raises(HTTPException) as exc:
-                asyncio.get_event_loop().run_until_complete(
-                    delete_user(
-                        request=request,
-                        user_id="federated-1",
-                        current_user=_make_admin_user(),
-                        storage=mock_storage,
-                        audit_service=AsyncMock(),
-                        mfa_service=AsyncMock(),
-                    )
+        with pytest.raises(HTTPException) as exc:
+            asyncio.get_event_loop().run_until_complete(
+                delete_user(
+                    request=request,
+                    user_id="federated-1",
+                    current_user=_make_admin_user(),
+                    storage=mock_storage,
+                    audit_service=AsyncMock(),
+                    mfa_service=AsyncMock(),
                 )
+            )
 
         assert exc.value.status_code == 400
         assert "federated" in exc.value.detail.lower()
@@ -1182,19 +1128,18 @@ class TestFederatedUserAdminProtection:
             }
         )
 
-        with patch("authglow.api.admin_users.UserStorage", return_value=mock_storage):
-            with pytest.raises(HTTPException) as exc:
-                asyncio.get_event_loop().run_until_complete(
-                    reset_user_mfa(
-                        request=request,
-                        user_id="federated-2",
-                        background_tasks=BackgroundTasks(),
-                        current_user=_make_admin_user(),
-                        storage=mock_storage,
-                        audit_service=AsyncMock(),
-                        mfa_service=AsyncMock(),
-                    )
+        with pytest.raises(HTTPException) as exc:
+            asyncio.get_event_loop().run_until_complete(
+                reset_user_mfa(
+                    request=request,
+                    user_id="federated-2",
+                    background_tasks=BackgroundTasks(),
+                    current_user=_make_admin_user(),
+                    storage=mock_storage,
+                    audit_service=AsyncMock(),
+                    mfa_service=AsyncMock(),
                 )
+            )
 
         assert exc.value.status_code == 400
         assert "federated" in exc.value.detail.lower()
@@ -1222,18 +1167,17 @@ class TestFederatedUserAdminProtection:
             }
         )
 
-        with patch("authglow.api.admin_users.UserStorage", return_value=mock_storage):
-            with pytest.raises(HTTPException) as exc:
-                asyncio.get_event_loop().run_until_complete(
-                    set_user_password(
-                        request=request,
-                        user_id="federated-3",
-                        body=SetPasswordRequest(password="ValidP@ss1"),
-                        current_user=_make_admin_user(),
-                        storage=mock_storage,
-                        audit_service=AsyncMock(),
-                    )
+        with pytest.raises(HTTPException) as exc:
+            asyncio.get_event_loop().run_until_complete(
+                set_user_password(
+                    request=request,
+                    user_id="federated-3",
+                    body=SetPasswordRequest(password="ValidP@ss1"),
+                    current_user=_make_admin_user(),
+                    storage=mock_storage,
+                    audit_service=AsyncMock(),
                 )
+            )
 
         assert exc.value.status_code == 400
         assert "federated" in exc.value.detail.lower()
@@ -1262,21 +1206,16 @@ class TestFederatedUserAdminProtection:
 
         mfa_svc = AsyncMock()
 
-        with (
-            patch("authglow.api.admin_users.UserStorage", return_value=mock_storage),
-            patch("authglow.api.admin_users.MFAService", return_value=mfa_svc),
-            patch("authglow.api.admin_users.AuditService", return_value=AsyncMock()),
-        ):
-            result = asyncio.get_event_loop().run_until_complete(
-                delete_user(
-                    request=request,
-                    user_id="normal-1",
-                    current_user=_make_admin_user(),
-                    storage=mock_storage,
-                    audit_service=AsyncMock(),
-                    mfa_service=mfa_svc,
-                )
+        result = asyncio.get_event_loop().run_until_complete(
+            delete_user(
+                request=request,
+                user_id="normal-1",
+                current_user=_make_admin_user(),
+                storage=mock_storage,
+                audit_service=AsyncMock(),
+                mfa_service=mfa_svc,
             )
+        )
 
         assert result["message"] == "User deleted successfully"
         mock_storage.delete_user.assert_called_once_with("normal-1")

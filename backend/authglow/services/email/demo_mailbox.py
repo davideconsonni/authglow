@@ -90,8 +90,7 @@ class DemoMailbox:
             matches = [
                 entry
                 for entry in self._emails
-                if needle
-                in {recipient.lower() for recipient in entry["to"] + entry["cc"]}
+                if needle in {recipient.lower() for recipient in entry["to"] + entry["cc"]}
             ]
         return list(reversed(matches))
 

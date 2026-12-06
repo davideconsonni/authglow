@@ -99,11 +99,11 @@ class TestAuthorizePostEqualization:
     """The login path must dispatch the dummy before the unknown-user 401."""
 
     def test_dummy_precedes_unknown_user_rejection(self):
-        from authglow.api.auth import authorize_post
+        from authglow.services.oauth.authorize_auth import authenticate_with_password
 
-        source = inspect.getsource(authorize_post)
+        source = inspect.getsource(authenticate_with_password)
         dummy_pos = source.find("verify_dummy_password_async(password)")
-        assert dummy_pos != -1, "dummy bcrypt missing from authorize_post"
+        assert dummy_pos != -1, "dummy bcrypt missing from the password authentication step"
         lockout_pos = source.find("is_account_locked")
         assert lockout_pos == -1 or dummy_pos < lockout_pos, (
             "the unknown-user dummy must sit in the early not-found branch, "

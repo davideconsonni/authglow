@@ -10,7 +10,7 @@ from authglow.services.user import UserService as UserStorage
 class OIDCService:
     """Service for OpenID Connect operations."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize OIDC service."""
         self.user_storage = UserStorage()
 
@@ -71,20 +71,17 @@ class OIDCService:
             if updated_at:
                 user_info_data["updated_at"] = int(updated_at.timestamp())
 
-        if "email" in scopes:
+        if "email" in scopes and user.email:
             # Email scope claims
-            if user.email:
-                user_info_data["email"] = user.email
-                user_info_data["email_verified"] = getattr(user, "email_verified", False)
+            user_info_data["email"] = user.email
+            user_info_data["email_verified"] = getattr(user, "email_verified", False)
 
         if "phone" in scopes:
             # Phone scope claims
             phone = getattr(user, "phone", None)
             if phone:
                 user_info_data["phone_number"] = phone
-                user_info_data["phone_number_verified"] = getattr(
-                    user, "phone_verified", False
-                )
+                user_info_data["phone_number_verified"] = getattr(user, "phone_verified", False)
 
         if "address" in scopes:
             address = getattr(user, "address", None)

@@ -68,7 +68,6 @@ def par_app(test_settings, storage, jwt_service, oauth2_service, mfa_service, se
     app.dependency_overrides[par_mod.get_audit_service] = lambda: mock_audit
 
     with ExitStack() as stack:
-        stack.enter_context(patch("authglow.api.auth.get_settings", return_value=test_settings))
         stack.enter_context(patch("authglow.api.oidc.get_settings", return_value=test_settings))
         stack.enter_context(patch("authglow.api.par.get_settings", return_value=test_settings))
         stack.enter_context(

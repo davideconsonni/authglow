@@ -31,4 +31,4 @@ EVENT_TYPES: Final[Tuple[str, ...]] = (
     WEBHOOK_TEST,
 )
 
-VALID_EVENT_TYPES: Final[frozenset] = frozenset(EVENT_TYPES)
+VALID_EVENT_TYPES: Final[frozenset[str]] = frozenset(EVENT_TYPES)

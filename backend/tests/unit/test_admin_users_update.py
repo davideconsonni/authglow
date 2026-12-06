@@ -578,8 +578,6 @@ class TestRevokeSingleSessionSecurityEvent:
 
         action_patch, event_patch = TestAdminSecurityEvents()._patch_recorders()
         with (
-            patch.object(admin_sessions_mod, "RefreshTokenService", return_value=mock_rt_svc),
-            patch.object(admin_sessions_mod, "UserStorage", return_value=mock_user_storage),
             action_patch as mock_action,
             event_patch as mock_event,
         ):
@@ -588,6 +586,8 @@ class TestRevokeSingleSessionSecurityEvent:
                     token_id="tok-1",
                     current_user=_make_admin_user(),
                     audit_service=mock_audit,
+                    refresh_token_service=mock_rt_svc,
+                    user_storage=mock_user_storage,
                 )
             )
 
@@ -614,7 +614,6 @@ class TestRevokeSingleSessionSecurityEvent:
 
         action_patch, event_patch = TestAdminSecurityEvents()._patch_recorders()
         with (
-            patch.object(admin_sessions_mod, "RefreshTokenService", return_value=mock_rt_svc),
             action_patch as mock_action,
             event_patch as mock_event,
         ):
@@ -624,6 +623,8 @@ class TestRevokeSingleSessionSecurityEvent:
                         token_id="nope",
                         current_user=_make_admin_user(),
                         audit_service=mock_audit,
+                        refresh_token_service=mock_rt_svc,
+                        user_storage=MagicMock(),
                     )
                 )
 

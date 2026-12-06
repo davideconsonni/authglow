@@ -24,7 +24,7 @@ from authglow.services.user import UserService
 # Back-compat alias for Fase 21 transition window
 UserStorage = UserService
 
-router = APIRouter()
+router = APIRouter(tags=["OAuth2 Advanced"])
 
 
 def get_refresh_token_service():
@@ -106,9 +106,7 @@ async def revoke_token(
             "Only one client authentication method per request",
             status_code=400,
         )
-    secret_method = (
-        "client_secret_basic" if basic_client_secret else "client_secret_post"
-    )
+    secret_method = "client_secret_basic" if basic_client_secret else "client_secret_post"
     if not await oauth2_service.verify_client(
         resolved_client_id, resolved_client_secret, auth_method=secret_method
     ):
@@ -224,9 +222,7 @@ async def introspect_token(
             "Only one client authentication method per request",
             status_code=400,
         )
-    secret_method = (
-        "client_secret_basic" if basic_client_secret else "client_secret_post"
-    )
+    secret_method = "client_secret_basic" if basic_client_secret else "client_secret_post"
     if not await oauth2_service.verify_client(
         resolved_client_id, resolved_client_secret, auth_method=secret_method
     ):

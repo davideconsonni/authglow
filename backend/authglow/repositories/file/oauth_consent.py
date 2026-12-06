@@ -192,9 +192,7 @@ class FileOAuth2ConsentRepository(BaseFileRepository, OAuth2ConsentRepository):
             except Exception:
                 continue
             should_drop = False
-            if consent.expires_at and now > consent.expires_at:
-                should_drop = True
-            elif (
+            if (consent.expires_at and now > consent.expires_at) or (
                 cutoff_dt
                 and consent.revoked
                 and consent.revoked_at

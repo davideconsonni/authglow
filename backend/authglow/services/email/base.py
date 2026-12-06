@@ -150,7 +150,12 @@ class EmailService:
         return await self.provider.send(message)
 
     async def send_template(
-        self, to: list[str], subject: str, template_name: str, context: Dict[str, Any], **kwargs
+        self,
+        to: list[str],
+        subject: str,
+        template_name: str,
+        context: Dict[str, Any],
+        **kwargs: Any,
     ) -> EmailSendResult:
         """Send an email using a template.
 

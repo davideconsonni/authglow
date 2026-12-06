@@ -49,7 +49,7 @@ class FederationStateError(Exception):
 class FederationStateToken:
     """Sign and verify OIDC federation state tokens (HS256 JWT)."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         from authglow.core.crypto import derive_federation_state_key
 
         self.settings = get_settings()

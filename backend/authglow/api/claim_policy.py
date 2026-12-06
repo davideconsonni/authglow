@@ -33,7 +33,7 @@ from authglow.services.audit import AuditService
 from authglow.services.claim_policy import ClaimPolicyService
 from authglow.services.oauth_client import OAuth2ClientStorage
 
-router = APIRouter()
+router = APIRouter(prefix="/api/admin", tags=["Claim Policy"])
 
 
 # ---------------------------------------------------------------------------
@@ -209,7 +209,7 @@ def _to_default_payload(client_id: str) -> ClaimPolicyResponse:
 
 
 @router.get(
-    "/api/admin/oauth-clients/{client_id}/claim-policy",
+    "/oauth-clients/{client_id}/claim-policy",
     response_model=ClaimPolicyResponse,
 )
 @limiter.limit("120/minute")
@@ -240,7 +240,7 @@ async def get_claim_policy(
 
 
 @router.put(
-    "/api/admin/oauth-clients/{client_id}/claim-policy",
+    "/oauth-clients/{client_id}/claim-policy",
     response_model=ClaimPolicyResponse,
 )
 @limiter.limit("60/minute")
@@ -313,7 +313,7 @@ async def put_claim_policy(
 
 
 @router.delete(
-    "/api/admin/oauth-clients/{client_id}/claim-policy",
+    "/oauth-clients/{client_id}/claim-policy",
     status_code=status.HTTP_204_NO_CONTENT,
 )
 @limiter.limit("60/minute")
@@ -347,7 +347,7 @@ async def delete_claim_policy(
     return None
 
 
-@router.get("/api/admin/claim-templates", response_model=List[ClaimTemplateResponse])
+@router.get("/claim-templates", response_model=List[ClaimTemplateResponse])
 @limiter.limit("120/minute")
 async def list_claim_templates(
     request: Request,
@@ -442,7 +442,7 @@ def _to_api_key_default_payload(api_key_id: str) -> ClaimPolicyResponse:
 
 
 @router.get(
-    "/api/admin/api-keys/{key_id}/claim-policy",
+    "/api-keys/{key_id}/claim-policy",
     response_model=ClaimPolicyResponse,
 )
 @limiter.limit("120/minute")
@@ -473,7 +473,7 @@ async def get_api_key_claim_policy(
 
 
 @router.put(
-    "/api/admin/api-keys/{key_id}/claim-policy",
+    "/api-keys/{key_id}/claim-policy",
     response_model=ClaimPolicyResponse,
 )
 @limiter.limit("60/minute")
@@ -537,7 +537,7 @@ async def put_api_key_claim_policy(
 
 
 @router.delete(
-    "/api/admin/api-keys/{key_id}/claim-policy",
+    "/api-keys/{key_id}/claim-policy",
     status_code=status.HTTP_204_NO_CONTENT,
 )
 @limiter.limit("60/minute")

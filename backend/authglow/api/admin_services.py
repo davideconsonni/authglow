@@ -4,6 +4,7 @@ from authglow.core.config import get_settings
 from authglow.services.audit import AuditService
 from authglow.services.mfa import MFAService
 from authglow.services.passkey import PasskeyService
+from authglow.services.refresh_token import RefreshTokenService
 from authglow.services.user import UserService
 
 # Back-compat alias for Fase 21 transition window
@@ -33,3 +34,8 @@ def get_passkey_service():
         rp_name=settings.passkey_rp_name,
         origin=settings.passkey_origin,
     )
+
+
+def get_refresh_token_service() -> RefreshTokenService:
+    """Get refresh-token service instance."""
+    return RefreshTokenService()

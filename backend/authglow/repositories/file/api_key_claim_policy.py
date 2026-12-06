@@ -27,9 +27,7 @@ from authglow.repositories.file.base import BaseFileRepository
 from authglow.repositories.protocols import APIKeyClaimPolicyRepository
 
 
-class FileAPIKeyClaimPolicyRepository(
-    BaseFileRepository, APIKeyClaimPolicyRepository
-):
+class FileAPIKeyClaimPolicyRepository(BaseFileRepository, APIKeyClaimPolicyRepository):
     """Persists claim policies as one JSON file per ``api_key_id``."""
 
     _subdir = "api_key_claim_policies"

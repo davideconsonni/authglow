@@ -228,10 +228,22 @@ def _reset_rate_limit():
     every test starts with a clean budget. Tests that deliberately
     exercise limiting (``test_proxy_headers``, ``test_rate_limit``) use
     their own local :class:`Limiter`, so they are unaffected.
+
+    ``Limiter`` keeps the storage in two places: ``_storage`` and the copy
+    captured by the strategy that actually records hits
+    (``limiter.limiter.storage``). Resetting only ``_storage`` is a no-op once
+    the two diverge — a test that reassigns ``limiter._storage`` leaves every
+    later test in the process counting against the strategy's storage. Heal the
+    split and reset the storage that is really in use.
     """
     from authglow.core.rate_limit import limiter
 
+    strategy_storage = limiter.limiter.storage
+    if strategy_storage is not limiter._storage:
+        limiter._storage = strategy_storage
+
     limiter.reset()
+    limiter.enabled = True
     yield
     limiter.reset()
 

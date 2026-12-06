@@ -593,9 +593,12 @@ class APIKeyService:
             if not api_key:
                 return False
 
-            if api_key.allowed_ips and ip_address:
-                if not _ip_allowed(ip_address, api_key.allowed_ips):
-                    return False
+            if (
+                api_key.allowed_ips
+                and ip_address
+                and not _ip_allowed(ip_address, api_key.allowed_ips)
+            ):
+                return False
 
             api_key.last_used_at = utcnow()
             api_key.total_requests += 1
