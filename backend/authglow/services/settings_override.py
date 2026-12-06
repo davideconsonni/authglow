@@ -101,9 +101,7 @@ class SettingsOverrideService:
         )
 
         self.settings = settings or get_settings()
-        self._repo = repository or get_settings_override_repository(
-            settings=self.settings
-        )
+        self._repo = repository or get_settings_override_repository(settings=self.settings)
         self._applied: Optional[Dict[str, Any]] = None
 
     # ------------------------------------------------------------------
@@ -138,26 +136,22 @@ class SettingsOverrideService:
                 )
             value_type = _scalar_type_name(value)
             if value_type == "other":
-                raise InvalidSettingUpdateError(
-                    f"Setting {key} must be a scalar value"
-                )
-            if current_type != value_type:
+                raise InvalidSettingUpdateError(f"Setting {key} must be a scalar value")
+            if current_type != value_type and not (
+                current_type == "number" and value_type == "number"
+            ):
                 # int targets accept JSON ints only; float targets accept
                 # ints too (JSON has no int/float distinction for e.g. 30.0).
-                if not (current_type == "number" and value_type == "number"):
-                    raise InvalidSettingUpdateError(
-                        f"Setting {key} expects a {current_type}, "
-                        f"got {value_type}"
-                    )
+                raise InvalidSettingUpdateError(
+                    f"Setting {key} expects a {current_type}, got {value_type}"
+                )
             if current_type == "number":
                 if isinstance(current, float) and isinstance(value, int):
                     # Keep float targets float (JSON 30 → 30.0).
                     value = float(value)
                 elif isinstance(current, int) and isinstance(value, float):
                     if not float(value).is_integer():
-                        raise InvalidSettingUpdateError(
-                            f"Setting {key} expects an integer value"
-                        )
+                        raise InvalidSettingUpdateError(f"Setting {key} expects an integer value")
                     value = int(value)
             validated[key] = value
         return validated

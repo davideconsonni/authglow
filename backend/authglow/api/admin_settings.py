@@ -41,7 +41,7 @@ from authglow.services.settings_override import (
 
 logger = structlog.get_logger("authglow.audit")
 
-router = APIRouter()
+router = APIRouter(prefix="/api/admin", tags=["Admin Settings"])
 
 
 def _get_rate_limit_config_service() -> RateLimitConfigService:
@@ -60,7 +60,6 @@ def _get_settings_override_service() -> SettingsOverrideService:
 
 
 _FIELD_META: Dict[str, Dict[str, Any]] = {
-    # fmt: off
     # --- General ---
     "app_name": {"category": "general", "label": "Application name", "restart_required": False},
     "app_env": {"category": "general", "label": "Environment", "restart_required": True},
@@ -633,7 +632,6 @@ _FIELD_META: Dict[str, Dict[str, Any]] = {
         "label": "Infobip API timeout (seconds)",
         "restart_required": True,
     },
-    # fmt: on
 }
 
 _CATEGORY_ORDER = [
@@ -742,7 +740,7 @@ def _format_limit_list(limit_list: Any) -> str:
     return ", ".join(parts) if parts else "none"
 
 
-@router.get("/api/admin/settings")
+@router.get("/settings")
 @limiter.limit("60/minute")
 async def get_settings_list(
     request: Request,
@@ -763,7 +761,7 @@ async def get_settings_list(
     }
 
 
-@router.get("/api/admin/settings/schema")
+@router.get("/settings/schema")
 @limiter.limit("60/minute")
 async def get_settings_schema(
     request: Request,
@@ -785,7 +783,7 @@ async def get_settings_schema(
     }
 
 
-@router.patch("/api/admin/settings")
+@router.patch("/settings")
 @limiter.limit("60/minute")
 async def patch_admin_settings(
     request: Request,
@@ -856,7 +854,7 @@ async def patch_admin_settings(
     }
 
 
-@router.get("/api/admin/rate-limits")
+@router.get("/rate-limits")
 @limiter.limit("60/minute")
 async def get_rate_limits(
     request: Request,
@@ -947,7 +945,7 @@ class RateLimitConfigUpdate(BaseModel):
     overrides: Optional[Dict[str, Optional[str]]] = None
 
 
-@router.put("/api/admin/rate-limits/config")
+@router.put("/rate-limits/config")
 @limiter.limit("30/minute")
 async def put_rate_limits_config(
     request: Request,
@@ -988,7 +986,7 @@ async def put_rate_limits_config(
     }
 
 
-@router.get("/api/admin/rate-limits/status")
+@router.get("/rate-limits/status")
 @limiter.limit("60/minute")
 async def get_rate_limits_status(
     request: Request,

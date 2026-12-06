@@ -372,7 +372,7 @@ class FileRefreshTokenRepository(BaseFileRepository, RefreshTokenRepository):
         def _mutate(ids: List[str]) -> List[str]:
             if token_id in ids:
                 return ids
-            return ids + [token_id]
+            return [*ids, token_id]
 
         await self._rmw_active_index(_mutate)
 

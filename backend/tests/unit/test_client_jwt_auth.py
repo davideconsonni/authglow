@@ -13,14 +13,13 @@ token endpoint / DCR endpoints is in
 
 import json
 import time
-from unittest.mock import MagicMock
 
 import jwt
 import pytest
 from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from fastapi import HTTPException, Request
+from fastapi import HTTPException
 
 from authglow.models.oauth_client import OAuth2Client
 from authglow.services.client_jwt_auth import (
@@ -77,14 +76,6 @@ def _make_client(
         client_secret_jwt_key=jwt_key_ciphertext,
         public_jwk=public_jwk,
     )
-
-
-def _make_request(audience_base: str = "http://localhost:8000") -> Request:
-    req = MagicMock(spec=Request)
-    # The client_jwt_auth helper calls ``request.url`` only via the
-    # ``get_settings().issuer`` indirection; we patch the audience
-    # through ``Settings.issuer`` instead of inspecting the request.
-    return req
 
 
 def _aud_for_settings(test_settings) -> str:
@@ -344,13 +335,13 @@ class TestClaimAssertion:
 
     def test_happy_path_passes(self, test_settings):
         client = _make_client(client_id="cid-1")
-        assert_jwt_claims(self._claims(test_settings), client, _make_request())
+        assert_jwt_claims(self._claims(test_settings), client)
 
     def test_wrong_issuer_rejected(self, test_settings):
         client = _make_client(client_id="cid-1")
         with pytest.raises(HTTPException) as ei:
             assert_jwt_claims(
-                self._claims(test_settings, iss="other-cid"), client, _make_request()
+                self._claims(test_settings, iss="other-cid"), client
             )
         assert ei.value.detail["error_code"] == "invalid_issuer"
 
@@ -358,7 +349,7 @@ class TestClaimAssertion:
         client = _make_client(client_id="cid-1")
         with pytest.raises(HTTPException) as ei:
             assert_jwt_claims(
-                self._claims(test_settings, sub="other-cid"), client, _make_request()
+                self._claims(test_settings, sub="other-cid"), client
             )
         assert ei.value.detail["error_code"] == "invalid_subject"
 
@@ -367,7 +358,7 @@ class TestClaimAssertion:
         claims = self._claims(test_settings)
         claims.pop("sub", None)
         with pytest.raises(HTTPException) as ei:
-            assert_jwt_claims(claims, client, _make_request())
+            assert_jwt_claims(claims, client)
         assert ei.value.detail["error_code"] == "missing_subject"
 
     def test_wrong_audience_rejected(self, test_settings):
@@ -376,7 +367,6 @@ class TestClaimAssertion:
             assert_jwt_claims(
                 self._claims(test_settings, aud="https://attacker.example/token"),
                 client,
-                _make_request(),
             )
         assert ei.value.detail["error_code"] == "invalid_audience"
 
@@ -385,7 +375,7 @@ class TestClaimAssertion:
         claims = self._claims(test_settings)
         claims.pop("jti", None)
         with pytest.raises(HTTPException) as ei:
-            assert_jwt_claims(claims, client, _make_request())
+            assert_jwt_claims(claims, client)
         assert ei.value.detail["error_code"] == "missing_jti"
 
     def test_excessive_lifetime_rejected(self, test_settings):
@@ -394,7 +384,6 @@ class TestClaimAssertion:
             assert_jwt_claims(
                 self._claims(test_settings, exp=int(time.time()) + 3600),
                 client,
-                _make_request(),
             )
         assert ei.value.detail["error_code"] == "excessive_lifetime"
 
@@ -426,7 +415,6 @@ class TestVerifyClientAssertion:
         )
         # Should NOT raise.
         await verify_client_assertion(
-            _make_request(),
             client,
             client_assertion_type=CLIENT_ASSERTION_TYPE_JWT_BEARER,
             client_assertion=token,
@@ -451,7 +439,6 @@ class TestVerifyClientAssertion:
             algorithm="RS256",
         )
         await verify_client_assertion(
-            _make_request(),
             client,
             client_assertion_type=CLIENT_ASSERTION_TYPE_JWT_BEARER,
             client_assertion=token,
@@ -478,7 +465,6 @@ class TestVerifyClientAssertion:
         )
         # First use succeeds.
         await verify_client_assertion(
-            _make_request(),
             client,
             client_assertion_type=CLIENT_ASSERTION_TYPE_JWT_BEARER,
             client_assertion=token,
@@ -486,7 +472,6 @@ class TestVerifyClientAssertion:
         # Second use with same jti is rejected.
         with pytest.raises(HTTPException) as ei:
             await verify_client_assertion(
-                _make_request(),
                 client,
                 client_assertion_type=CLIENT_ASSERTION_TYPE_JWT_BEARER,
                 client_assertion=token,
@@ -514,7 +499,6 @@ class TestVerifyClientAssertion:
         )
         with pytest.raises(HTTPException) as ei:
             await verify_client_assertion(
-                _make_request(),
                 client,
                 client_assertion_type="urn:wrong",
                 client_assertion=token,
@@ -530,7 +514,6 @@ class TestVerifyClientAssertion:
         )
         with pytest.raises(HTTPException) as ei:
             await verify_client_assertion(
-                _make_request(),
                 client,
                 client_assertion_type=CLIENT_ASSERTION_TYPE_JWT_BEARER,
                 client_assertion="any.token.value",
@@ -544,7 +527,6 @@ class TestVerifyClientAssertion:
         )
         with pytest.raises(HTTPException) as ei:
             await verify_client_assertion(
-                _make_request(),
                 client,
                 client_assertion_type=CLIENT_ASSERTION_TYPE_JWT_BEARER,
                 client_assertion="any.token.value",

@@ -9,12 +9,14 @@ persistence is exercised on the test tmp_path).
 """
 
 import asyncio
-from unittest.mock import AsyncMock, MagicMock, patch
+import contextlib
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from authglow.api.claim_policy import get_client_storage
 from authglow.api.claim_policy import router as claim_policy_router
 from authglow.models.claim_policy import (
     BUILTIN_TEMPLATES,
@@ -39,6 +41,26 @@ def _make_client(client_id: str = "test-client-1") -> OAuth2Client:
     )
 
 
+def _provide(value):
+    """Zero-argument dependency override (FastAPI inspects the signature)."""
+
+    def _dependency():
+        return value
+
+    return _dependency
+
+
+@contextlib.contextmanager
+def _client_storage(http_client, storage_client):
+    """Override the OAuth2 client-storage factory for the block."""
+    storage = MagicMock()
+    storage.get_client = AsyncMock(return_value=storage_client)
+    http_client.app.dependency_overrides[get_client_storage] = _provide(storage)
+    try:
+        yield storage
+    finally:
+        http_client.app.dependency_overrides.pop(get_client_storage, None)
+
 @pytest.fixture
 def admin_client(admin_user_with_role, admin_auth_headers):
     """A FastAPI ``TestClient`` authenticated as the persisted RBAC
@@ -62,12 +84,7 @@ class TestGetClaimPolicy:
         self, admin_client, test_settings
     ):
         # Stub the storage to return a valid client
-        with patch(
-            "authglow.api.claim_policy.OAuth2ClientStorage"
-        ) as MockStorage:
-            MockStorage.return_value.get_client = AsyncMock(
-                return_value=_make_client("c-no-policy")
-            )
+        with _client_storage(admin_client, _make_client("c-no-policy")):
             resp = admin_client.get(
                 "/api/admin/oauth-clients/c-no-policy/claim-policy"
             )
@@ -92,12 +109,7 @@ class TestGetClaimPolicy:
             )
 
     def test_returns_saved_policy_when_present(self, admin_client, test_settings):
-        with patch(
-            "authglow.api.claim_policy.OAuth2ClientStorage"
-        ) as MockStorage:
-            MockStorage.return_value.get_client = AsyncMock(
-                return_value=_make_client("c-saved")
-            )
+        with _client_storage(admin_client, _make_client("c-saved")):
             # Pre-save a policy directly via the service
             from authglow.services.claim_policy import ClaimPolicyService
 
@@ -122,12 +134,7 @@ class TestGetClaimPolicy:
 
 class TestPutClaimPolicy:
     def test_put_replaces_saved_policy(self, admin_client):
-        with patch(
-            "authglow.api.claim_policy.OAuth2ClientStorage"
-        ) as MockStorage:
-            MockStorage.return_value.get_client = AsyncMock(
-                return_value=_make_client("c-put")
-            )
+        with _client_storage(admin_client, _make_client("c-put")):
             body = {
                 "rules": [
                     {
@@ -148,12 +155,7 @@ class TestPutClaimPolicy:
             assert data["rules"][0]["claim_name"] == "https://authglow/first_name"
 
     def test_put_with_empty_rules_deletes_saved(self, admin_client, test_settings):
-        with patch(
-            "authglow.api.claim_policy.OAuth2ClientStorage"
-        ) as MockStorage:
-            MockStorage.return_value.get_client = AsyncMock(
-                return_value=_make_client("c-empty")
-            )
+        with _client_storage(admin_client, _make_client("c-empty")):
             # First save something
             from authglow.services.claim_policy import ClaimPolicyService
 
@@ -179,12 +181,7 @@ class TestPutClaimPolicy:
             assert len(data["default_rules"]) == 2
 
     def test_put_rejects_non_uri_claim_name(self, admin_client):
-        with patch(
-            "authglow.api.claim_policy.OAuth2ClientStorage"
-        ) as MockStorage:
-            MockStorage.return_value.get_client = AsyncMock(
-                return_value=_make_client("c-bad")
-            )
+        with _client_storage(admin_client, _make_client("c-bad")):
             body = {
                 "rules": [
                     {
@@ -201,12 +198,7 @@ class TestPutClaimPolicy:
             assert resp.status_code == 422
 
     def test_put_rejects_unknown_source(self, admin_client):
-        with patch(
-            "authglow.api.claim_policy.OAuth2ClientStorage"
-        ) as MockStorage:
-            MockStorage.return_value.get_client = AsyncMock(
-                return_value=_make_client("c-bad-source")
-            )
+        with _client_storage(admin_client, _make_client("c-bad-source")):
             body = {
                 "rules": [
                     {
@@ -222,12 +214,7 @@ class TestPutClaimPolicy:
             assert resp.status_code == 422
 
     def test_put_rejects_duplicate_claim_names(self, admin_client):
-        with patch(
-            "authglow.api.claim_policy.OAuth2ClientStorage"
-        ) as MockStorage:
-            MockStorage.return_value.get_client = AsyncMock(
-                return_value=_make_client("c-dup")
-            )
+        with _client_storage(admin_client, _make_client("c-dup")):
             body = {
                 "rules": [
                     {
@@ -252,12 +239,7 @@ class TestPutClaimPolicy:
 
 class TestDeleteClaimPolicy:
     def test_delete_removes_saved_policy(self, admin_client):
-        with patch(
-            "authglow.api.claim_policy.OAuth2ClientStorage"
-        ) as MockStorage:
-            MockStorage.return_value.get_client = AsyncMock(
-                return_value=_make_client("c-del")
-            )
+        with _client_storage(admin_client, _make_client("c-del")):
             from authglow.services.claim_policy import ClaimPolicyService
 
             svc = ClaimPolicyService()
@@ -281,22 +263,14 @@ class TestDeleteClaimPolicy:
             assert resp.json()["is_custom"] is False
 
     def test_delete_when_no_saved_is_idempotent_204(self, admin_client):
-        with patch(
-            "authglow.api.claim_policy.OAuth2ClientStorage"
-        ) as MockStorage:
-            MockStorage.return_value.get_client = AsyncMock(
-                return_value=_make_client("c-del-empty")
-            )
+        with _client_storage(admin_client, _make_client("c-del-empty")):
             resp = admin_client.delete(
                 "/api/admin/oauth-clients/c-del-empty/claim-policy"
             )
             assert resp.status_code == 204
 
     def test_delete_unknown_client_is_404(self, admin_client):
-        with patch(
-            "authglow.api.claim_policy.OAuth2ClientStorage"
-        ) as MockStorage:
-            MockStorage.return_value.get_client = AsyncMock(return_value=None)
+        with _client_storage(admin_client, None):
             resp = admin_client.delete(
                 "/api/admin/oauth-clients/does-not-exist/claim-policy"
             )

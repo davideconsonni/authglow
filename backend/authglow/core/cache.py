@@ -38,7 +38,7 @@ class InMemoryCacheBackend:
     """Bounded TTL cache for local development, tests, and single workers."""
 
     def __init__(self, maxsize: int, ttl: int) -> None:
-        self._cache: TTLCache = TTLCache(maxsize=maxsize, ttl=ttl)
+        self._cache: TTLCache[str, Any] = TTLCache(maxsize=maxsize, ttl=ttl)
 
     async def get(self, key: str, default: Any = None) -> Any:
         return self._cache.get(key, default)
@@ -97,9 +97,7 @@ class RedisCacheBackend:
         await self._redis.delete(self._key(key))
 
     async def set_if_absent(self, key: str, value: Any) -> bool:
-        result = await self._redis.set(
-            self._key(key), pickle.dumps(value), ex=self._ttl, nx=True
-        )
+        result = await self._redis.set(self._key(key), pickle.dumps(value), ex=self._ttl, nx=True)
         return bool(result)
 
     async def contains(self, key: str) -> bool:
@@ -173,7 +171,10 @@ def get_cache_registry() -> Dict[str, CacheNamespace]:
 
         settings = get_settings()
         definitions = {
-            "refresh_token": (settings.cache_refresh_token_maxsize, settings.cache_refresh_token_ttl),
+            "refresh_token": (
+                settings.cache_refresh_token_maxsize,
+                settings.cache_refresh_token_ttl,
+            ),
             "user": (settings.cache_user_maxsize, settings.cache_user_ttl),
             "user_by_id": (settings.cache_user_by_id_maxsize, settings.cache_user_by_id_ttl),
             "oauth_client": (settings.cache_oauth_client_maxsize, settings.cache_oauth_client_ttl),

@@ -69,7 +69,7 @@ def bcrypt_needs_rehash(hashed: str) -> bool:
 class PasswordValidator:
     """Validate passwords against configurable policy."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize validator with settings."""
         self.settings = get_settings()
 

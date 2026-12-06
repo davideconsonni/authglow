@@ -68,7 +68,6 @@ def _is_path_shape_error(exc: OSError) -> bool:
     return exc.errno in _PATH_SHAPE_ERRNOS
 
 
-
 class BaseFileRepository:
     """Common scaffolding for file-backed repositories.
 

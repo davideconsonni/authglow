@@ -41,7 +41,7 @@ from authglow.services.user import UserService
 # Back-compat alias for Fase 21 transition window
 UserStorage = UserService
 
-router = APIRouter()
+router = APIRouter(prefix="/api/mfa", tags=["MFA"])
 
 
 def get_mfa_service():
@@ -91,7 +91,7 @@ async def _self_heal_mfa_secret(user: User, storage: UserStorage, plain_secret: 
         await storage.update_user(user)
 
 
-@router.post("/api/mfa/enroll", response_model=MFAEnrollResponse)
+@router.post("/enroll", response_model=MFAEnrollResponse)
 async def enroll_mfa(
     current_user: User = Depends(get_current_user),
     mfa_service: MFAService = Depends(get_mfa_service),
@@ -145,7 +145,7 @@ async def enroll_mfa(
         return MFAEnrollResponse(secret=secret, qr_code=qr_code, backup_codes=backup_codes)
 
 
-@router.post("/api/mfa/verify", response_model=UserResponse)
+@router.post("/verify", response_model=UserResponse)
 async def verify_mfa_enrollment(
     verify_request: MFAVerifyRequest,
     current_user: User = Depends(get_current_user),
@@ -205,7 +205,7 @@ async def verify_mfa_enrollment(
     return UserResponse(**current_user.model_dump())
 
 
-@router.delete("/api/mfa/disable")
+@router.delete("/disable")
 async def disable_mfa(
     request: Request,
     background_tasks: BackgroundTasks,
@@ -262,7 +262,7 @@ async def disable_mfa(
     return {"message": "MFA disabled successfully"}
 
 
-@router.get("/api/mfa/status", response_model=MFAStatus)
+@router.get("/status", response_model=MFAStatus)
 async def get_mfa_status(
     current_user: User = Depends(get_current_user),
     mfa_service: MFAService = Depends(get_mfa_service),
@@ -279,7 +279,7 @@ async def get_mfa_status(
     )
 
 
-@router.get("/api/mfa/trusted-devices", response_model=List[TrustedDevice])
+@router.get("/trusted-devices", response_model=List[TrustedDevice])
 async def list_trusted_devices(
     current_user: User = Depends(get_current_user),
     mfa_service: MFAService = Depends(get_mfa_service),
@@ -288,7 +288,7 @@ async def list_trusted_devices(
     return await mfa_service.list_trusted_devices(current_user.id)
 
 
-@router.delete("/api/mfa/trusted-devices/{device_id}")
+@router.delete("/trusted-devices/{device_id}")
 async def remove_trusted_device(
     device_id: str,
     current_user: User = Depends(get_current_user),
@@ -320,7 +320,7 @@ async def remove_trusted_device(
     return {"message": "Device removed successfully"}
 
 
-@router.post("/api/mfa/regenerate-backup-codes", response_model=dict)
+@router.post("/regenerate-backup-codes", response_model=dict)
 async def regenerate_backup_codes(
     current_user: User = Depends(get_current_user),
     mfa_service: MFAService = Depends(get_mfa_service),
@@ -356,7 +356,7 @@ async def regenerate_backup_codes(
     }
 
 
-@router.post("/api/mfa/verify-login")
+@router.post("/verify-login")
 @limiter.limit("10/minute")
 async def verify_mfa_login(
     response: Response,
@@ -421,7 +421,7 @@ async def verify_mfa_login(
                 status_code=429,
                 detail=f"Too many backup code attempts. Retry after {e.retry_after_seconds} seconds.",
                 headers={"Retry-After": str(e.retry_after_seconds)},
-            )
+            ) from e
 
     if not is_valid:
         await audit_service.log_event(
@@ -519,7 +519,7 @@ async def verify_mfa_login(
     return token_response
 
 
-@router.post("/api/mfa/verify-oauth-login")
+@router.post("/verify-oauth-login")
 @limiter.limit("10/minute")
 async def verify_oauth_mfa_login(
     request: Request,

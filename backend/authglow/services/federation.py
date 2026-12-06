@@ -39,7 +39,7 @@ class JWKSVerificationError(Exception):
 class FederationService:
     """OIDC Relying Party for federated login via external identity providers."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.storage = FederationStorage()
         self._jwks_clients: Dict[str, pyjwt.PyJWKClient] = {}
 

@@ -7,8 +7,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr
 
+from authglow.api.dependencies import get_settings_dep
 from authglow.core.concurrency import named_lock
-from authglow.core.config import get_settings
+from authglow.core.config import Settings
 from authglow.core.rate_limit import limiter
 from authglow.models.audit_events import AuditEventType
 from authglow.models.audit_metadata import AdminRoleMetadata
@@ -22,8 +23,20 @@ from authglow.services.user import UserService
 # Back-compat alias for Fase 21 transition window
 UserStorage = UserService
 
-router = APIRouter(tags=["Setup"])
+router = APIRouter(prefix="/api/setup", tags=["Setup"])
 setup_security = HTTPBearer(auto_error=False)
+
+
+def get_user_storage() -> UserStorage:
+    return UserStorage()
+
+
+def get_rbac_service() -> RBACService:
+    return RBACService()
+
+
+def get_audit_service() -> AuditService:
+    return AuditService()
 
 
 class CreateAdminRequest(BaseModel):
@@ -35,12 +48,13 @@ class CreateAdminRequest(BaseModel):
     last_name: Optional[str] = None
 
 
-@router.get("/api/setup/check")
+@router.get("/check")
 @limiter.limit("20/minute")
-async def check_setup_needed(request: Request):
+async def check_setup_needed(
+    request: Request,
+    storage: UserStorage = Depends(get_user_storage),
+):
     """Check if initial setup is needed."""
-    storage = UserStorage()
-
     try:
         user_count = await storage.count_users()
         needs_setup = user_count == 0
@@ -53,12 +67,16 @@ async def check_setup_needed(request: Request):
     }
 
 
-@router.post("/api/setup/create-admin")
+@router.post("/create-admin")
 @limiter.limit("5/minute")
 async def create_admin_user(
     request: Request,
     admin_request: CreateAdminRequest,
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(setup_security),
+    settings: Settings = Depends(get_settings_dep),
+    storage: UserStorage = Depends(get_user_storage),
+    rbac: RBACService = Depends(get_rbac_service),
+    audit: AuditService = Depends(get_audit_service),
 ):
     """Create the initial administrator user.
 
@@ -69,7 +87,6 @@ async def create_admin_user(
     Uses a named lock to prevent concurrent admin creation (TOCTOU protection).
     After setup is complete, this endpoint returns 404.
     """
-    settings = get_settings()
     expected_token = settings.setup_token
 
     if not expected_token:
@@ -90,8 +107,6 @@ async def create_admin_user(
 
     lock = named_lock()
     async with lock("setup:create-admin"):
-        storage = UserStorage()
-
         user_count = await storage.count_users()
         if user_count > 0:
             raise HTTPException(
@@ -132,14 +147,13 @@ async def create_admin_user(
 
         # Assign the Authglow Administrator role (idempotent) so the
         # first user is born as platform administrator.
-        rbac = RBACService()
         admin_role_id = await rbac.ensure_admin_role()
         await rbac.assign_role_to_user_idempotent(
             user_id=admin_user.id,
             role_id=admin_role_id,
             actor_id=admin_user.id,
         )
-        await AuditService().log_event(
+        await audit.log_event(
             event_type=AuditEventType.ADMIN_ROLE_ASSIGNED,
             user_id=admin_user.id,
             email=admin_user.email,

@@ -1,6 +1,5 @@
 """Admin dashboard statistics endpoints."""
 
-
 from fastapi import APIRouter, Depends
 
 from authglow.api.admin_helpers import (
@@ -27,9 +26,10 @@ from authglow.models.admin import (
 )
 from authglow.models.user import User
 
-router = APIRouter()
+router = APIRouter(prefix="/api/admin")
 
-@router.get("/api/admin/stats", response_model=DashboardStats)
+
+@router.get("/stats", response_model=DashboardStats)
 async def get_dashboard_stats(
     current_user: User = require_user_with_permission("admin.read"),
     storage: UserStorage = Depends(get_user_storage),

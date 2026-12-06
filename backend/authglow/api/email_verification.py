@@ -14,7 +14,7 @@ from authglow.models.user import User
 from authglow.services.audit import AuditService
 from authglow.services.email_verification import EmailVerificationService
 
-router = APIRouter()
+router = APIRouter(prefix="/api/email", tags=["Email Verification"])
 
 
 def get_verification_service():
@@ -27,7 +27,7 @@ def get_audit_service():
     return AuditService()
 
 
-@router.post("/api/email/verify")
+@router.post("/verify")
 @limiter.limit("10/hour")
 async def verify_email_api(request: Request, verification_request: EmailVerificationRequest):
     """Verify email via API (POST with token in body)."""
@@ -61,7 +61,7 @@ async def verify_email_api(request: Request, verification_request: EmailVerifica
     return {"message": "Email verified successfully"}
 
 
-@router.post("/api/email/resend-verification")
+@router.post("/resend-verification")
 @limiter.limit("3/hour")
 async def resend_verification_email(
     request: Request,

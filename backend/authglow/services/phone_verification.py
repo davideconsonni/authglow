@@ -11,6 +11,7 @@ constructed when no repository is injected. Tests can inject a
 custom repository or provider directly.
 """
 
+import contextlib
 import secrets
 from datetime import timedelta
 from typing import TYPE_CHECKING, Optional, Tuple
@@ -223,10 +224,8 @@ class PhoneVerificationService:
             return False
         token = max(candidates, key=lambda t: t.created_at)
         token.attempts += 1
-        try:
+        with contextlib.suppress(ConcurrentWriteError):
             await self._repository.update(token)
-        except ConcurrentWriteError:
-            pass
         return token.attempts >= self._settings.phone_max_attempts
 
     async def cleanup_expired_tokens(self) -> int:
@@ -235,11 +234,9 @@ class PhoneVerificationService:
 
 
 def _default_repository(settings: Settings) -> PhoneVerificationRepository:
-    from authglow.repositories.file.phone_verification import (
-        FilePhoneVerificationRepository,
-    )
+    from authglow.repositories.dependencies import get_phone_verification_repository
 
-    return FilePhoneVerificationRepository(settings)
+    return get_phone_verification_repository(settings=settings)
 
 
 def _default_provider(settings: Settings) -> "PhoneVerificationProvider":

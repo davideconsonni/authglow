@@ -19,7 +19,7 @@ channel.
 See https://www.infobip.com/docs/api/channels/whatsapp/whatsapp-outbound-messages/whatsapp-template-message/send-whatsapp-template-message
 """
 
-from typing import Optional
+from typing import Any, Callable, Dict, Optional
 from uuid import uuid4
 
 from authglow.core.http_client import get_http_client
@@ -100,15 +100,20 @@ class InfobipWhatsappProvider(PhoneVerificationProvider):
         )
         return self._result(response.status_code, response.text, _first_text_message)
 
-    def _result(self, status_code: int, body: str, extract) -> PhoneSendResult:
+    def _result(
+        self,
+        status_code: int,
+        body: str,
+        extract: Callable[[Dict[str, Any]], Optional[Dict[str, Any]]],
+    ) -> PhoneSendResult:
         import json
 
         if status_code != 200:
             raise RuntimeError(f"Infobip WhatsApp returned HTTP {status_code}: {body[:500]}")
         try:
             payload = json.loads(body)
-        except ValueError:
-            raise RuntimeError(f"Infobip WhatsApp returned non-JSON body: {body[:500]}")
+        except ValueError as exc:
+            raise RuntimeError(f"Infobip WhatsApp returned non-JSON body: {body[:500]}") from exc
         first = extract(payload)
         if first is None:
             raise RuntimeError("Infobip WhatsApp response contained no message status")

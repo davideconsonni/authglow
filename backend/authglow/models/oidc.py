@@ -1,6 +1,6 @@
 """OpenID Connect (OIDC) models."""
 
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict, EmailStr
 
@@ -61,7 +61,7 @@ class UserInfoResponse(BaseModel):
     phone_number_verified: Optional[bool] = None
 
     # Address scope claims
-    address: Optional[dict] = None
+    address: Optional[Dict[str, Any]] = None
 
     model_config = ConfigDict()
 
@@ -134,7 +134,7 @@ class OpenIDConfiguration(BaseModel):
 class JWKSResponse(BaseModel):
     """JSON Web Key Set response."""
 
-    keys: List[dict]  # List of JWK objects
+    keys: List[Dict[str, Any]]  # List of JWK objects
 
 
 # Scope to claims mapping

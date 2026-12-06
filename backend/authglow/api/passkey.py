@@ -36,7 +36,7 @@ from authglow.services.user import UserService
 # Back-compat alias for Fase 21 transition window
 UserStorage = UserService
 
-router = APIRouter(prefix="/api/passkey")
+router = APIRouter(prefix="/api/passkey", tags=["Passkeys"])
 security = HTTPBearer(auto_error=False)
 settings = get_settings()
 

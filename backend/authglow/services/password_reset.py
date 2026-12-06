@@ -260,7 +260,7 @@ class PasswordResetService:
             token_lookup: HMAC lookup key of the token to mark as used
         """
         async with self._lock(f"reset_token:{token_lookup}"):
-            for attempt in range(self.MAX_CAS_RETRIES):
+            for _ in range(self.MAX_CAS_RETRIES):
                 token = await self._repository.get_by_token_lookup(token_lookup)
                 if token is None:
                     return False
@@ -318,8 +318,6 @@ class PasswordResetService:
 
 
 def _default_repository(settings: Settings) -> PasswordResetRepository:
-    from authglow.repositories.file.password_reset import (
-        FilePasswordResetRepository,
-    )
+    from authglow.repositories.dependencies import get_password_reset_repository
 
-    return FilePasswordResetRepository(settings)
+    return get_password_reset_repository(settings=settings)

@@ -43,7 +43,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import Enum
 from threading import Lock
-from typing import Dict
+from typing import Any, Dict
 
 from fastapi import HTTPException, status
 
@@ -92,9 +92,7 @@ def _purge_expired_challenges() -> None:
 
 
 def _active_challenge_count(target_id: str) -> int:
-    return sum(
-        1 for entry in _challenges.values() if entry.target_id == target_id
-    )
+    return sum(1 for entry in _challenges.values() if entry.target_id == target_id)
 
 
 def _find_id_for_entry(entry: _ChallengeEntry) -> str:
@@ -104,7 +102,7 @@ def _find_id_for_entry(entry: _ChallengeEntry) -> str:
     raise RuntimeError("challenge entry not found in store")
 
 
-def issue_challenge(target_id: str, purpose: SafewordPurpose) -> dict:
+def issue_challenge(target_id: str, purpose: SafewordPurpose) -> dict[str, Any]:
     """Mint a new safeword challenge for ``target_id``.
 
     Returns a dict with ``challenge_id``, ``word`` and
@@ -119,8 +117,7 @@ def issue_challenge(target_id: str, purpose: SafewordPurpose) -> dict:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail=(
-                    "Too many pending challenges. Complete or wait "
-                    "for an existing one to expire."
+                    "Too many pending challenges. Complete or wait for an existing one to expire."
                 ),
             )
 
@@ -185,9 +182,7 @@ def consume_challenge(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Challenge expired. Please generate a new safeword.",
             )
-        if not hmac.compare_digest(
-            word.strip().lower(), entry.word.strip().lower()
-        ):
+        if not hmac.compare_digest(word.strip().lower(), entry.word.strip().lower()):
             entry.used = True
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,

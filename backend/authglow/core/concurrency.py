@@ -24,7 +24,7 @@ Three layers of defense against race conditions:
 import asyncio
 import threading
 from contextlib import asynccontextmanager, contextmanager
-from typing import Dict, Iterator
+from typing import AsyncIterator, Dict, Iterator
 
 
 class ConcurrentWriteError(Exception):
@@ -65,7 +65,7 @@ class AsyncNamedLock:
         self._entries: Dict[str, _AsyncLockEntry] = {}
 
     @asynccontextmanager
-    async def __call__(self, key: str):
+    async def __call__(self, key: str) -> AsyncIterator[None]:
         """Acquire the lock for *key* for the duration of the context."""
         with self._guard:
             entry = self._entries.get(key)

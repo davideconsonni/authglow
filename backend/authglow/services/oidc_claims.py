@@ -69,13 +69,9 @@ def parse_claims_parameter(raw: Optional[str]) -> Optional[Dict[str, Any]]:
 
         parsed = json.loads(raw)
     except Exception as exc:
-        raise ClaimsParameterError(
-            "claims parameter is not valid JSON"
-        ) from exc
+        raise ClaimsParameterError("claims parameter is not valid JSON") from exc
     if not isinstance(parsed, dict):
-        raise ClaimsParameterError(
-            "claims parameter must be a JSON object at the top level"
-        )
+        raise ClaimsParameterError("claims parameter must be a JSON object at the top level")
     invalid_top = set(parsed.keys()) - _ALLOWED_TOP_KEYS
     if invalid_top:
         raise ClaimsParameterError(
@@ -86,8 +82,7 @@ def parse_claims_parameter(raw: Optional[str]) -> Optional[Dict[str, Any]]:
     for top_key, sub in parsed.items():
         if not isinstance(sub, dict):
             raise ClaimsParameterError(
-                f"claims parameter '{top_key}' must be a JSON object of "
-                "claim_name -> request"
+                f"claims parameter '{top_key}' must be a JSON object of claim_name -> request"
             )
         for claim_name, request in sub.items():
             if request is None:
@@ -96,15 +91,11 @@ def parse_claims_parameter(raw: Optional[str]) -> Optional[Dict[str, Any]]:
                 continue
             if not isinstance(request, dict):
                 raise ClaimsParameterError(
-                    f"claims parameter '{top_key}.{claim_name}' must be a "
-                    "JSON object or null"
+                    f"claims parameter '{top_key}.{claim_name}' must be a JSON object or null"
                 )
-            if "essential" in request and not isinstance(
-                request["essential"], bool
-            ):
+            if "essential" in request and not isinstance(request["essential"], bool):
                 raise ClaimsParameterError(
-                    f"claims parameter '{top_key}.{claim_name}.essential' "
-                    "must be a boolean"
+                    f"claims parameter '{top_key}.{claim_name}.essential' must be a boolean"
                 )
             if "value" in request and "values" in request:
                 raise ClaimsParameterError(

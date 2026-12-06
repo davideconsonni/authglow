@@ -23,6 +23,7 @@ Tests that need a fresh client between cases should call
 """
 
 import asyncio
+import contextlib
 from typing import Optional
 
 import httpx
@@ -64,8 +65,6 @@ async def reset_http_client() -> None:
     """
     global _client
     if _client is not None:
-        try:
+        with contextlib.suppress(RuntimeError):
             await _client.aclose()
-        except RuntimeError:
-            pass
     _client = None

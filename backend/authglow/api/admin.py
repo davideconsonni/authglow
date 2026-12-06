@@ -1,6 +1,5 @@
 """Admin portal API endpoints (aggregator)."""
 
-
 from fastapi import APIRouter
 
 from authglow.api.admin_consents import (
@@ -177,9 +176,9 @@ from authglow.api.admin_users import (
 from authglow.core.rate_limit import limiter as limiter
 
 router = APIRouter()
-router.include_router(stats_router)
-router.include_router(users_router)
-router.include_router(sessions_router)
-router.include_router(consents_router)
-router.include_router(keys_router)
-router.include_router(device_router)
+router.include_router(stats_router, tags=["Admin"])
+router.include_router(users_router, tags=["Admin"])
+router.include_router(sessions_router, tags=["Admin"])
+router.include_router(consents_router, tags=["Admin"])
+router.include_router(keys_router, tags=["Admin"])
+router.include_router(device_router, tags=["Admin"])

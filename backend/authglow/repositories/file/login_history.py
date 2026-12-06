@@ -156,9 +156,8 @@ class FileLoginHistoryRepository(BaseFileRepository, LoginHistoryRepository):
                 ts = dt.fromisoformat(ts_raw)
             except (ValueError, TypeError):
                 continue
-            if ts < cutoff_dt:
-                if await self._delete(file_path):
-                    deleted += 1
+            if ts < cutoff_dt and await self._delete(file_path):
+                deleted += 1
         return deleted
 
     # ------------------------------------------------------------------

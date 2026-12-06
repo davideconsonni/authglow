@@ -225,7 +225,7 @@ async def verify_dpop_proof(
     try:
         public_key = _public_key_from_jwk(jwk_header)
     except ValueError as exc:
-        raise _dpop_error("invalid_jwk", str(exc))
+        raise _dpop_error("invalid_jwk", str(exc)) from exc
 
     try:
         claims = jwt.decode(

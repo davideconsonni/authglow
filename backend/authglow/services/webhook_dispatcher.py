@@ -17,6 +17,7 @@ Responsibilities:
 """
 
 import asyncio
+import contextlib
 import hashlib
 import hmac
 import ipaddress
@@ -29,6 +30,7 @@ from urllib.parse import urlparse
 
 import httpx
 
+from authglow.core.background import spawn
 from authglow.core.datetime import utcnow
 from authglow.core.http_client import get_http_client
 from authglow.models.webhook import WebhookEndpoint
@@ -36,6 +38,10 @@ from authglow.models.webhook_delivery import WebhookDelivery
 from authglow.repositories.dependencies import (
     get_webhook_delivery_repository,
     get_webhook_repository,
+)
+from authglow.repositories.protocols import (
+    WebhookDeliveryRepository,
+    WebhookRepository,
 )
 
 SIGNATURE_HEADER = "X-AuthGlow-Signature"
@@ -51,17 +57,13 @@ def emit_webhook_event(event_type: str, data: Dict[str, Any]) -> None:
     dispatcher on the fly and schedules the fan-out as a background task.
     Safe to call from any async context.
     """
-    try:
+    with contextlib.suppress(Exception):  # pragma: no cover - defensive
         WebhookDispatcher().fan_out_background(event_type, data)
-    except Exception:  # pragma: no cover - defensive
-        pass
 
 
 def sign_payload(secret: str, timestamp: str, body: bytes) -> str:
     """Return the hex HMAC-SHA256 of ``"{timestamp}.{body}"`` under *secret*."""
-    mac = hmac.new(
-        secret.encode("utf-8"), f"{timestamp}.".encode("utf-8") + body, hashlib.sha256
-    )
+    mac = hmac.new(secret.encode("utf-8"), f"{timestamp}.".encode("utf-8") + body, hashlib.sha256)
     return mac.hexdigest()
 
 
@@ -106,16 +108,20 @@ def assert_public_url(url: str) -> None:
 class WebhookDispatcher:
     """Fan-out + signed delivery engine for the Event Catalog."""
 
-    def __init__(self, repository=None, delivery_repository=None) -> None:
+    def __init__(
+        self,
+        repository: Optional[WebhookRepository] = None,
+        delivery_repository: Optional[WebhookDeliveryRepository] = None,
+    ) -> None:
         self._repo = repository
         self._delivery_repo = delivery_repository
 
-    async def _repository(self):
+    async def _repository(self) -> WebhookRepository:
         if self._repo is None:
             self._repo = get_webhook_repository()
         return self._repo
 
-    async def _deliveries(self):
+    async def _deliveries(self) -> WebhookDeliveryRepository:
         if self._delivery_repo is None:
             self._delivery_repo = get_webhook_delivery_repository()
         return self._delivery_repo
@@ -158,7 +164,7 @@ class WebhookDispatcher:
         subscriber must never break the caller's business flow).
         """
 
-        async def _runner():
+        async def _runner() -> None:
             try:
                 await self.fan_out(event_type, data)
             except Exception:  # pragma: no cover - defensive
@@ -168,7 +174,7 @@ class WebhookDispatcher:
                     "webhook_fan_out_failed", event_type=event_type
                 )
 
-        asyncio.create_task(_runner())
+        spawn(_runner())
 
     async def deliver_to_endpoint(
         self, webhook: WebhookEndpoint, event_type: str, body: Optional[bytes] = None

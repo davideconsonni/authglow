@@ -13,6 +13,7 @@ from typing import Optional, Tuple
 from urllib.parse import unquote, urlencode
 
 from fastapi import Request, Response
+from fastapi.responses import RedirectResponse
 
 from authglow.core.config import Settings, get_settings
 from authglow.models.oauth_client import OAuth2Client
@@ -183,7 +184,7 @@ def _oauth_error_redirect(
     error: str,
     description: Optional[str] = None,
     state: Optional[str] = None,
-):
+) -> RedirectResponse:
     """RFC 6749 §4.1.2.1 error redirect (302 with ``error`` params).
 
     Used once ``client_id`` + ``redirect_uri`` are validated — every
@@ -191,8 +192,6 @@ def _oauth_error_redirect(
     redirecting back to the client rather than a bare JSON 400.
     A tainted/absent ``state`` is simply not echoed.
     """
-    from fastapi.responses import RedirectResponse
-
     # Defense in depth: never echo a tainted state even if a caller
     # passes one raw — the redirect URL is a reflection sink.
     state = _validate_state(state)

@@ -276,7 +276,7 @@ class RBACService:
     # Initialize default roles and permissions
     # ------------------------------------------------------------------
 
-    async def initialize_defaults(self):
+    async def initialize_defaults(self) -> None:
         """Initialize the default permission vocabulary and the
         ``Authglow Administrator`` system role.
 

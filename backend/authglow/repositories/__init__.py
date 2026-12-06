@@ -71,14 +71,17 @@ __all__ = [
     "CSRFTokenRepository",
     "EmailIndexRepository",
     "EmailVerificationRepository",
+    # Exceptions
+    "EntityAlreadyExistsError",
+    "EntityNotFoundError",
     "FederatedIdentityRepository",
     "FederationProviderRepository",
     "KeyStoreRepository",
     "LoginHistoryRepository",
     "OAuth2ClientRepository",
     "OAuth2ConsentRepository",
-    "PasswordResetRepository",
     "PasskeyRepository",
+    "PasswordResetRepository",
     "PermissionRepository",
     "PushedAuthorizationRequestRepository",
     "RefreshTokenRepository",
@@ -89,7 +92,4 @@ __all__ = [
     "UserPreferencesRepository",
     "UserRepository",
     "WebAuthnChallengeRepository",
-    # Exceptions
-    "EntityAlreadyExistsError",
-    "EntityNotFoundError",
 ]

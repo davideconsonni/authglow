@@ -231,11 +231,9 @@ class OAuth2ClientStorage:
 
 
 def _default_repository(settings: Settings) -> OAuth2ClientRepository:
-    from authglow.repositories.file.oauth_client import (
-        FileOAuth2ClientRepository,
-    )
+    from authglow.repositories.dependencies import get_oauth2_client_repository
 
-    return FileOAuth2ClientRepository(settings)
+    return get_oauth2_client_repository(settings=settings)
 
 
 # ``offline_access`` keeps the dashboard's browser session backed by a

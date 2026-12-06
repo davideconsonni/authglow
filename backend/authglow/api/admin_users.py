@@ -58,9 +58,10 @@ from authglow.services.rbac import RBACService
 from authglow.services.refresh_token import RefreshTokenService
 from authglow.services.security_notifications import SecurityNotificationService
 
-router = APIRouter()
+router = APIRouter(prefix="/api/admin")
 
-@router.get("/api/admin/users")
+
+@router.get("/users")
 async def list_users_admin(
     search: Optional[str] = Query(None),
     is_active: Optional[bool] = Query(None),
@@ -110,7 +111,9 @@ async def list_users_admin(
     page = users[offset : offset + limit]
     items = [AdminUserDetail.from_user(user) for user in page]
     return PaginatedResponse(items=items, total=total, limit=limit, offset=offset)
-@router.get("/api/admin/users/search")
+
+
+@router.get("/users/search")
 async def search_users(
     search: Optional[str] = Query(None),
     is_active: Optional[bool] = Query(None),
@@ -150,7 +153,9 @@ async def search_users(
         items.append(AdminUserDetail.from_user(user))
 
     return PaginatedResponse(items=items, total=total, limit=limit, offset=offset)
-@router.get("/api/admin/users/{user_id}", response_model=AdminUserDetail)
+
+
+@router.get("/users/{user_id}", response_model=AdminUserDetail)
 async def get_user_detail(
     user_id: str,
     current_user: User = require_user_with_permission(["users.manage", "admin.read"]),
@@ -162,7 +167,9 @@ async def get_user_detail(
         raise HTTPException(status_code=404, detail="User not found")
 
     return AdminUserDetail.from_user(user)
-@router.put("/api/admin/users/{user_id}", response_model=UserResponse)
+
+
+@router.put("/users/{user_id}", response_model=UserResponse)
 async def update_user(
     user_id: str,
     update_data: UserUpdate,
@@ -206,7 +213,7 @@ async def update_user(
         try:
             updated_user = await storage.update_email(user_id, new_email)
         except ValueError as e:
-            raise HTTPException(status_code=400, detail=str(e))
+            raise HTTPException(status_code=400, detail=str(e)) from e
 
         if updated_user is None:
             raise HTTPException(status_code=404, detail="User not found")
@@ -267,7 +274,9 @@ async def update_user(
         )
 
     return UserResponse(**user.model_dump())
-@router.post("/api/admin/users/create", status_code=201)
+
+
+@router.post("/users/create", status_code=201)
 async def create_user(
     body: UserCreate,
     current_user: User = require_user_with_permission("users.manage"),
@@ -302,7 +311,7 @@ async def create_user(
     try:
         user = await storage.create_user(user)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
     if not body.email_verified:
         verification_service = EmailVerificationService()
@@ -317,7 +326,7 @@ async def create_user(
                 user_id=user.id, role_names=body.roles, actor_id=current_user.id
             )
         except ValueError as e:
-            raise HTTPException(status_code=400, detail=str(e))
+            raise HTTPException(status_code=400, detail=str(e)) from e
         for role_name in assigned:
             await audit_service.log_event(
                 event_type=AuditEventType.ADMIN_ROLE_ASSIGNED,
@@ -366,7 +375,9 @@ async def create_user(
     )
 
     return UserResponse(**user.model_dump())
-@router.delete("/api/admin/users/{user_id}")
+
+
+@router.delete("/users/{user_id}")
 @limiter.limit("60/minute")  # Max 20 user deletions per minute per IP
 async def delete_user(
     request: Request,
@@ -429,7 +440,9 @@ async def delete_user(
     )
 
     return {"message": "User deleted successfully"}
-@router.get("/api/admin/users/{user_id}/passkeys")
+
+
+@router.get("/users/{user_id}/passkeys")
 async def get_user_passkey_count(
     user_id: str,
     current_user: User = require_user_with_permission(["users.manage", "admin.read"]),
@@ -438,7 +451,9 @@ async def get_user_passkey_count(
     """Get passkey count for a user."""
     passkeys = await passkey_service.get_user_passkeys(user_id)
     return {"count": len(passkeys)}
-@router.get("/api/admin/users/{user_id}/passkeys/list")
+
+
+@router.get("/users/{user_id}/passkeys/list")
 async def get_user_passkeys_list(
     user_id: str,
     current_user: User = require_user_with_permission(["users.manage", "admin.read"]),
@@ -461,7 +476,9 @@ async def get_user_passkeys_list(
         )
         for pk in passkeys
     ]
-@router.delete("/api/admin/users/{user_id}/passkeys/{credential_id}")
+
+
+@router.delete("/users/{user_id}/passkeys/{credential_id}")
 @limiter.limit("60/minute")  # Max 30 passkey deletions per minute per IP
 async def delete_user_passkey(
     request: Request,
@@ -515,7 +532,9 @@ async def delete_user_passkey(
     )
 
     return {"message": "Passkey deleted successfully"}
-@router.post("/api/admin/users/{user_id}/reset-mfa")
+
+
+@router.post("/users/{user_id}/reset-mfa")
 @limiter.limit("60/minute")  # Max 20 MFA resets per minute per IP
 async def reset_user_mfa(
     request: Request,
@@ -580,7 +599,9 @@ async def reset_user_mfa(
     )
 
     return {"message": "MFA reset successfully"}
-@router.post("/api/admin/users/{user_id}/disable-mfa")
+
+
+@router.post("/users/{user_id}/disable-mfa")
 async def disable_user_mfa(
     request: Request,
     user_id: str,
@@ -645,7 +666,9 @@ async def disable_user_mfa(
     )
 
     return {"message": "MFA disabled successfully"}
-@router.post("/api/admin/users/{user_id}/regenerate-backup-codes")
+
+
+@router.post("/users/{user_id}/regenerate-backup-codes")
 async def regenerate_user_backup_codes(
     user_id: str,
     current_user: User = require_user_with_permission("users.manage"),
@@ -700,7 +723,9 @@ async def regenerate_user_backup_codes(
         "message": "Backup codes regenerated successfully",
         "backup_codes": backup_codes,
     }
-@router.post("/api/admin/users/{user_id}/set-password")
+
+
+@router.post("/users/{user_id}/set-password")
 @limiter.limit("60/minute")
 async def set_user_password(
     request: Request,
@@ -769,7 +794,9 @@ async def set_user_password(
     )
 
     return {"message": "Password set successfully"}
-@router.post("/api/admin/users/{user_id}/send-password-reset")
+
+
+@router.post("/users/{user_id}/send-password-reset")
 @limiter.limit("30/minute")
 async def send_password_reset(
     request: Request,
@@ -790,7 +817,7 @@ async def send_password_reset(
         )
 
     reset_service = PasswordResetService()
-    token, plaintext, reset_code = await reset_service.create_reset_token(
+    _token, _plaintext, reset_code = await reset_service.create_reset_token(
         user_id=user.id,
         email=user.email,
         ip_address=request.client.host if request.client else None,
@@ -844,7 +871,9 @@ async def send_password_reset(
     )
 
     return {"message": "Password reset email sent"}
-@router.post("/api/admin/users/{user_id}/expire-password")
+
+
+@router.post("/users/{user_id}/expire-password")
 @limiter.limit("60/minute")
 async def expire_user_password(
     request: Request,
@@ -894,7 +923,9 @@ async def expire_user_password(
     )
 
     return {"message": "Password expired successfully"}
-@router.post("/api/admin/users/{user_id}/unlock")
+
+
+@router.post("/users/{user_id}/unlock")
 @limiter.limit("60/minute")
 async def unlock_user_account(
     request: Request,
@@ -937,7 +968,9 @@ async def unlock_user_account(
     )
 
     return {"message": "Account unlocked successfully"}
-@router.post("/api/admin/users/{user_id}/reset-failed-attempts")
+
+
+@router.post("/users/{user_id}/reset-failed-attempts")
 @limiter.limit("60/minute")
 async def reset_failed_attempts(
     request: Request,
@@ -980,7 +1013,9 @@ async def reset_failed_attempts(
     )
 
     return {"message": "Failed attempts reset successfully"}
-@router.post("/api/admin/users/bulk", response_model=dict)
+
+
+@router.post("/users/bulk", response_model=dict)
 @limiter.limit("30/minute")  # Max 10 bulk operations per minute per IP
 async def bulk_user_operation(
     request: Request,
@@ -1091,11 +1126,15 @@ async def bulk_user_operation(
 
         except Exception as e:
             results["failed"] += 1
-            results["errors"].append(f"Error processing {user_id}: {str(e)}")
+            results["errors"].append(f"Error processing {user_id}: {e!s}")
 
     # Log action
     if operation.operation in ("assign_scope", "remove_scope"):
-        event_type = AuditEventType.ADMIN_SCOPE_ASSIGNED if operation.operation == "assign_scope" else AuditEventType.ADMIN_SCOPE_REMOVED
+        event_type = (
+            AuditEventType.ADMIN_SCOPE_ASSIGNED
+            if operation.operation == "assign_scope"
+            else AuditEventType.ADMIN_SCOPE_REMOVED
+        )
         _last_user = locals().get("user")
         await audit_service.log_event(
             event_type=event_type,
@@ -1128,7 +1167,9 @@ async def bulk_user_operation(
         )
 
     return results
-@router.get("/api/admin/users/{user_id}/login-history")
+
+
+@router.get("/users/{user_id}/login-history")
 async def get_user_login_history(
     user_id: str,
     limit: int = Query(50, ge=1, le=500),
@@ -1147,7 +1188,9 @@ async def get_user_login_history(
     items, total = await login_svc.get_login_history(user_id, limit=limit, offset=offset)
 
     return PaginatedResponse(items=items, total=total, limit=limit, offset=offset)
-@router.get("/api/admin/users/{user_id}/security-events")
+
+
+@router.get("/users/{user_id}/security-events")
 async def get_user_security_events(
     user_id: str,
     limit: int = Query(50, ge=1, le=500),
@@ -1166,7 +1209,9 @@ async def get_user_security_events(
     items, total = await event_svc.get_security_events(user_id, limit=limit, offset=offset)
 
     return PaginatedResponse(items=items, total=total, limit=limit, offset=offset)
-@router.get("/api/admin/users/{user_id}/oauth-consents")
+
+
+@router.get("/users/{user_id}/oauth-consents")
 async def get_user_oauth_consents(
     user_id: str,
     current_user: User = require_user_with_permission(["users.manage", "admin.read"]),
@@ -1176,7 +1221,6 @@ async def get_user_oauth_consents(
     user = await storage.get_user(user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
-
 
     consent_svc = OAuth2ConsentService()
     consents = await consent_svc.list_user_consents(user_id)
@@ -1203,7 +1247,9 @@ async def get_user_oauth_consents(
         )
 
     return result
-@router.get("/api/admin/users/{user_id}/export")
+
+
+@router.get("/users/{user_id}/export")
 async def export_user_data(
     user_id: str,
     current_user: User = require_user_with_permission(["users.manage", "admin.read"]),
@@ -1224,7 +1270,6 @@ async def export_user_data(
     login_history, lh_total = await LoginHistoryService().get_login_history(user_id, limit=500)
     security_events, se_total = await SecurityEventService().get_security_events(user_id, limit=500)
     admin_actions, aa_total = await AdminActionService().get_admin_actions(user_id, limit=500)
-
 
     page_tokens, sessions_total = await RefreshTokenService().list_all_tokens(
         active_only=False, limit=500, user_id=user_id
@@ -1287,7 +1332,9 @@ async def export_user_data(
         "passkeys": passkeys,
         "oauth_consents": consents,
     }
-@router.get("/api/admin/users/{user_id}/admin-actions")
+
+
+@router.get("/users/{user_id}/admin-actions")
 async def get_user_admin_actions(
     user_id: str,
     limit: int = Query(50, ge=1, le=500),
@@ -1306,7 +1353,9 @@ async def get_user_admin_actions(
     items, total = await svc.get_admin_actions(user_id, limit=limit, offset=offset)
 
     return PaginatedResponse(items=items, total=total, limit=limit, offset=offset)
-@router.post("/api/admin/users/{user_id}/suspend")
+
+
+@router.post("/users/{user_id}/suspend")
 async def suspend_user(
     user_id: str,
     body: SuspendRequest,
@@ -1368,7 +1417,9 @@ async def suspend_user(
         "message": "User suspended successfully",
         "suspended_until": suspended_until.isoformat(),
     }
-@router.post("/api/admin/users/{user_id}/unsuspend")
+
+
+@router.post("/users/{user_id}/unsuspend")
 async def unsuspend_user(
     user_id: str,
     current_user: User = require_user_with_permission("users.manage"),

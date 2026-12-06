@@ -400,8 +400,9 @@ class TestSessionsAndConsents:
     async def test_cleanup_expired_sessions(self):
         service = MagicMock()
         service.cleanup_expired_tokens = AsyncMock(return_value=7)
-        with patch.object(admin_sessions_mod, "RefreshTokenService", return_value=service):
-            out = await admin_sessions_mod.cleanup_expired_sessions(current_user=_admin())
+        out = await admin_sessions_mod.cleanup_expired_sessions(
+            current_user=_admin(), refresh_token_service=service
+        )
         assert out == {"deleted": 7, "message": "Cleaned up 7 expired tokens"}
 
     async def test_list_oauth_consents(self):

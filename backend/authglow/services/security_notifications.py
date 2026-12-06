@@ -20,7 +20,7 @@ _email_log = structlog.get_logger("authglow.email")
 class SecurityNotificationService:
     """Service for sending security-related email notifications."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize security notification service."""
         self.settings = get_settings()
         self.email_service = get_email_service()

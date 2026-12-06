@@ -32,7 +32,7 @@ from typing import Any, Dict, Optional
 
 import jwt
 import structlog
-from fastapi import HTTPException, Request, status
+from fastapi import HTTPException, status
 from jwt.algorithms import RSAAlgorithm
 
 from authglow.core.cache import jti_cache
@@ -128,7 +128,7 @@ async def replay_protect_jti(jti: str, exp: int) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def _expected_audience(settings: Settings, request: Request) -> list[str]:
+def _expected_audience(settings: Settings) -> list[str]:
     """The ``aud`` values we accept on a client_assertion JWT.
 
     RFC 7523 §3 mandates that ``aud`` identify the AS that the client
@@ -146,7 +146,6 @@ def _expected_audience(settings: Settings, request: Request) -> list[str]:
 def assert_jwt_claims(
     claims: Dict[str, Any],
     client: OAuth2Client,
-    request: Request,
     settings: Optional[Settings] = None,
 ) -> None:
     """Validate the required client_assertion claims.
@@ -189,7 +188,7 @@ def assert_jwt_claims(
         aud_values = list(aud)
     else:
         raise _client_jwt_error("invalid_audience", "aud claim must be string or list of strings")
-    expected = _expected_audience(settings, request)
+    expected = _expected_audience(settings)
     if not any(a in expected for a in aud_values):
         raise _client_jwt_error("invalid_audience", "aud claim does not match the token endpoint")
     if exp is None:
@@ -308,7 +307,6 @@ def _client_jwt_error(code: str, description: str) -> HTTPException:
 
 
 async def verify_client_assertion(
-    request: Request,
     client: OAuth2Client,
     client_assertion_type: Optional[str],
     client_assertion: Optional[str],
@@ -354,7 +352,7 @@ async def verify_client_assertion(
             raise _client_jwt_error("missing_jwk", "client has no public_jwk configured")
         claims = verify_private_key_jwt(client_assertion, client.public_jwk)
 
-    assert_jwt_claims(claims, client, request, settings=settings)
+    assert_jwt_claims(claims, client, settings=settings)
 
     jti = claims.get("jti")
     exp = int(claims.get("exp", 0))

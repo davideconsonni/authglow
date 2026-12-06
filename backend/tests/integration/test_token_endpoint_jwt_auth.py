@@ -224,7 +224,7 @@ class TestAuthorizationCodeWithClientSecretJwt:
         with (
             patch("authglow.api.auth.get_user_storage", return_value=storage),
             patch("authglow.api.auth.get_jwt_service", return_value=jwt_svc),
-            patch("authglow.api.auth.OAuth2Service", return_value=oauth2_svc),
+            patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
             patch(
                 "authglow.api.auth.RefreshTokenService",
                 return_value=MagicMock(
@@ -280,7 +280,7 @@ class TestAuthorizationCodeWithClientSecretJwt:
         with (
             patch("authglow.api.auth.get_user_storage", return_value=storage),
             patch("authglow.api.auth.get_jwt_service", return_value=jwt_svc),
-            patch("authglow.api.auth.OAuth2Service", return_value=oauth2_svc),
+            patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
             patch(
                 "authglow.api.auth.RefreshTokenService",
                 return_value=MagicMock(
@@ -340,7 +340,7 @@ class TestAuthorizationCodeWithClientSecretJwt:
         patches = [
             patch("authglow.api.auth.get_user_storage", return_value=storage),
             patch("authglow.api.auth.get_jwt_service", return_value=jwt_svc),
-            patch("authglow.api.auth.OAuth2Service", return_value=oauth2_svc),
+            patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
             patch(
                 "authglow.api.auth.RefreshTokenService",
                 return_value=MagicMock(
@@ -391,7 +391,7 @@ class TestAuthorizationCodeWithClientSecretJwt:
         with (
             patch("authglow.api.auth.get_user_storage", return_value=storage),
             patch("authglow.api.auth.get_jwt_service", return_value=jwt_svc),
-            patch("authglow.api.auth.OAuth2Service", return_value=oauth2_svc),
+            patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
             patch(
                 "authglow.api.auth.RefreshTokenService",
                 return_value=MagicMock(
@@ -453,7 +453,7 @@ class TestAuthorizationCodeWithPrivateKeyJwt:
         with (
             patch("authglow.api.auth.get_user_storage", return_value=storage),
             patch("authglow.api.auth.get_jwt_service", return_value=jwt_svc),
-            patch("authglow.api.auth.OAuth2Service", return_value=oauth2_svc),
+            patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
             patch(
                 "authglow.api.auth.RefreshTokenService",
                 return_value=MagicMock(
@@ -508,7 +508,7 @@ class TestAuthorizationCodeWithPrivateKeyJwt:
         with (
             patch("authglow.api.auth.get_user_storage", return_value=storage),
             patch("authglow.api.auth.get_jwt_service", return_value=jwt_svc),
-            patch("authglow.api.auth.OAuth2Service", return_value=oauth2_svc),
+            patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
             patch(
                 "authglow.api.auth.RefreshTokenService",
                 return_value=MagicMock(
@@ -574,7 +574,7 @@ class TestClientCredentialsWithClientSecretJwt:
         with (
             patch("authglow.api.auth.get_user_storage", return_value=storage),
             patch("authglow.api.auth.get_jwt_service", return_value=jwt_svc),
-            patch("authglow.api.auth.OAuth2Service", return_value=oauth2_svc),
+            patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
             patch(
                 "authglow.api.auth.RefreshTokenService",
                 return_value=MagicMock(
@@ -639,7 +639,7 @@ class TestClientAssertionTypeEnforced:
         with (
             patch("authglow.api.auth.get_user_storage", return_value=storage),
             patch("authglow.api.auth.get_jwt_service", return_value=jwt_svc),
-            patch("authglow.api.auth.OAuth2Service", return_value=oauth2_svc),
+            patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
             patch(
                 "authglow.api.auth.RefreshTokenService",
                 return_value=MagicMock(

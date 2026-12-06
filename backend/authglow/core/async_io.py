@@ -18,9 +18,10 @@ unless the storage backend offers a native atomic compare-and-swap.
 """
 
 import asyncio
+import contextlib
 import json
 import os
-from typing import Any, Callable, List, Optional, Tuple
+from typing import Any, Callable, List, Optional, Tuple, cast
 
 from authglow.core.concurrency import ConcurrentWriteError, thread_named_lock
 
@@ -51,20 +52,26 @@ class AsyncFileSystem:
                 return Item(**data)
     """
 
-    def __init__(self, fs):
+    def __init__(self, fs: Any) -> None:
         self._fs = fs
 
     async def read_json(self, path: str) -> Any:
-        def _op():
+        def _op() -> Any:
             with self._fs.open(path, "r") as f:
                 return json.load(f)
 
         return await asyncio.to_thread(_op)
 
-    async def write_json(self, path: str, data: Any, indent: int = 2, default=None) -> None:
+    async def write_json(
+        self,
+        path: str,
+        data: Any,
+        indent: int = 2,
+        default: Optional[Callable[[Any], Any]] = None,
+    ) -> None:
         _default = default if default is not None else str
 
-        def _op():
+        def _op() -> None:
             with self._fs.open(path, "w") as f:
                 json.dump(data, f, indent=indent, default=_default)
 
@@ -85,7 +92,7 @@ class AsyncFileSystem:
         data: Any,
         expected_version: int,
         indent: int = 2,
-        default=None,
+        default: Optional[Callable[[Any], Any]] = None,
     ) -> None:
         """Write a JSON record with optimistic-concurrency check.
 
@@ -123,14 +130,14 @@ class AsyncFileSystem:
         await asyncio.to_thread(_op)
 
     async def read_text(self, path: str) -> str:
-        def _op():
+        def _op() -> str:
             with self._fs.open(path, "r") as f:
-                return f.read()
+                return cast(str, f.read())
 
         return await asyncio.to_thread(_op)
 
     async def write_text(self, path: str, content: str) -> None:
-        def _op():
+        def _op() -> None:
             with self._fs.open(path, "w") as f:
                 f.write(content)
 
@@ -171,10 +178,8 @@ class AsyncFileSystem:
                 updated = transform(current)
                 if updated is None:
                     if current is not None:
-                        try:
+                        with contextlib.suppress(FileNotFoundError):
                             self._fs.rm(path)
-                        except FileNotFoundError:
-                            pass
                     return
                 if updated == current:
                     return
@@ -205,7 +210,7 @@ class AsyncFileSystem:
     async def makedirs(self, path: str, exist_ok: bool = True) -> None:
         await asyncio.to_thread(self._fs.makedirs, path, exist_ok=exist_ok)
 
-    async def info(self, path: str) -> dict:
+    async def info(self, path: str) -> dict[str, Any]:
         return await asyncio.to_thread(self._fs.info, path)
 
     async def mkdirs(self, path: str, exist_ok: bool = True) -> None:
@@ -215,14 +220,14 @@ class AsyncFileSystem:
         return await asyncio.to_thread(self._fs.cat, path)
 
     async def read_bytes(self, path: str) -> bytes:
-        def _op():
+        def _op() -> bytes:
             with self._fs.open(path, "rb") as f:
-                return f.read()
+                return cast(bytes, f.read())
 
         return await asyncio.to_thread(_op)
 
     async def write_bytes(self, path: str, data: bytes) -> None:
-        def _op():
+        def _op() -> None:
             with self._fs.open(path, "wb") as f:
                 f.write(data)
 

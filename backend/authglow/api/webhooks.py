@@ -25,7 +25,7 @@ from authglow.repositories.dependencies import (
 from authglow.repositories.protocols import WebhookDeliveryRepository, WebhookRepository
 from authglow.services.webhook_dispatcher import WebhookDispatcher
 
-router = APIRouter()
+router = APIRouter(prefix="/api/admin", tags=["Webhooks"])
 
 # Process-global named locks (same primitive used by the service layer).
 _LOCKS = named_lock()
@@ -91,14 +91,16 @@ def _validate_events(events: List[str]) -> List[str]:
         raise ValueError("At least one event type is required")
     unknown = [e for e in deduped if e not in VALID_EVENT_TYPES]
     if unknown:
-        raise ValueError(
-            "Unknown event types: " + ", ".join(sorted(set(unknown)))
-        )
+        raise ValueError("Unknown event types: " + ", ".join(sorted(set(unknown))))
     return deduped
 
 
-def _to_response(webhook: WebhookEndpoint, *, include_secret: bool = False,
-                 plaintext_secret: Optional[str] = None) -> Dict[str, Any]:
+def _to_response(
+    webhook: WebhookEndpoint,
+    *,
+    include_secret: bool = False,
+    plaintext_secret: Optional[str] = None,
+) -> Dict[str, Any]:
     data: Dict[str, Any] = {
         "id": webhook.id,
         "url": webhook.url,
@@ -127,7 +129,7 @@ class WebhookUpdate(BaseModel):
     insecure: Optional[bool] = None
 
 
-@router.post("/api/admin/webhooks", status_code=status.HTTP_201_CREATED)
+@router.post("/webhooks", status_code=status.HTTP_201_CREATED)
 async def create_webhook(
     payload: WebhookCreate,
     request: Request,
@@ -139,7 +141,7 @@ async def create_webhook(
         _validate_registration_url(payload.url.strip(), insecure=payload.insecure)
         events = _validate_events(payload.events)
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
     webhook = WebhookEndpoint(
         id=_new_webhook_id(),
@@ -165,7 +167,7 @@ async def create_webhook(
     return data
 
 
-@router.get("/api/admin/webhooks")
+@router.get("/webhooks")
 async def list_webhooks(
     request: Request,
     active_only: bool = False,
@@ -176,7 +178,7 @@ async def list_webhooks(
     return [_to_response(w) for w in webhooks]
 
 
-@router.get("/api/admin/webhooks/{webhook_id}")
+@router.get("/webhooks/{webhook_id}")
 async def get_webhook(
     webhook_id: str,
     request: Request,
@@ -189,7 +191,7 @@ async def get_webhook(
     return _to_response(webhook)
 
 
-@router.patch("/api/admin/webhooks/{webhook_id}")
+@router.patch("/webhooks/{webhook_id}")
 async def update_webhook(
     webhook_id: str,
     payload: WebhookUpdate,
@@ -200,7 +202,7 @@ async def update_webhook(
     updates: Dict[str, Any] = {}
 
     # The URL policy applies to the EFFECTIVE combination (new/existing
-    # url × new/existing insecure flag), so a PATCH that flips only one
+    # url, new/existing insecure flag), so a PATCH that flips only one
     # side of the pair is validated against the resulting state.
     async with _LOCKS("webhooks"):
         current = await repo.get_by_id(webhook_id)
@@ -215,7 +217,9 @@ async def update_webhook(
             try:
                 _validate_registration_url(effective_url, insecure=effective_insecure)
             except ValueError as exc:
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+                ) from exc
 
         if payload.url is not None:
             updates["url"] = payload.url.strip()
@@ -225,7 +229,9 @@ async def update_webhook(
             try:
                 updates["events"] = _validate_events(payload.events)
             except ValueError as exc:
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+                ) from exc
         if payload.active is not None:
             updates["active"] = payload.active
 
@@ -244,7 +250,7 @@ async def update_webhook(
     return _to_response(webhook)
 
 
-@router.delete("/api/admin/webhooks/{webhook_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/webhooks/{webhook_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_webhook(
     webhook_id: str,
     request: Request,
@@ -257,7 +263,7 @@ async def delete_webhook(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Webhook not found")
 
 
-@router.post("/api/admin/webhooks/{webhook_id}/rotate-secret")
+@router.post("/webhooks/{webhook_id}/rotate-secret")
 async def rotate_webhook_secret(
     webhook_id: str,
     request: Request,
@@ -283,7 +289,7 @@ async def rotate_webhook_secret(
     }
 
 
-@router.post("/api/admin/webhooks/{webhook_id}/test")
+@router.post("/webhooks/{webhook_id}/test")
 async def test_webhook(
     webhook_id: str,
     request: Request,
@@ -305,7 +311,7 @@ async def test_webhook(
     return summary
 
 
-@router.get("/api/admin/webhooks/{webhook_id}/deliveries")
+@router.get("/webhooks/{webhook_id}/deliveries")
 async def list_webhook_deliveries(
     webhook_id: str,
     request: Request,

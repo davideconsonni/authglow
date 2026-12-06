@@ -36,11 +36,7 @@ SAFE_BASE64URL_ID_PATTERN = re.compile(r"\A[A-Za-z0-9_=-]{1,2048}\Z")
 
 def is_safe_entity_id(value: Any) -> bool:
     """Return ``True`` when *value* is safe as a filename component."""
-    return (
-        isinstance(value, str)
-        and ".." not in value
-        and SAFE_ID_PATTERN.match(value) is not None
-    )
+    return isinstance(value, str) and ".." not in value and SAFE_ID_PATTERN.match(value) is not None
 
 
 def is_safe_base64url_id(value: Any) -> bool:
@@ -50,4 +46,3 @@ def is_safe_base64url_id(value: Any) -> bool:
     may begin with ``-`` or ``_``.
     """
     return isinstance(value, str) and SAFE_BASE64URL_ID_PATTERN.match(value) is not None
-

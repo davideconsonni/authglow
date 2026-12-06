@@ -17,6 +17,7 @@ inject a custom repository (e.g. an in-memory mock) by passing
 ``repository=...`` to the service constructor.
 """
 
+import contextlib
 import hashlib
 import hmac
 import secrets
@@ -84,10 +85,8 @@ class CSRFTokenService:
         if now - _LAST_CLEANUP < CLEANUP_INTERVAL:
             return
         _LAST_CLEANUP = now
-        try:
+        with contextlib.suppress(Exception):
             await self._repository.cleanup_expired()
-        except Exception:
-            pass
 
     async def generate_token(self, session_id: str) -> str:
         """Generate a new CSRF token for the given session.
@@ -132,10 +131,8 @@ class CSRFTokenService:
             return False
 
         if time.time() > float(data.get("expires_at", 0)):
-            try:
+            with contextlib.suppress(Exception):
                 await self._repository.delete(lookup)
-            except Exception:
-                pass
             return False
 
         stored_hash = data.get("token_hash", "")
@@ -145,9 +142,9 @@ class CSRFTokenService:
 
 
 def _default_repository(settings: Settings) -> CSRFTokenRepository:
-    from authglow.repositories.file.csrf import FileCSRFTokenRepository
+    from authglow.repositories.dependencies import get_csrf_token_repository
 
-    return FileCSRFTokenRepository(settings)
+    return get_csrf_token_repository(settings=settings)
 
 
 def get_csrf_service() -> CSRFTokenService:

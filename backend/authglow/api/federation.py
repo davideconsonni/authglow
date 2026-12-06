@@ -4,15 +4,14 @@ Provides admin CRUD for external IdP configurations, and the public-facing
 login/callback endpoints for federated authentication flows.
 """
 
-import secrets
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import RedirectResponse
 
 from authglow.api.admin import require_user_with_permission
-from authglow.core.config import get_settings
-from authglow.core.datetime import utcnow
+from authglow.api.oauth_helpers import _suspension_detail
+from authglow.core.config import Settings, get_settings
 from authglow.core.jwt_singleton import get_jwt_service
 from authglow.core.rate_limit import limiter
 from authglow.models.audit_events import AuditEventType
@@ -26,6 +25,11 @@ from authglow.models.federation import (
 from authglow.models.user import User
 from authglow.services.audit import AuditService
 from authglow.services.federation import FederationService
+from authglow.services.federation_callback import (
+    FederatedAccountSuspended,
+    FederationCallbackError,
+    complete_federation_callback,
+)
 from authglow.services.federation_provider import (
     FederationProviderService as _FederationProviderService,
 )
@@ -38,7 +42,7 @@ from authglow.services.user import UserService as UserStorage
 FederationProviderService = _FederationProviderService
 FederationStorage = _FederationProviderService
 
-router = APIRouter()
+router = APIRouter(tags=["Federation"])
 
 
 def get_audit_service():
@@ -244,355 +248,58 @@ async def federation_callback(
 
     service = FederationService()
     redirect_uri = state_claims["redirect_uri"]
+    settings = get_settings()
+    client_ip = request.client.host if request.client else None
+    user_agent = request.headers.get("user-agent")
+    oauth2_ctx = FederationStateToken.get_oauth2_context(state_claims)
 
     try:
-        token_response = await service.exchange_code(provider, code, redirect_uri)
-        access_token = token_response.get("access_token")
-        if not access_token:
-            raise HTTPException(status_code=400, detail="No access token in response")
-
-        id_token = token_response.get("id_token")
-        if id_token:
-            try:
-                await service.verify_id_token(provider, id_token, nonce=state_claims.get("nonce"))
-            except Exception as e:
-                # VAPT-073: JWT validation internals must not reach the
-                # client — generic detail, full error server-side.
-                await audit_service.log_event(
-                    event_type=AuditEventType.FEDERATED_LOGIN_FAILED,
-                    severity="warning",
-                    metadata=FederatedLoginMetadata(
-                        provider=provider.id,
-                        provider_subject="",
-                        failure_reason=f"id_token_invalid: {type(e).__name__}",
-                    ),
-                )
-                raise HTTPException(status_code=400, detail="ID token validation failed") from e
-
-        claims = await service.fetch_userinfo(provider, access_token)
-        mapped = await service.map_claims_to_user(provider, claims)
-
-        external_id = mapped.get("external_id", "")
-        email = mapped.get("email", "")
-
-        # VAPT-035: two-phase identity resolution using (provider_id, external_id)
-        # as the canonical identity pair per OIDC Core §2 (sub claim).
-        existing_user = await user_storage.get_by_external_id(provider.id, external_id)
-        if existing_user:
-            user = existing_user
-            if not user.is_active:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Account is deactivated. Contact support for assistance.",
-                )
-            requires_update = False
-            first_name = mapped.get("given_name") or mapped.get("name", "")
-            last_name = mapped.get("family_name", "")
-            if first_name:
-                user.first_name = first_name
-                requires_update = True
-            if last_name:
-                user.last_name = last_name
-                requires_update = True
-            if requires_update:
-                await user_storage.update_user(user)
-        elif email:
-            # Not found by (provider, sub) — try email as a discovery hint.
-            # Auto-link only if the IdP asserts email_verified (VAPT-035).
-            existing_user = await user_storage.get_user_by_email(email)
-            if existing_user:
-                email_verified = claims.get("email_verified")
-                if not email_verified:
-                    id_token_raw = token_response.get("id_token")
-                    if id_token_raw:
-                        try:
-                            import jwt as _jwt_mod
-
-                            decoded = _jwt_mod.decode(
-                                id_token_raw, options={"verify_signature": False}
-                            )
-                            email_verified = decoded.get("email_verified", False)
-                        except Exception:
-                            pass
-
-                if email_verified:
-                    user = existing_user
-                    if not user.is_active:
-                        raise HTTPException(
-                            status_code=status.HTTP_403_FORBIDDEN,
-                            detail="Account is deactivated. Contact support for assistance.",
-                        )
-                    requires_update = False
-                    if not user.is_federated:
-                        user.is_federated = True
-                        user.email_verified = True
-                        requires_update = True
-                    first_name = mapped.get("given_name") or mapped.get("name", "")
-                    last_name = mapped.get("family_name", "")
-                    if first_name:
-                        user.first_name = first_name
-                        requires_update = True
-                    if last_name:
-                        user.last_name = last_name
-                        requires_update = True
-                    if requires_update:
-                        await user_storage.update_user(user)
-                    await user_storage.link_federated_identity(user.id, provider.id, external_id)
-                else:
-                    raise HTTPException(
-                        status_code=status.HTTP_403_FORBIDDEN,
-                        detail=(
-                            "An account with this email already exists but the "
-                            "identity provider did not verify the email address. "
-                            "Please sign in with your existing credentials and "
-                            "link this provider from your account settings."
-                        ),
-                    )
-
-        if existing_user is None:
-            from authglow.models.user import User
-            from authglow.services.password import hash_password_async
-
-            user = User(
-                email=email or f"{external_id}@federated.local",
-                hashed_password=await hash_password_async(secrets.token_urlsafe(32)),
-                first_name=mapped.get("given_name") or mapped.get("name", ""),
-                last_name=mapped.get("family_name", ""),
-                scopes=["read"],
-                is_federated=True,
-                email_verified=True,
-            )
-            user = await user_storage.create_user(user)
-            await user_storage.link_federated_identity(user.id, provider.id, external_id)
-
-        # Check if account is suspended
-        if user.suspended_until and utcnow() < user.suspended_until:
-            from authglow.api.auth import _suspension_detail
-
-            raise HTTPException(
-                status_code=status.HTTP_423_LOCKED,
-                detail=_suspension_detail(user.suspended_until),
-            )
-
-        await user_storage.update_last_login(user.id)
-
-        login_svc = LoginHistoryService()
-        await login_svc.record_login(
-            user_id=user.id,
-            email=user.email,
-            success=True,
-            ip_address=request.client.host if request.client else None,
-            user_agent=request.headers.get("user-agent"),
+        login = await complete_federation_callback(
+            federation_service=service,
+            user_storage=user_storage,
+            audit_service=audit_service,
+            login_history_service=LoginHistoryService(),
+            session_service=SessionService(),
+            jwt_service=await get_jwt_service(),
+            settings=settings,
+            provider=provider,
+            code=code,
+            redirect_uri=redirect_uri,
+            nonce=state_claims.get("nonce"),
+            oauth2_ctx=oauth2_ctx,
+            client_ip=client_ip,
+            user_agent=user_agent,
         )
-
-        oauth2_ctx = FederationStateToken.get_oauth2_context(state_claims)
-
-        jwt_service = await get_jwt_service()
-
-        from authglow.services.refresh_token import RefreshTokenService
-
-        refresh_svc = RefreshTokenService()
-        stored_rt = await refresh_svc.create_refresh_token(
-            user_id=user.id,
-            client_id="federation_grant",
-            scopes=user.scopes,
-            issued_ip=request.client.host if request.client else None,
-            # VAPT-058: lifetime is policy, not a hardcoded constant
-            expires_in_days=get_settings().refresh_token_expire_days,
-        )
-        assert stored_rt.token is not None  # narrowed: always set on creation
-
-        # Federation callbacks always hit the default first-party
-        # policy (the federation IdP is the caller, the AuthGlow
-        # session is the user). Pass ``client_id=None`` to fall
-        # back to the default rule set.
-        from authglow.models.claim_policy import ClaimTarget
-        from authglow.services.claim_policy import ClaimPolicyService
-
-        claim_policy_service = ClaimPolicyService()
-        extra_claims = await claim_policy_service.build_claims(
-            user,
-            client_id=None,
-            scopes=list(user.scopes),
-            target=ClaimTarget.ACCESS_TOKEN,
-        )
-
-        auth_tokens = jwt_service.create_token_response(
-            user_id=user.id,
-            email=user.email,
-            scopes=user.scopes,
-            include_refresh=True,
-            extra_claims=extra_claims,
-        )
-        assert auth_tokens.refresh_token is not None  # narrowed: include_refresh=True
-
-        if oauth2_ctx:
-            from authglow.services.oauth2 import OAuth2Service
-            from authglow.services.oauth_client import OAuth2ClientStorage
-            from authglow.services.oauth_consent import OAuth2ConsentService
-            from authglow.services.session import SessionService
-
-            oauth2_svc = OAuth2Service()
-
-            client = await OAuth2ClientStorage().get_client(oauth2_ctx["client_id"])
-            if not client or not client.is_active:
-                raise HTTPException(status_code=400, detail="Invalid OAuth2 client_id")
-
-            if not await oauth2_svc.verify_redirect_uri(
-                oauth2_ctx["client_id"], oauth2_ctx["oauth_redirect_uri"]
-            ):
-                raise HTTPException(status_code=400, detail="Invalid OAuth2 redirect_uri")
-
-            requested_scopes = oauth2_ctx["scope"].split() if oauth2_ctx.get("scope") else ["read"]
-            try:
-                processed_scopes = await oauth2_svc.process_scopes(
-                    oauth2_ctx["client_id"], requested_scopes
-                )
-                validated_scope = " ".join(processed_scopes)
-            except ValueError:
-                raise HTTPException(status_code=400, detail="Invalid scope")
-
-            consent_svc = OAuth2ConsentService()
-            has_consent, _ = await consent_svc.check_consent(
-                user_id=user.id,
-                client_id=oauth2_ctx["client_id"],
-                required_scopes=validated_scope.split() if validated_scope else ["read"],
-            )
-
-            if has_consent:
-                auth_code = await oauth2_svc.create_authorization_code(
-                    client_id=oauth2_ctx["client_id"],
-                    user_id=user.id,
-                    redirect_uri=oauth2_ctx["oauth_redirect_uri"],
-                    scope=validated_scope,
-                    code_challenge=oauth2_ctx.get("code_challenge"),
-                    code_challenge_method=oauth2_ctx.get("code_challenge_method"),
-                    nonce=oauth2_ctx.get("oidc_nonce"),
-                )
-                redirect_url = f"{oauth2_ctx['oauth_redirect_uri']}?code={auth_code.code}"
-                if oauth2_ctx.get("app_state"):
-                    redirect_url += f"&state={oauth2_ctx['app_state']}"
-
-                settings = get_settings()
-                response = RedirectResponse(url=redirect_url, status_code=302)
-                response.set_cookie(
-                    key=settings.auth_cookie_access_name,
-                    value=auth_tokens.access_token,
-                    httponly=True,
-                    secure=settings.auth_cookie_secure,
-                    samesite="lax",
-                    max_age=int(settings.access_token_expire_minutes * 60),
-                    path=settings.auth_cookie_path,
-                )
-                response.set_cookie(
-                    key=settings.auth_cookie_refresh_name,
-                    value=auth_tokens.refresh_token,
-                    httponly=True,
-                    secure=settings.auth_cookie_secure,
-                    samesite="lax",
-                    max_age=settings.refresh_token_expire_days * 24 * 3600,
-                    path=settings.auth_cookie_path,
-                )
-                await audit_service.log_event(
-                    event_type=AuditEventType.FEDERATED_LOGIN_SUCCESS,
-                    user_id=user.id,
-                    email=user.email,
-                    metadata=FederatedLoginMetadata(
-                        provider=resolved_provider_id,
-                        provider_subject=external_id,
-                        email_verified=True,
-                    ),
-                )
-                return response
-
-            consent_session = await SessionService().create_consent_session(
-                user_id=user.id,
-                client_id=oauth2_ctx["client_id"],
-                redirect_uri=oauth2_ctx["oauth_redirect_uri"],
-                scope=validated_scope,
-                state=oauth2_ctx.get("app_state") or None,
-                code_challenge=oauth2_ctx.get("code_challenge") or None,
-                code_challenge_method=oauth2_ctx.get("code_challenge_method") or None,
-                nonce=oauth2_ctx.get("oidc_nonce") or None,
-            )
-
-            settings = get_settings()
-            cookie_name = settings.auth_cookie_access_name
-
-            response = RedirectResponse(
-                url=f"{settings.frontend_base_url}/oauth2/authorize?fed=1",
-                status_code=302,
-            )
-            response.set_cookie(
-                key=cookie_name,
-                value=auth_tokens.access_token,
-                httponly=True,
-                secure=settings.auth_cookie_secure,
-                samesite="lax",
-                max_age=int(settings.access_token_expire_minutes * 60),
-                path=settings.auth_cookie_path,
-            )
-            response.set_cookie(
-                key="__Host-authglow-consent-session",
-                value=consent_session["session_token"],
-                httponly=True,
-                secure=True,
-                samesite="lax",
-                max_age=600,
-                path="/",
-            )
-
-            await audit_service.log_event(
-                event_type=AuditEventType.FEDERATED_LOGIN_SUCCESS,
-                user_id=user.id,
-                email=user.email,
-                metadata=FederatedLoginMetadata(
-                    provider=resolved_provider_id,
-                    provider_subject=external_id,
-                    email_verified=True,
-                ),
-            )
-
-            return response
 
         await audit_service.log_event(
             event_type=AuditEventType.FEDERATED_LOGIN_SUCCESS,
-            user_id=user.id,
-            email=user.email,
+            user_id=login.user.id,
+            email=login.user.email,
             metadata=FederatedLoginMetadata(
                 provider=resolved_provider_id,
-                provider_subject=external_id,
+                provider_subject=login.external_id,
                 email_verified=True,
             ),
         )
 
-        settings = get_settings()
-        response = RedirectResponse(
-            url=f"{settings.frontend_base_url}/dashboard?fed=1",
-            status_code=302,
+        response = RedirectResponse(url=login.redirect_url, status_code=302)
+        _set_federation_session_cookies(
+            response,
+            settings,
+            access_token=login.access_token,
+            refresh_token=login.refresh_token,
         )
-        response.set_cookie(
-            key=settings.auth_cookie_access_name,
-            value=auth_tokens.access_token,
-            httponly=True,
-            secure=settings.auth_cookie_secure,
-            samesite="lax",
-            max_age=int(settings.access_token_expire_minutes * 60),
-            path=settings.auth_cookie_path,
-        )
-        response.set_cookie(
-            key=settings.auth_cookie_refresh_name,
-            value=stored_rt.token,
-            httponly=True,
-            secure=settings.auth_cookie_secure,
-            samesite="lax",
-            max_age=int(settings.refresh_token_expire_days * 86400),
-            path=settings.auth_cookie_path,
-        )
+        if login.consent_session_token:
+            _set_consent_session_cookie(response, login.consent_session_token)
         return response
 
-    except HTTPException:
-        raise
+    except FederatedAccountSuspended as exc:
+        raise HTTPException(
+            status_code=status.HTTP_423_LOCKED,
+            detail=_suspension_detail(exc.suspended_until),
+        ) from exc
+    except FederationCallbackError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     except Exception as e:
         await audit_service.log_event(
             event_type=AuditEventType.FEDERATED_LOGIN_FAILED,
@@ -605,6 +312,49 @@ async def federation_callback(
         )
         # VAPT-073: generic detail — str(e) stays server-side (audit above).
         raise HTTPException(status_code=400, detail="Federation login failed") from e
+
+
+def _set_federation_session_cookies(
+    response: RedirectResponse,
+    settings: Settings,
+    *,
+    access_token: str,
+    refresh_token: Optional[str],
+) -> None:
+    """Write the first-party session cookies for the federated login."""
+    response.set_cookie(
+        key=settings.auth_cookie_access_name,
+        value=access_token,
+        httponly=True,
+        secure=settings.auth_cookie_secure,
+        samesite="lax",
+        max_age=int(settings.access_token_expire_minutes * 60),
+        path=settings.auth_cookie_path,
+    )
+    if refresh_token is None:
+        return
+    response.set_cookie(
+        key=settings.auth_cookie_refresh_name,
+        value=refresh_token,
+        httponly=True,
+        secure=settings.auth_cookie_secure,
+        samesite="lax",
+        max_age=int(settings.refresh_token_expire_days * 86400),
+        path=settings.auth_cookie_path,
+    )
+
+
+def _set_consent_session_cookie(response: RedirectResponse, session_token: str) -> None:
+    """Bind the pending consent screen to the browser (600s, root path)."""
+    response.set_cookie(
+        key="__Host-authglow-consent-session",
+        value=session_token,
+        httponly=True,
+        secure=True,
+        samesite="lax",
+        max_age=600,
+        path="/",
+    )
 
 
 # ---------------------------------------------------------------------------
