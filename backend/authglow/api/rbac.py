@@ -4,6 +4,7 @@ from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
+from authglow.api.dependencies import UserStorage, get_audit_service
 from authglow.core.permissions import (
     get_current_user,
     require_permission,
@@ -24,17 +25,8 @@ from authglow.models.rbac import (
 )
 from authglow.services.audit import AuditService
 from authglow.services.rbac import RBACService
-from authglow.services.user import UserService
-
-# Back-compat alias for Fase 21 transition window
-UserStorage = UserService
 
 router = APIRouter(prefix="/api/rbac", tags=["RBAC"])
-
-
-def get_audit_service():
-    """Get audit service instance."""
-    return AuditService()
 
 
 # Permission Endpoints

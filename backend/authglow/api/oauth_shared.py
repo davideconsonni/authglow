@@ -2,8 +2,9 @@
 
 Extracted from the old ``api/auth.py`` monolith so the authorize, token,
 session and account routers can share them without importing each other.
-This module is now their canonical home: consumers import the factories and
-``get_current_user`` from here, not from ``api/auth.py``.
+This module is now their canonical home for ``get_current_user`` and the
+request-scoped service factories; the stateless ones live in
+``authglow.api.dependencies``.
 """
 
 from typing import Optional
@@ -11,6 +12,15 @@ from typing import Optional
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 
+from authglow.api.dependencies import (
+    UserStorage as UserStorage,
+)
+from authglow.api.dependencies import (
+    get_audit_service as get_audit_service,
+)
+from authglow.api.dependencies import (
+    get_user_storage as get_user_storage,
+)
 from authglow.api.oauth_helpers import (
     _MAX_STATE_LEN as _MAX_STATE_LEN,
 )
@@ -69,18 +79,9 @@ from authglow.services.password import (
     PasswordValidator,
 )
 from authglow.services.session import SessionService
-from authglow.services.user import UserService
-
-# Back-compat alias for Fase 21 transition window
-UserStorage = UserService
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/oauth2/token", auto_error=False)
 FIRST_PARTY_BROWSER_CLIENT_ID = "password_grant"
-
-
-def get_user_storage():
-    """Get user storage instance."""
-    return UserStorage()
 
 
 def get_oauth2_service():
@@ -106,11 +107,6 @@ def get_session_service():
 def get_par_service():
     """Get PAR service instance (RFC 9126, OA-501)."""
     return PushedAuthorizationService()
-
-
-def get_audit_service():
-    """Get audit service instance."""
-    return AuditService()
 
 
 def get_api_key_service():

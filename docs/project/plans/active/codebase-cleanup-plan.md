@@ -25,8 +25,11 @@ ids: CLEAN-NN
 > da 2.815 a **80 righe** (57 di codice: solo `router` e le registrazioni); gli
 > handler vivono in `api/oauth_token.py`, `api/session.py`, `api/account.py`,
 > `api/auth_public.py`, helper e factory in `api/oauth_shared.py` /
-> `api/oauth_helpers.py`. Restano: D6 residuo su `oidc` e `federation`
-> (CLEAN-23), CLEAN-02 e CLEAN-18 tappa 4 su `api`.
+> `api/oauth_helpers.py`. **CLEAN-23 chiusa**: migrazione D6 completa (patch sui
+> namespace dei router 55 → 4, tutte eccezioni documentate). **CLEAN-02** in
+> corso: fetta 1 fatta (`get_audit_service` e `get_user_storage` uniche in
+> `api/dependencies.py`); restano le fette 2-4. Prossimo: chiusura CLEAN-02 e
+> CLEAN-18 tappa 4 su `api`.
 > **Source**: `architecture-map` su indice CodeGraph (schema 11, indexer 1.6.2) +
 > misure dirette su `backend/authglow/**` e `frontend/src/**`.
 > **Scope misurato a**: commit `8c495bc9eade9bb72cdc6e3e964b41dc28ee8a6f`, indice non stale.
@@ -135,7 +138,7 @@ Regole trasversali:
   riferimenti e la suite mirata resta verde.
 - **Risk**: nullo. Unico rischio: un import non statico di `postgres` — verificato assente.
 
-### [ ] CLEAN-02 — Unificare le dependency factory dei router *(bloccato: dipende da D6)*
+### [~] CLEAN-02 — Unificare le dependency factory dei router *(sbloccato: D6 chiusa)*
 - **Goal**: una sola casa per i `Depends()` dei servizi, invece di 32 definizioni
   sparse.
 - **Tentativo fatto e revertito (2026-12-06)**: la deduplica è stata implementata
@@ -214,10 +217,20 @@ Regole trasversali:
     singoli sono stati unwrappati con dedent del corpo; dodici voci sono state
     tolte da tuple `with (...)` e due tuple svuotate sono state unwrappate.
     Nessun cambio di produzione, diff solo nei test.
-  - **Residuo**: fetta 3b-2 (7 patch reali in `admin_users`:
-    `EmailVerificationService` ×2, `SecurityNotificationService` ×2,
-    `OAuth2ConsentService` ×2, `RefreshTokenService` ×1, `hash_password_async`
-    ×2) più le fette 4-6.
+  - **Fetta factory uniche (fatta, 2026-12-07)**: `api/dependencies.py` è ora la
+    casa di `UserStorage` (alias di `UserService`), `get_user_storage` e
+    `get_audit_service`. Le **14** definizioni di `get_audit_service` e le **8**
+    di `get_user_storage` sono diventate import dello stesso oggetto: l'attributo
+    di modulo resta, quindi gli override esistenti continuano a funzionare e ora
+    convergono su un'unica chiave. `admin_services.py` e `oauth_shared.py` sono
+    facciate di re-export. Tre test che verificavano il corpo delle factory
+    patchando il simbolo locale (`test_par_api`, `test_admin_api_coverage`,
+    `test_mfa_api`) ora patchano `authglow.api.dependencies` e verificano anche
+    l'identità del re-export. OpenAPI identico (159 path), suite completa verde.
+  - **Residuo**: fette 2 (factory di `get_mfa_service`, `get_oauth2_service`,
+    `get_refresh_token_service`, `get_api_key_service`, `get_par_service`,
+    `get_client_storage`), 3 (i 14 `Depends(lambda: X())`) e 4 (`_get_settings`
+    dei middleware). Le fette D6 1-3b-2 sono chiuse in CLEAN-23.
 - **Eccezione verificata**: `get_passkey_service` **non** è duplicato.
   `api/passkey.py:44` ricava `origin`/`rp_id` dall'header `Origin` della request
   (firma `request: Request`); `api/admin_services.py:28` usa i valori statici di

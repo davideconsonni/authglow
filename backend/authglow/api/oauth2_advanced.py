@@ -5,7 +5,12 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from authglow.api.dependencies import get_settings_dep
+from authglow.api.dependencies import (
+    UserStorage,
+    get_audit_service,
+    get_settings_dep,
+    get_user_storage,
+)
 from authglow.api.oauth_errors import INVALID_CLIENT, INVALID_REQUEST, OAuth2Error
 from authglow.api.oauth_helpers import _extract_basic_auth
 from authglow.api.oauth_shared import get_current_user
@@ -21,10 +26,6 @@ from authglow.services.auth.token_blacklist import token_blacklist
 from authglow.services.jwt import JWTService
 from authglow.services.oauth2 import OAuth2Service
 from authglow.services.refresh_token import RefreshTokenService
-from authglow.services.user import UserService
-
-# Back-compat alias for Fase 21 transition window
-UserStorage = UserService
 
 router = APIRouter(tags=["OAuth2 Advanced"])
 
@@ -37,16 +38,6 @@ def get_refresh_token_service():
 def get_oauth2_service():
     """Get OAuth2 service instance."""
     return OAuth2Service()
-
-
-def get_audit_service():
-    """Get audit service instance."""
-    return AuditService()
-
-
-def get_user_storage():
-    """Get user storage instance."""
-    return UserStorage()
 
 
 def _audience_allowed(token_aud: Optional[str], caller_client_id: str, settings) -> bool:

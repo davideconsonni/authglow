@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel
 
 from authglow.api.admin import user_has_any_permission, user_has_permission
+from authglow.api.dependencies import UserStorage
 from authglow.api.oauth_shared import get_api_key_service, get_audit_service, get_current_user
 from authglow.core.rate_limit import limiter
 from authglow.core.safeword_store import (
@@ -28,10 +29,6 @@ from authglow.models.audit_metadata import (
 from authglow.models.user import User
 from authglow.services.api_key import APIKeyService
 from authglow.services.audit import AuditService
-from authglow.services.user import UserService
-
-# Back-compat alias for Fase 21 transition window
-UserStorage = UserService
 
 router = APIRouter(tags=["API Keys"])
 

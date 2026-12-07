@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import RedirectResponse
 
 from authglow.api.admin import require_user_with_permission
+from authglow.api.dependencies import UserStorage, get_audit_service, get_user_storage
 from authglow.api.oauth_helpers import _suspension_detail
 from authglow.api.oauth_shared import get_session_service
 from authglow.core.config import Settings, get_settings
@@ -37,7 +38,6 @@ from authglow.services.federation_provider import (
 from authglow.services.federation_state import FederationStateError, FederationStateToken
 from authglow.services.login_history import LoginHistoryService
 from authglow.services.session import SessionService
-from authglow.services.user import UserService as UserStorage
 
 # Back-compat aliases for Fase 21 transition window
 FederationProviderService = _FederationProviderService
@@ -46,16 +46,8 @@ FederationStorage = _FederationProviderService
 router = APIRouter(tags=["Federation"])
 
 
-def get_audit_service():
-    return AuditService()
-
-
 def get_federation_storage() -> FederationStorage:
     return FederationStorage()
-
-
-def get_user_storage() -> UserStorage:
-    return UserStorage()
 
 
 def get_federation_service() -> FederationService:

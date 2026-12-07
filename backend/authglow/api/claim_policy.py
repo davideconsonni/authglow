@@ -17,6 +17,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from authglow.api.admin import require_user_with_permission
+from authglow.api.dependencies import get_audit_service
 from authglow.core.config import get_settings
 from authglow.core.rate_limit import limiter
 from authglow.models.claim_policy import (
@@ -57,11 +58,6 @@ def get_api_key_service() -> APIKeyService:
     that the ``key_id`` in the URL exists and to look up the
     key on subsequent reads)."""
     return APIKeyService()
-
-
-def get_audit_service() -> AuditService:
-    """FastAPI factory for the audit service."""
-    return AuditService()
 
 
 # ---------------------------------------------------------------------------

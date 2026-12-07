@@ -1,26 +1,20 @@
 """Dependency factories and service aliases for the admin routers."""
 
+from authglow.api.dependencies import (
+    UserStorage as UserStorage,
+)
+from authglow.api.dependencies import (
+    get_audit_service as get_audit_service,
+)
+from authglow.api.dependencies import (
+    get_user_storage as get_user_storage,
+)
 from authglow.core.config import get_settings
 from authglow.core.jwt_singleton import get_jwt_service
-from authglow.services.audit import AuditService
 from authglow.services.jwt import JWTService
 from authglow.services.mfa import MFAService
 from authglow.services.passkey import PasskeyService
 from authglow.services.refresh_token import RefreshTokenService
-from authglow.services.user import UserService
-
-# Back-compat alias for Fase 21 transition window
-UserStorage = UserService
-
-
-def get_user_storage():
-    """Get user storage instance."""
-    return UserStorage()
-
-
-def get_audit_service():
-    """Get audit service instance."""
-    return AuditService()
 
 
 def get_mfa_service():
