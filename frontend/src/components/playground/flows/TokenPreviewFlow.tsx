@@ -19,6 +19,7 @@ import {
 import { useMemo, useState } from 'react'
 import { Check, Loader2, Sparkles, User, Building2, Key } from 'lucide-react'
 import { useApiQuery } from '../../../hooks/useApi'
+import { queryKeys } from '../../../lib/queryKeys'
 import { useAuth } from '../../../hooks/useAuth'
 import { cn } from '../../../lib/utils'
 import { FlowStepper } from '../FlowStepper'
@@ -39,7 +40,7 @@ export function TokenPreviewFlow() {
   const { data: clientsData, isLoading: clientsLoading } = useApiQuery<{
     items?: OAuthClient[]
   } | OAuthClient[]>(
-    ['admin-oauth-clients'],
+    queryKeys.oauthClients.list,
     '/api/oauth-clients',
   )
   const clients: OAuthClient[] = Array.isArray(clientsData)
@@ -50,7 +51,7 @@ export function TokenPreviewFlow() {
   const { data: keysData, isLoading: keysLoading } = useApiQuery<{
     items?: ApiKey[]
   } | ApiKey[]>(
-    ['admin-keys-preview'],
+    queryKeys.apiKeys.previewList,
     '/api/admin/keys',
   )
   const keys: ApiKey[] = Array.isArray(keysData)
@@ -71,7 +72,7 @@ export function TokenPreviewFlow() {
     data: policy,
     isLoading: policyLoading,
   } = useApiQuery<ClaimPolicyResponse | null>(
-    ['claim-policy-preview', tokenKind, tokenKind === 'client' ? selectedClientId : selectedKeyId],
+    queryKeys.claimPolicies.preview(tokenKind, tokenKind === 'client' ? selectedClientId : selectedKeyId),
     policyEndpoint ?? '',
     { enabled: !!policyEndpoint },
   )

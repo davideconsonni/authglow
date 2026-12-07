@@ -4,6 +4,7 @@
 // OAuth-client copy and the testids are specific to this tab.
 
 import { ClaimPolicyEditor } from './ClaimPolicyEditor'
+import { queryKeys } from '../../lib/queryKeys'
 import { USER_FIELD_PICKER } from './claimPolicyConfig'
 
 interface TokenClaimsTabProps {
@@ -16,7 +17,7 @@ export function TokenClaimsTab({ clientId, clientName, onClose }: TokenClaimsTab
   return (
     <ClaimPolicyEditor
       onClose={onClose}
-      queryKey="claim-policy"
+      queryKey={queryKeys.oauthClients.claimPolicyPrefix}
       policyUrl={`/api/admin/oauth-clients/${encodeURIComponent(clientId)}/claim-policy`}
       subjectName={clientName}
       subjectId={clientId}

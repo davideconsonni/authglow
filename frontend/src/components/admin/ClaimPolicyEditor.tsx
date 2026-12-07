@@ -153,7 +153,7 @@ export function ClaimPolicyEditor({
     data: policy,
     refetch: refetchPolicy,
     isLoading: policyLoading,
-  } = useApiQuery<ClaimPolicyResponse>([queryKey, subjectId], policyUrl)
+  } = useApiQuery<ClaimPolicyResponse>([...queryKey, subjectId], policyUrl)
 
   // ----- Editable draft -----
   const [draft, setDraft] = useState<ClaimRulePayload[]>([])
