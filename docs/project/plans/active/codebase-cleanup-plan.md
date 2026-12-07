@@ -811,7 +811,21 @@ il task è stato fatto male.
 
 ## Wave 3 — Frontend
 
-### [ ] CLEAN-13 — Introdurre le primitive UI mancanti
+### [x] CLEAN-13 — Introdurre le primitive UI mancanti *(2026-12-07)*
+- **Progresso**
+  - **Fatta (2026-12-07)**: nuove primitive in `frontend/src/components/ui/`:
+    `Button` (primary/secondary/ghost/danger, taglie sm/md, `loading`, `icon`),
+    `IconButton` (`aria-label` obbligatoria), `Input` (`invalid`),
+    `Field` (label + hint + errore via `FieldError`), `Loader` (taglie,
+    `inline`, `role="status"`), `Table` (famiglia di 6 componenti) e
+    `SearchInput` (icona + clear opzionale). `LoadingState` è ora un wrapper
+    sottile su `Loader`. **14 test** in `components/ui/primitives.test.tsx`.
+  - **Dimostrazione**: `AdminUsersPage` usa `Button` nella toolbar, `SearchInput`
+    per la ricerca e `Loader` per il caricamento; `data-testid` invariati.
+  - **Documentazione**: `DESIGN.md` §44 elenca primitive, varianti e regole.
+  - **Verifica**: `npm test -- src/components/ui/primitives.test.tsx` (14),
+    `AdminUsersPage.test.tsx` + `shared/primitives.test.tsx` (61),
+    `npm run typecheck` e `npm run lint` puliti.
 - **Goal**: smettere di riscrivere a mano bottoni, input e spinner.
 - **Stato attuale**: `components/ui/` contiene **solo** `dropdown-menu.tsx` (182)
   e `tabs.tsx` (47). Esiste `components/shared/LoadingState.tsx` da **9 righe**,

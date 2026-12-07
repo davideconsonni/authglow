@@ -1,7 +1,10 @@
 import { useState } from 'react'
-import { Search, Loader2, ShieldOff, UserX, UserPlus, Mail, Save, LogOut } from 'lucide-react'
+import { Loader2, ShieldOff, UserX, UserPlus, Mail, Save, LogOut } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useApiQuery } from '../../hooks/useApi'
+import { Button } from '../../components/ui/Button'
+import { Loader } from '../../components/ui/Loader'
+import { SearchInput } from '../../components/ui/SearchInput'
 import { ConfirmDialog } from '../../components/shared/ConfirmDialog'
 import { PageHeader } from '../../components/layout/PageHeader'
 import { ScopePicker } from '../../components/shared/ScopePicker'
@@ -163,14 +166,18 @@ export function AdminUsersPage() {
   return (
     <div>
       <PageHeader title="Users" description="Manage registered users."
-        actions={<div className="flex gap-2"><button onClick={() => setShowCreate(true)} data-testid="create-user-btn" className="flex items-center gap-2 rounded-xl border border-surface-2 bg-surface-1 px-4 py-2 text-sm font-semibold text-text-primary shadow-sm transition-all hover:scale-[1.02] active:scale-[0.98]"><UserPlus size={16} />Create User</button><button onClick={() => setShowInvite(true)} className="flex items-center gap-2 rounded-xl bg-gradient-cta px-4 py-2 text-sm font-semibold text-white shadow-glow-accent transition-all hover:scale-[1.02] active:scale-[0.98]"><Mail size={16} />Invite User</button></div>}
+        actions={<div className="flex gap-2"><Button variant="secondary" icon={<UserPlus size={16} />} onClick={() => setShowCreate(true)} data-testid="create-user-btn">Create User</Button><Button variant="primary" icon={<Mail size={16} />} onClick={() => setShowInvite(true)}>Invite User</Button></div>}
       />
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="relative max-w-sm flex-1">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" />
-          <input value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} placeholder="Search by email or name..." data-testid="user-search-input" className="w-full rounded-xl border border-surface-2 bg-surface-1 py-2.5 pl-10 pr-4 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none" />
-        </div>
+        <SearchInput
+          value={search}
+          onChange={e => { setSearch(e.target.value); setPage(1) }}
+          onClear={() => { setSearch(''); setPage(1) }}
+          placeholder="Search by email or name..."
+          data-testid="user-search-input"
+          containerClassName="max-w-sm flex-1"
+        />
         <select value={statusFilter} onChange={e => handleFilterChange(setStatusFilter)(e.target.value)} data-testid="filter-status" className="rounded-xl border border-surface-2 bg-surface-1 px-3 py-2.5 text-sm text-text-primary focus:border-brand-accent focus:outline-none">
           <option value="all">All Status</option>
           <option value="active">Active</option>
@@ -188,8 +195,8 @@ export function AdminUsersPage() {
         </select>
       </div>
 
-      {isLoading ? <div className="py-8 text-center"><Loader2 className="mx-auto h-6 w-6 animate-spin text-brand-accent" /></div>
-      : users.length === 0 ? <div className="flex flex-col items-center justify-center py-16 text-center"><div className="rounded-2xl bg-surface-2 p-4"><Mail className="h-8 w-8 text-text-muted" /></div><h3 className="mt-4 text-lg font-semibold text-text-primary">No users found</h3><p className="mt-2 max-w-sm text-sm text-text-muted">{search || statusFilter !== 'all' || mfaFilter !== 'all' || verifiedFilter !== 'all' ? 'No matches. Try different filters.' : 'Get started by inviting your first user.'}</p>{!search && statusFilter === 'all' && mfaFilter === 'all' && verifiedFilter === 'all' && <button onClick={() => setShowInvite(true)} className="mt-6 inline-flex items-center gap-2 rounded-xl bg-gradient-cta px-4 py-2 text-sm font-semibold text-white shadow-glow-accent hover:scale-[1.02]"><UserPlus size={16} />Invite User</button>}</div>
+      {isLoading ? <Loader size="md" className="py-8" />
+      : users.length === 0 ? <div className="flex flex-col items-center justify-center py-16 text-center"><div className="rounded-2xl bg-surface-2 p-4"><Mail className="h-8 w-8 text-text-muted" /></div><h3 className="mt-4 text-lg font-semibold text-text-primary">No users found</h3><p className="mt-2 max-w-sm text-sm text-text-muted">{search || statusFilter !== 'all' || mfaFilter !== 'all' || verifiedFilter !== 'all' ? 'No matches. Try different filters.' : 'Get started by inviting your first user.'}</p>{!search && statusFilter === 'all' && mfaFilter === 'all' && verifiedFilter === 'all' && <Button className="mt-6" icon={<UserPlus size={16} />} onClick={() => setShowInvite(true)}>Invite User</Button>}</div>
       : <>
         {selected.size > 0 && <div className="mb-3 flex items-center gap-3 rounded-xl bg-brand-wash border border-brand-accent/20 px-4 py-3" data-testid="bulk-action-bar"><span className="text-sm text-brand-accent font-medium">{selected.size} selected</span><div className="flex gap-2 ml-auto"><button onClick={() => setBulkAction('activate')} disabled={bulking} className="rounded-lg bg-semantic-success/10 px-3 py-1 text-xs font-medium text-semantic-success hover:bg-semantic-success/20 btn-cta">Activate</button><button onClick={() => setBulkAction('deactivate')} disabled={bulking} data-testid="bulk-deactivate-btn" className="rounded-lg bg-semantic-warning/10 px-3 py-1 text-xs font-medium text-semantic-warning hover:bg-semantic-warning/20 btn-cta">Deactivate</button><button onClick={() => setBulkAction('delete')} disabled={bulking} className="rounded-lg bg-semantic-error/10 px-3 py-1 text-xs font-medium text-semantic-error hover:bg-semantic-error/20 btn-cta">Delete</button><button onClick={() => { setSelected(new Set()); setBulkAction(null) }} className="rounded-lg bg-surface-2 px-3 py-1 text-xs text-text-secondary hover:bg-surface-3">Clear</button></div></div>}
 
