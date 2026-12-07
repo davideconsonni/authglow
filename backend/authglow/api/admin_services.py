@@ -1,7 +1,9 @@
 """Dependency factories and service aliases for the admin routers."""
 
 from authglow.core.config import get_settings
+from authglow.core.jwt_singleton import get_jwt_service
 from authglow.services.audit import AuditService
+from authglow.services.jwt import JWTService
 from authglow.services.mfa import MFAService
 from authglow.services.passkey import PasskeyService
 from authglow.services.refresh_token import RefreshTokenService
@@ -39,3 +41,14 @@ def get_passkey_service():
 def get_refresh_token_service() -> RefreshTokenService:
     """Get refresh-token service instance."""
     return RefreshTokenService()
+
+
+async def get_admin_jwt_service() -> JWTService:
+    """JWT service for the admin endpoints, behind its own dependency key.
+
+    The keyring singleton is shared, but the admin tests need to swap it
+    without touching ``get_current_user`` (which resolves the same
+    singleton through ``get_jwt_service``); a dedicated key gives them
+    that seam.
+    """
+    return await get_jwt_service()

@@ -11,7 +11,7 @@ revocation that never persisted. Surfaced live as::
 """
 
 import inspect
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -22,8 +22,9 @@ from fastapi.testclient import TestClient
 # first import happens at runtime while ``_override_settings`` has
 # ``get_settings`` patched, the binding freezes on that test's mock
 # and every later test reads a stale ``test_settings`` (auth 401s).
-import authglow.api.admin  # noqa: F401
+import authglow.api.admin
 import authglow.services.rbac  # noqa: F401
+from authglow.api.admin_services import get_admin_jwt_service
 
 
 def _build_app():
@@ -41,13 +42,10 @@ def _build_app():
     return app, audit
 
 
-def _patched_jwt_service(success: bool):
+def _jwt_service(success: bool):
     svc = MagicMock()
     svc.revoke_key = AsyncMock(return_value=success)
-    return (
-        patch("authglow.api.admin_keys.get_jwt_service", AsyncMock(return_value=svc)),
-        svc,
-    )
+    return svc
 
 
 class TestRevokeJwkKeyAwaitRegression:
@@ -63,11 +61,11 @@ class TestRevokeJwkKeyAwaitRegression:
 
     def test_revoke_awaits_persists_and_audits(self, test_settings, admin_auth_headers):
         app, audit = _build_app()
-        cm, svc = _patched_jwt_service(success=True)
+        svc = _jwt_service(success=True)
+        app.dependency_overrides[get_admin_jwt_service] = lambda: svc
 
-        with cm, patch("authglow.api.admin_keys.get_settings", return_value=test_settings):
-            client = TestClient(app, headers=admin_auth_headers)
-            resp = client.post("/api/admin/jwk-keys/kid-123/revoke")
+        client = TestClient(app, headers=admin_auth_headers)
+        resp = client.post("/api/admin/jwk-keys/kid-123/revoke")
 
         assert resp.status_code == 200, resp.text
         assert resp.json()["message"] == "JWK key kid-123 revoked successfully"
@@ -78,11 +76,11 @@ class TestRevokeJwkKeyAwaitRegression:
     def test_revoke_failure_returns_400(self, test_settings, admin_auth_headers):
         """Active key / unknown kid → 400, no success audit event."""
         app, audit = _build_app()
-        cm, svc = _patched_jwt_service(success=False)
+        svc = _jwt_service(success=False)
+        app.dependency_overrides[get_admin_jwt_service] = lambda: svc
 
-        with cm, patch("authglow.api.admin_keys.get_settings", return_value=test_settings):
-            client = TestClient(app, headers=admin_auth_headers)
-            resp = client.post("/api/admin/jwk-keys/active-kid/revoke")
+        client = TestClient(app, headers=admin_auth_headers)
+        resp = client.post("/api/admin/jwk-keys/active-kid/revoke")
 
         assert resp.status_code == 400, resp.text
         assert "Cannot revoke key" in resp.json()["detail"]
@@ -96,36 +94,34 @@ class TestRotateJwkKeysSafeword:
     def _build_app(self):
         return _build_app()
 
-    def _mock_jwt_rotate(self, old_kid="old-1", new_kid="new-2"):
+    def _jwt_rotate(self, old_kid="old-1", new_kid="new-2"):
         svc = MagicMock()
-        svc.rotate_keys = AsyncMock(
-            return_value={"old_kid": old_kid, "new_kid": new_kid}
-        )
-        return patch("authglow.api.admin_keys.get_jwt_service", AsyncMock(return_value=svc)), svc
+        svc.rotate_keys = AsyncMock(return_value={"old_kid": old_kid, "new_kid": new_kid})
+        return svc
 
     def test_rotate_without_safeword_returns_400(self, test_settings, admin_auth_headers):
         app, audit = self._build_app()
-        cm, svc = self._mock_jwt_rotate()
-        with cm, patch("authglow.api.admin_keys.get_settings", return_value=test_settings):
-            client = TestClient(app, headers=admin_auth_headers)
-            resp = client.post("/api/admin/jwk-keys/rotate", json={})
+        svc = self._jwt_rotate()
+        app.dependency_overrides[get_admin_jwt_service] = lambda: svc
+        client = TestClient(app, headers=admin_auth_headers)
+        resp = client.post("/api/admin/jwk-keys/rotate", json={})
         assert resp.status_code in (400, 422), resp.text
         svc.rotate_keys.assert_not_awaited()
         audit.log_event.assert_not_awaited()
 
     def test_rotate_with_valid_safeword_succeeds(self, test_settings, admin_auth_headers):
         app, audit = self._build_app()
-        cm, svc = self._mock_jwt_rotate()
-        with cm, patch("authglow.api.admin_keys.get_settings", return_value=test_settings):
-            client = TestClient(app, headers=admin_auth_headers)
-            challenge = client.post("/api/admin/jwk-keys/rotate/challenge").json()
-            resp = client.post(
-                "/api/admin/jwk-keys/rotate",
-                json={
-                    "challenge_id": challenge["challenge_id"],
-                    "word": challenge["word"],
-                },
-            )
+        svc = self._jwt_rotate()
+        app.dependency_overrides[get_admin_jwt_service] = lambda: svc
+        client = TestClient(app, headers=admin_auth_headers)
+        challenge = client.post("/api/admin/jwk-keys/rotate/challenge").json()
+        resp = client.post(
+            "/api/admin/jwk-keys/rotate",
+            json={
+                "challenge_id": challenge["challenge_id"],
+                "word": challenge["word"],
+            },
+        )
         assert resp.status_code == 200, resp.text
         body = resp.json()
         assert body["old_kid"] == "old-1"
@@ -134,17 +130,17 @@ class TestRotateJwkKeysSafeword:
         audit.log_event.assert_awaited_once()
 
     def test_rotate_with_wrong_safeword_returns_400(self, test_settings, admin_auth_headers):
-        app, audit = self._build_app()
-        cm, svc = self._mock_jwt_rotate()
-        with cm, patch("authglow.api.admin_keys.get_settings", return_value=test_settings):
-            client = TestClient(app, headers=admin_auth_headers)
-            challenge = client.post("/api/admin/jwk-keys/rotate/challenge").json()
-            resp = client.post(
-                "/api/admin/jwk-keys/rotate",
-                json={
-                    "challenge_id": challenge["challenge_id"],
-                    "word": "wrong-word-99",
-                },
-            )
+        app, _audit = self._build_app()
+        svc = self._jwt_rotate()
+        app.dependency_overrides[get_admin_jwt_service] = lambda: svc
+        client = TestClient(app, headers=admin_auth_headers)
+        challenge = client.post("/api/admin/jwk-keys/rotate/challenge").json()
+        resp = client.post(
+            "/api/admin/jwk-keys/rotate",
+            json={
+                "challenge_id": challenge["challenge_id"],
+                "word": "wrong-word-99",
+            },
+        )
         assert resp.status_code == 400, resp.text
         svc.rotate_keys.assert_not_awaited()
