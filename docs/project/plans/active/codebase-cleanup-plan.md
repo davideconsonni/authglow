@@ -970,7 +970,21 @@ il task è stato fatto male.
   (`grep "queryKey: \["` → 0 fuori dal file).
 - **Risk**: basso.
 
-### [ ] CLEAN-17 — Tipi frontend condivisi *(bloccato: D2)*
+### [x] CLEAN-17 — Tipi frontend condivisi *(2026-12-07, D2 = no codegen)*
+- **Progresso**
+  - **D2 risolta senza codegen**: niente `openapi-typescript`; i tipi di
+    dominio restano scritti a mano in un solo posto, con diff controllabili.
+  - Nuovi `frontend/src/types/{user,oauthClient,apiKey,claimPolicy}.ts`.
+    `pages/admin/userTypes.ts` è eliminato; `adminApiKeyTypes.ts` e
+    `userApiKeyTypes.ts` contengono solo re-export e i default dei form;
+    `oauthClientConfig` e `claimPolicyConfig` ri-esportano i tipi condivisi
+    per i consumer esistenti.
+  - Eliminate le copie locali: `ApiKeyData` (3 definizioni), `OAuthClient` (3),
+    `ClaimPolicyResponse`/`ClaimRule`/`ClaimSourceConfig` (2), `CreatedKey`
+    (2), `AdminUser` (1 spostato).
+  - **Verifica**: `typecheck`/`lint` puliti, suite completa **830 test
+    verdi**, nessuna definizione duplicata per i quattro domini (grep sulle
+    `interface`).
 - **Goal**: smettere di ridefinire a mano i contratti del backend.
 - **Stato attuale**: **192** dichiarazioni `interface`/`type` nei file non di test;
   le più dense: `UserDrawerTabs.tsx` 12, `claimPolicyConfig.ts` 8,
