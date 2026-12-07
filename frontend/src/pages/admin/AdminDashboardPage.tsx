@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { Users, Shield, Loader2, Monitor, Key, TrendingUp, Activity } from 'lucide-react'
 import { useApiQuery } from '../../hooks/useApi'
+import { queryKeys } from '../../lib/queryKeys'
 import { ROUTES } from '../../lib/constants'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 import { formatRelativeTime } from '../../lib/utils'
@@ -27,8 +28,8 @@ interface RecentUser {
 export function AdminDashboardPage() {
   useDocumentTitle('Admin Dashboard')
   const navigate = useNavigate()
-  const { data, isLoading } = useApiQuery<AdminStats>(['admin-stats-v2'], '/api/admin/stats')
-  const { data: recentUsers } = useApiQuery<{ items?: RecentUser[] } | RecentUser[]>(['admin-recent-users'], '/api/admin/users?limit=5&sort=created_at:desc')
+  const { data, isLoading } = useApiQuery<AdminStats>(queryKeys.admin.stats, '/api/admin/stats')
+  const { data: recentUsers } = useApiQuery<{ items?: RecentUser[] } | RecentUser[]>(queryKeys.admin.recentUsers, '/api/admin/users?limit=5&sort=created_at:desc')
 
   const usersList = Array.isArray(recentUsers) ? recentUsers : (recentUsers as { items?: RecentUser[] } | undefined)?.items ?? []
 

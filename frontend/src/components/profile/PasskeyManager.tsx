@@ -3,6 +3,7 @@ import { Shield, Plus, Trash2, Laptop, Smartphone, Key, Loader2, Clock } from 'l
 import { startRegistration, type PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/browser'
 import { api } from '../../lib/api'
 import { useApiQuery } from '../../hooks/useApi'
+import { queryKeys } from '../../lib/queryKeys'
 import { ConfirmDialog } from '../../components/shared/ConfirmDialog'
 import { formatDateTime } from '../../lib/utils'
 
@@ -28,7 +29,7 @@ export function PasskeyManager() {
   const [successMsg, setSuccessMsg] = useState('')
 
   const { data: passkeys, refetch } = useApiQuery<Passkey[]>(
-    ['passkeys'],
+    queryKeys.security.passkeys,
     '/api/passkey/list',
   )
 

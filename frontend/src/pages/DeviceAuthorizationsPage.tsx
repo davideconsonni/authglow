@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Smartphone, Loader2, ShieldBan } from 'lucide-react'
 import { api } from '../lib/api'
 import { useApiQuery } from '../hooks/useApi'
+import { queryKeys } from '../lib/queryKeys'
 import { ConfirmDialog } from '../components/shared/ConfirmDialog'
 import { PageHeader } from '../components/layout/PageHeader'
 import { formatDateTime } from '../lib/utils'
@@ -31,7 +32,7 @@ export function DeviceAuthorizationsPage() {
   const [revoking, setRevoking] = useState(false)
 
   const { data: rawData, refetch, isLoading } = useApiQuery<{ device_authorizations: UserDeviceAuth[] }>(
-    ['my-device-auths'],
+    queryKeys.admin.myDeviceAuths,
     '/api/oauth2/device/authorizations',
   )
 
