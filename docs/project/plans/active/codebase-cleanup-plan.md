@@ -938,7 +938,19 @@ il task è stato fatto male.
 - **Done when**: ogni file estratto < 300 righe, test esistenti verdi senza modifiche.
 - **Risk**: medio. Fare un componente per commit.
 
-### [ ] CLEAN-16 — Centralizzare le query key
+### [x] CLEAN-16 — Centralizzare le query key *(2026-12-07)*
+- **Progresso**
+  - Nuovo `frontend/src/lib/queryKeys.ts`: factory raggruppate per risorsa
+    (`apiKeys`, `users`, `rbac`, `oauthClients`, `claimPolicies`, `sessions`,
+    `profile`, `security`, `dashboard`, `admin`) con i valori storici invariati.
+  - Migrati **~35 file**: liste API key, tab dell'utente, RBAC, client OAuth,
+    claim policy, dashboard, consensi, device auth, JWK, federation, reset,
+    rate limit, sessioni, settings, webhooks, profilo e componenti passkey.
+  - `useApiKeyInvalidation` legge le quattro chiavi dalla stessa sorgente;
+    `RBAC_ROLES_QUERY_KEY` è stato rimosso (ora `queryKeys.rbac.roles`).
+    `ClaimPolicyEditor` riceve un prefisso `string[]`, non più una stringa.
+  - **Verifica**: `typecheck`/`lint` puliti, suite completa **830 test verdi**,
+    scan delle stringhe di query key fuori da `queryKeys.ts`: **0**.
 - **Goal**: evitare che l'invalidazione della cache dipenda da stringhe duplicate.
 - **Stato attuale**: `hooks/useApi.ts:60-72` documenta già il problema con quattro
   chiavi diverse (`my-keys`, `admin-keys`, `my-dash-keys`, `user-keys`); le chiavi
