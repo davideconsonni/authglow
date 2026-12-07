@@ -7,7 +7,7 @@
 
 ### Changed
 - Backend OAuth and federation endpoints are split into testable modules without changing behavior: the token endpoint delegates each grant to `services/oauth/grants/*` (860 → 105 lines), `POST /api/oauth2/authorize` is driven by a typed request context (609 → 146 lines), and the federation callback returns its outcome to the router (429 → 125 lines). Protocol errors, audit payloads and redirect shapes are unchanged.
-- `api/auth.py` is now an aggregator: shared OAuth HTTP helpers and `get_current_user` live in `api/oauth_shared.py`, and the authorize endpoint lives in `api/oauth_authorize.py`.
+- `api/auth.py` is no longer a monolith: it is now an 80-line router aggregator. The token endpoints live in `api/oauth_token.py`, the cookie-session endpoints in `api/session.py`, invite/registration in `api/account.py`, the public SPA endpoints (CSRF token, first-party OIDC config, scopes) in `api/auth_public.py`, the authorize endpoint in `api/oauth_authorize.py`, and the shared OAuth HTTP helpers and `get_current_user` in `api/oauth_shared.py`. Every other module imports those symbols from their home module instead of from `api.auth`.
 - Tests inject services through `app.dependency_overrides` or explicit arguments instead of patching class names in router namespaces, so modules can move without rewriting the tests.
 - Type checking is ratcheted: the strict bundle is enforced on `authglow.core` and `authglow.models`, `disallow_untyped_defs` on `authglow.repositories` and `authglow.services`, and `mypy authglow/` is clean.
 
