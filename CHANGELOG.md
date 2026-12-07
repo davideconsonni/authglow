@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Changed
+- Backend dependencies regenerated from `requirements.in` for Linux x86_64 with wheels only: FastAPI 0.165.2, uvicorn 0.56, httpx 0.29, pydantic 2.14.4, bcrypt 5.1, redis 8.2 and cachetools 8, with the documented `starlette<1.8.0` and `wrapt<1.17` caps kept.
+- Frontend dependencies bumped (`jest-dom` 8, `jsdom` 31 and minor/patch updates). `typescript` stays at 6.0.3 because the `typescript-eslint` peer range is `<6.1.0`.
+
+### Fixed
+- `cross-spawn` 7.0.6 (transitive dependency of ESLint) is upgraded to 7.1.2, closing the Windows command-injection advisory [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m) (CVE-2026-137199). `npm audit` on the frontend is clean.
+
 ## [0.3.0] - 2026-12-07
 
 ### Added

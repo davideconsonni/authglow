@@ -69,7 +69,7 @@ authglow/
 HTTP Request
   │
   ▼
-Middleware stack: CORSMiddleware → ProxyHeaders → SlowAPI → SecurityHeaders → MaxBodySize → HTTPS → RequestID
+Middleware stack (outermost first): RequestID → CORS → CSRF → HTTPS → MaxBodySize → SecurityHeaders → SlowAPI → ProxyHeaders
   │
   ▼
 FastAPI Router (api/<module>.py) — auth validation, schema parsing, dependency injection

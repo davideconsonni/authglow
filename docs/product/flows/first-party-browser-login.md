@@ -53,7 +53,8 @@ sequenceDiagram
 
 | Method | Path | Role |
 |--------|------|------|
-| GET/POST | `/oauth2/authorize` | Authorization UI and code issuance |
+| GET | `/oauth2/authorize` | Authorization UI (SPA page) |
+| POST | `/api/oauth2/authorize` | Login, MFA and code issuance |
 | POST | `/oauth2/token` | Authorization code exchange |
 | POST | `/api/auth/refresh` | First-party cookie session rotation |
 | POST | `/api/auth/logout` | First-party session logout |

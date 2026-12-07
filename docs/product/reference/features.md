@@ -35,16 +35,15 @@
 - Automatic revocation of user's pre-existing active tokens
 
 ### Password Change (authenticated user)
-- `POST /api/password/change` — requires current password
+- `POST /api/profile/me/change-password` — requires the current password
 - Prevents reuse of the same password
-- `POST /api/profile/me/change-password` — alternative endpoint via profile
+- Expired passwords are changed with `POST /api/auth/expired-password/change` after signing in
 
 ### Email Verification
 - Verification email sent upon registration
-- `GET /verify-email?token=...` — HTML confirmation page
+- `GET /auth/verify-email?token=...` — SPA confirmation page
 - `POST /api/email/verify` — API verification
 - `POST /api/email/resend-verification` — resend email (5/hour)
-- `GET /resend-verification` — HTML page to request resend
 
 ### Phone Verification
 - OTP (6-digit numeric code, 10-minute expiry) via pluggable provider
@@ -95,13 +94,13 @@
 - Trusted device → skip MFA on subsequent logins
 
 ### MFA in OAuth2 Flow
-- During `POST /oauth2/authorize`: if MFA active → redirect to MFA page
+- During `POST /api/oauth2/authorize`: if MFA active → redirect to MFA page
 - `POST /oauth2/mfa-verify` — verify code, complete auth code
 - Trust device option available in OAuth2 flow as well
 
-### MFA in API Token Flow
-- `POST /api/token` returns `mfa_required: true` + session token (JWT)
-- `POST /api/mfa/verify-login` — receives `session_token`, `code`, and optional `trust_device` in body, verifies and returns JWT access token
+### MFA in first-party login
+- `POST /api/oauth2/authorize` returns `mfa_required: true` + `session_token` when MFA is active
+- `POST /api/mfa/verify-login` — receives `session_token`, `code`, and optional `trust_device` in the body, verifies the code and sets the httpOnly session cookies
 
 ### MFA Administration
 - Admin can reset a user's MFA: `POST /api/admin/users/{id}/reset-mfa` (blocked for federated users — managed by external IdP)
@@ -198,7 +197,7 @@
 - Stateless: client must delete tokens on its side
 
 ### Callback Endpoint
-- `GET /callback` — HTML test page showing received authorization code
+- The SPA receives the redirect at `/auth/callback`; the OAuth Playground uses `/admin/playground/oauth/callback`
 
 ---
 
@@ -516,14 +515,15 @@ The client is responsible for deleting access tokens and ID tokens on its side.
 
 | Endpoint | Method | RFC | Description |
 |----------|--------|-----|-------------|
-| `/oauth2/authorize` | GET, POST | 6749 | Authorization endpoint (single-page: login + consent inline). POST accepts credentials or existing session cookie. |
+| `/oauth2/authorize` | GET | 6749 | Authorization page (SPA route; the `authorization_endpoint` advertised in discovery) |
+| `/api/oauth2/authorize` | POST | 6749 | Authorization request: authenticates and returns consent data, an MFA challenge, or a code |
 | `/oauth2/token` | POST | 6749 | Token endpoint (code→token, client_credentials, refresh) |
 | `/oauth2/revoke` | POST | 7009 | Token revocation |
 | `/oauth2/introspect` | POST | 7662 | Token introspection |
 | `/oauth2/userinfo` | GET | OIDC | UserInfo endpoint |
 | `/oauth2/logout` | GET, POST | OIDC | RP-Initiated logout |
 | `/oauth2/consent` | POST | — | Process consent decision (called inline from authorize page) |
-| `/api/oauth2/consent/check` | GET | — | Check if user has existing consent (auto-skip) |
+| `/api/oauth2/consent/check` | POST | — | Check if user has existing consent (auto-skip) |
 | `/api/oauth2/authorize-info` | GET | — | Public client info for the authorize login page |
 | `/oauth2/mfa-verify` | POST | — | MFA verification during OAuth2 flow |
 | `/oauth2/device/authorize` | POST | 8628 | Device Authorization Grant — issues `device_code` + `user_code` |
@@ -698,7 +698,6 @@ The client is responsible for deleting access tokens and ID tokens on its side.
   - Total, active, inactive users
   - Users with MFA and percentage
   - New users: today, this week, this month
-- `GET /api/admin/stats/timeseries` — time-series chart data (30 days default)
 
 ### User Management
 - Search with filters: free text (email, first name, last name), `is_active`, `mfa_enabled`
@@ -1005,11 +1004,16 @@ The client is responsible for deleting access tokens and ID tokens on its side.
 ## 21. Middleware & Infrastructure
 
 ### Middleware Stack
-1. `SlowAPIMiddleware` — rate limiting
-2. `CORSMiddleware` — cross-origin
-3. `SecurityHeadersMiddleware` — OWASP headers
-4. `MaxBodySizeMiddleware` — request size limit
-5. `HttpsEnforcementMiddleware` — HTTP→HTTPS redirect
+
+Requests pass through, outermost first:
+1. `RequestIDMiddleware` — correlation ID, set before any other middleware
+2. `CORSMiddleware` — cross-origin headers
+3. `CSRFMiddleware` — CSRF gate, outside the routers
+4. `HttpsEnforcementMiddleware` — HTTP→HTTPS redirect
+5. `MaxBodySizeMiddleware` — request size limit
+6. `SecurityHeadersMiddleware` — OWASP headers
+7. `SlowAPIMiddleware` — rate limiting
+8. `ProxyHeadersMiddleware` — trusted proxy headers (innermost)
 
 ### Framework
 - **FastAPI** with `uvicorn`
@@ -1027,11 +1031,13 @@ The client is responsible for deleting access tokens and ID tokens on its side.
 - `.env` file for runtime configuration
 
 ### Test Suite
-- Unit tests (~100 files): every service and model, plus the repository conformance suite
-- Integration tests (~32 files): API endpoints, CORS, HTTPS, rate limit, security headers
+- Unit tests (145 files): every service and model, plus the repository conformance suite
+- Integration tests (43 files): API endpoints, CORS, HTTPS, rate limit, security headers
+- Conformance tests (2 files): OAuth2/OIDC matrix and PAR (`tests/conformance/`)
 - A parametrized Protocol conformance suite (`tests/unit/repositories/test_protocols.py`) drives contract checks across every repository impl
 - `conftest.py` with shared fixtures
-- `pytest` with `asyncio_mode=auto` (5 performance micro-benchmarks excluded by default via `-m performance`)
+- `pytest` with `asyncio_mode=auto` (performance micro-benchmarks excluded by default via `-m 'not performance'`)
+- Frontend: 81 Vitest files and 10 Playwright specs (`frontend/e2e/`)
 
 ---
 
@@ -1039,28 +1045,31 @@ The client is responsible for deleting access tokens and ID tokens on its side.
 
 | Module | API Router | Service | Models |
 |--------|-----------|---------|--------|
-| Auth | `api/auth.py` | `services/jwt.py`, `services/password.py`, `services/oauth2.py`, `services/auth/token_blacklist.py` | `models/user.py`, `models/token.py` |
+| Auth (aggregator) | `api/auth.py` (mounts `oauth_authorize.py`, `oauth_token.py`, `session.py`, `account.py`, `auth_public.py`) | `services/jwt.py`, `services/password.py`, `services/oauth2.py`, `services/auth/token_blacklist.py` | `models/user.py`, `models/token.py` |
 | MFA | `api/mfa.py` | `services/mfa.py` | `models/mfa.py` |
 | Passkeys | `api/passkey.py` | `services/passkey.py` | `models/passkey.py` |
 | OAuth2 Adv. | `api/oauth2_advanced.py` | `services/refresh_token.py`, `services/dpop.py` | `models/refresh_token.py` |
 | OAuth2 Clients | `api/oauth_client.py` | `services/oauth_client.py`, `services/client_jwt_auth.py` | `models/oauth_client.py` |
 | OAuth2 Consent | `api/oauth_consent_handler.py` | `services/oauth_consent.py`, `services/session.py` | `models/oauth_consent.py`, `models/session.py` |
 | OIDC | `api/oidc.py` | `services/oidc.py`, `services/jwt.py`, `services/oidc_claims.py`, `services/acr.py` | `models/oidc.py` |
-| Device Auth | `api/device_auth.py` | `services/device_auth.py` | `models/device_auth.py` |
+| PAR | `api/par.py` | `services/par.py` | `models/par.py` |
+| Device Auth | `api/device_auth.py` | `services/device_auth.py` | `models/token.py` (`DeviceAuthorization`) |
 | Claim Policy | `api/claim_policy.py` | `services/claim_policy.py` | `models/claim_policy.py`, `models/api_key_claim_policy.py` |
 | OAuth2 Clients (Admin) | — | `services/oauth_client.py` | `models/oauth_client.py` |
 | RBAC | `api/rbac.py` | `services/rbac.py` | `models/rbac.py` |
 | API Keys | `api/api_key.py` | `services/api_key.py` | `models/api_key.py` |
+| Webhooks | `api/webhooks.py` | `services/webhook_dispatcher.py` | `models/webhook.py`, `models/webhook_delivery.py`, `models/webhook_events.py` |
 | Password Reset | `api/password_reset.py` | `services/password_reset.py` | `models/password_reset.py` |
 | Email Verify | `api/email_verification.py` | `services/email_verification.py` | `models/email_verification.py` |
 | Phone Verify | `api/phone_verification.py` | `services/phone_verification.py`, `services/phone/` | `models/phone_verification.py` |
 | User Profile | `api/user_profile.py` | `services/user_profile.py` | `models/user_profile.py`, `models/user_preferences.py` |
-| Admin | `api/admin.py`, `api/admin_settings.py` | (uses user, audit, mfa, passkey, device-auth services) | `models/admin.py` |
+| Admin | `api/admin.py` (aggregates `admin_users.py`, `admin_sessions.py`, `admin_consents.py`, `admin_keys.py`, `admin_device.py`, `admin_stats.py`), `api/admin_settings.py` | uses user, audit, mfa, passkey, device-auth and rate-limit services | `models/admin.py`, `models/rate_limit_config.py` |
 | Setup | `api/setup.py` | — | — |
-| Core | — | `services/audit.py`, `services/csrf.py`, `services/email/`, `services/security_event.py`, `services/security_notifications.py`, `services/login_history.py`, `services/admin_action.py` | — |
+| Meta / Demo | `api/meta.py`, `api/demo.py` | `services/demo.py`, `services/email/demo_mailbox.py` | — |
+| Core | — | `services/audit.py`, `services/csrf.py`, `services/email/`, `services/security_event.py`, `services/security_notifications.py`, `services/login_history.py`, `services/admin_action.py`, `services/settings_override.py`, `services/rate_limit_config.py` | — |
 | Config | — | `core/config.py`, `core/crypto.py`, `core/cache.py`, `core/rate_limit.py`, `core/concurrency.py`, `core/password.py`, `core/permissions.py`, `core/datetime.py`, `core/async_io.py`, `core/http_client.py`, `core/jwt_singleton.py`, `core/pii.py` | — |
-| Middleware | — | `middleware/security_headers.py`, `middleware/request_body_size.py`, `middleware/https_enforcement.py`, `middleware/proxy_headers.py`, `middleware/request_id.py` | — |
-| Federation | `api/federation.py` | `services/federation.py`, `services/federation_provider.py`, `services/federation_state.py` | `models/federation.py` |
+| Middleware | — | `middleware/security_headers.py`, `middleware/request_body_size.py`, `middleware/https_enforcement.py`, `middleware/proxy_headers.py`, `middleware/request_id.py`, `middleware/csrf.py`, `middleware/settings_base.py` | — |
+| Federation | `api/federation.py` | `services/federation.py`, `services/federation_provider.py`, `services/federation_state.py`, `services/federation_callback.py` | `models/federation.py` |
 | Email | — | `services/email/base.py`, `console.py`, `factory.py`, `file_storage.py`, `smtp.py`, `sendgrid.py`, `mailgun.py`, `resend.py` | `models/email.py` |
 
 ---
@@ -1342,6 +1351,8 @@ strength, OAuth2 defaults, DEBUG) still applies. Enabled with `DEMO_MODE=true`.
 
 | Date       | Change                                                                         |
 |------------|--------------------------------------------------------------------------------|
+| 2026-12    | Catalog realigned with the current API surface: router split (`api/auth.py` aggregator), middleware stack, test counts, endpoint paths. |
+| 2026-09    | Added PAR (`POST /oauth2/par`, RFC 9126) and its conformance coverage.         |
 | 2026-08    | Added demo inbox (`GET /api/demo/inbox`, in-memory email capture in demo mode). |
 | 2026-08    | Added demo mode (`/api/meta`, seeded sandbox admin, warning banner).          |
 | 2026-08    | Unified replacement of the root and `docs/` FEATURES catalogs into this file.  |

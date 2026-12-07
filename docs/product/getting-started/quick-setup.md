@@ -89,7 +89,7 @@ PASSKEY_ORIGIN=https://<your-host>
 ```
 
 For a single-container deployment (backend + UI on one origin, as produced by the root `Dockerfile`)
-all four URL values are the same origin. Full details: "URL variables for a real deployment" in the root `README.md`.
+all four URL values are the same origin. Full details: [Configuration](../../../README.md#configuration) in the root `README.md`.
 
 ### 1. Check if setup is needed
 
@@ -235,11 +235,11 @@ cookies are rejected). External OAuth2 clients rotate refresh tokens using
 | `404` on `/api/setup/create-admin` | Setup already completed | Users exist — use the dashboard OAuth2 login |
 | `500` on `/api/setup/create-admin` | `SETUP_TOKEN` not configured on server and auto-generation failed | Check server config, redeploy |
 | `400` "Password validation failed" | Password doesn't meet policy | Use a password with uppercase, lowercase, digit, special char, 8+ chars |
-| `401` on `/oauth2/authorize` | Invalid credentials or inactive user | Check the account status and retry |
-| `423` on `/oauth2/authorize` | Account locked | Too many failed attempts — wait or unlock via admin |
+| `401` on `/api/oauth2/authorize` | Invalid credentials or inactive user | Check the account status and retry |
+| `423` on `/api/oauth2/authorize` | Account locked | Too many failed attempts — wait or unlock via admin |
 | `401` on protected endpoints | Token expired (30 min default) | Refresh the token or log in again |
 | App doesn't boot on a remote host | `SECRET_KEY` unset, or `OAUTH2_CLIENT_ID`/`OAUTH2_CLIENT_SECRET` left as `change-me-*` with `APP_ENV=production` | The startup validator refuses placeholders — set real values (see step 0) |
-| `invalid_redirect_uri` on `/oauth2/authorize` | `OAUTH2_FIRST_PARTY_REDIRECT_URI` doesn't match the browser URL exactly | It's an exact string match — set it to `https://<your-host>/auth/callback` |
+| `invalid_redirect_uri` on `/api/oauth2/authorize` | `OAUTH2_FIRST_PARTY_REDIRECT_URI` doesn't match the browser URL exactly | It's an exact string match — set it to `https://<your-host>/auth/callback` |
 | Swagger can't reach API | CORS or `BASE_URL` mismatch | Set `BASE_URL` to your public URL; add frontend URL to `CORS_ALLOWED_ORIGINS` |
 
 ---
@@ -247,7 +247,7 @@ cookies are rejected). External OAuth2 clients rotate refresh tokens using
 ## Next Steps
 
 - Register more users at `POST /api/users` (requires `allow_public_registration=true`)
-- Create OAuth2 clients at `POST /api/admin/clients` for third-party integrations
-- Set up passkeys at `POST /api/passkeys/register/begin`
+- Create OAuth2 clients at `POST /api/oauth-clients` for third-party integrations
+- Set up passkeys at `POST /api/passkey/register/begin`
 - Explore every OAuth2 flow with the built-in OAuth Playground (`/admin/playground` in the frontend)
 - Full feature list: [features.md](../reference/features.md)
