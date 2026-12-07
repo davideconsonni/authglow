@@ -15,7 +15,7 @@ import { parseScopeInput } from '../../lib/scopes'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 import { notify } from '../../stores/toastStore'
 import { UserDrawer } from './UserDrawer'
-import type { AdminUser, RoleOption } from './userTypes'
+import type { AdminUser, RoleOption } from '../../types/user'
 
 /** Checkbox picker of RBAC roles (assign at create/invite time). */
 function RolePicker(props: { value: string[]; onChange: (v: string[]) => void; testId?: string }) {

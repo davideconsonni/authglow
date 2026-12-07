@@ -6,7 +6,7 @@ import { queryKeys } from '../../lib/queryKeys'
 import { useDemoMeta } from '../../hooks/useDemoMeta'
 import { useAuthStore } from '../../stores/authStore'
 import { notify } from '../../stores/toastStore'
-import type { AdminUserDetail } from './userTypes'
+import type { AdminUserDetail } from '../../types/user'
 import {
   type AdminActionItem,
   type LoginHistoryItem,
