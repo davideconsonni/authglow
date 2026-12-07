@@ -4,7 +4,7 @@ Provides admin CRUD for external IdP configurations, and the public-facing
 login/callback endpoints for federated authentication flows.
 """
 
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import RedirectResponse
@@ -63,14 +63,14 @@ def get_login_history_service() -> LoginHistoryService:
 # ---------------------------------------------------------------------------
 
 
-@router.get("/api/federation/providers")
+@router.get("/api/federation/providers", response_model=None)
 @limiter.limit("120/minute")
 async def list_public_providers(
     request: Request,
     context: Optional[str] = Query(default=None),
     storage: FederationStorage = Depends(get_federation_storage),
     service: FederationService = Depends(get_federation_service),
-):
+) -> List[Dict[str, Any]]:
     """Return the list of enabled external IdPs for the login UI.
 
     When ``context`` is provided (``dashboard`` or ``oauth2``), only
@@ -98,7 +98,7 @@ async def federation_login(
     storage: FederationStorage = Depends(get_federation_storage),
     audit_service: AuditService = Depends(get_audit_service),
     service: FederationService = Depends(get_federation_service),
-):
+) -> RedirectResponse:
     """Initiate federated login — redirect user to the external IdP.
 
     The CSRF protection for the OAuth2/OIDC authorization code flow
@@ -199,7 +199,7 @@ async def federation_callback(
     federation_service: FederationService = Depends(get_federation_service),
     login_history_service: LoginHistoryService = Depends(get_login_history_service),
     session_service: SessionService = Depends(get_session_service),
-):
+) -> RedirectResponse:
     """Handle the redirect callback from the external IdP.
 
     Security (RFC 6749 §10.12, OIDC Core §3.1.2.1 / §15.5.2):
@@ -366,11 +366,11 @@ def _set_consent_session_cookie(response: RedirectResponse, session_token: str) 
 # ---------------------------------------------------------------------------
 
 
-@router.post("/api/oauth2/federated-consent")
+@router.post("/api/oauth2/federated-consent", response_model=None)
 async def federated_consent_check(
     request: Request,
     session_service: SessionService = Depends(get_session_service),
-):
+) -> dict:
     """Check for a pending federated-login consent session.
 
     Called by the OAuth authorize page after a federation callback
@@ -428,7 +428,7 @@ async def create_provider(
     provider_data: ExternalIdpConfigCreate,
     current_user: User = require_user_with_permission("clients.manage"),
     storage: FederationStorage = Depends(get_federation_storage),
-):
+) -> ExternalIdpConfig:
     """Admin: create a new external IdP provider."""
 
     if not provider_data.issuer.startswith(("http://", "https://")):
@@ -457,7 +457,7 @@ async def create_provider(
 async def list_all_providers(
     current_user: User = require_user_with_permission(["clients.manage", "admin.read"]),
     storage: FederationStorage = Depends(get_federation_storage),
-):
+) -> List[ExternalIdpConfig]:
     """Admin: list all providers (including disabled)."""
     return await storage.list_providers(enabled_only=False)
 
@@ -469,7 +469,7 @@ async def get_provider(
     provider_id: str,
     current_user: User = require_user_with_permission(["clients.manage", "admin.read"]),
     storage: FederationStorage = Depends(get_federation_storage),
-):
+) -> ExternalIdpConfig:
     """Admin: get a single provider."""
     provider = await storage.get_provider(provider_id)
     if not provider:
@@ -487,7 +487,7 @@ async def update_provider(
     updates: ExternalIdpConfigUpdate,
     current_user: User = require_user_with_permission("clients.manage"),
     storage: FederationStorage = Depends(get_federation_storage),
-):
+) -> ExternalIdpConfig:
     """Admin: update a provider."""
     update_data = updates.model_dump(exclude_unset=True)
     updated = await storage.update_provider(provider_id, update_data)
@@ -496,14 +496,14 @@ async def update_provider(
     return updated
 
 
-@router.delete("/api/federation/admin/providers/{provider_id}")
+@router.delete("/api/federation/admin/providers/{provider_id}", response_model=None)
 @limiter.limit("60/minute")
 async def delete_provider(
     request: Request,
     provider_id: str,
     current_user: User = require_user_with_permission("clients.manage"),
     storage: FederationStorage = Depends(get_federation_storage),
-):
+) -> dict:
     """Admin: delete a provider."""
     deleted = await storage.delete_provider(provider_id)
     if not deleted:
@@ -511,15 +511,16 @@ async def delete_provider(
     return {"status": "deleted", "provider_id": provider_id}
 
 
-@router.patch("/api/federation/admin/providers/{provider_id}/toggle")
+@router.patch("/api/federation/admin/providers/{provider_id}/toggle", response_model=None)
 async def toggle_provider(
     provider_id: str,
     current_user: User = require_user_with_permission("clients.manage"),
     storage: FederationStorage = Depends(get_federation_storage),
-):
+) -> ExternalIdpConfig:
     """Admin: toggle provider enabled/disabled."""
     provider = await storage.get_provider(provider_id)
     if not provider:
         raise HTTPException(status_code=404, detail="Provider not found")
     updated = await storage.update_provider(provider_id, {"enabled": not provider.enabled})
+    assert updated is not None
     return updated

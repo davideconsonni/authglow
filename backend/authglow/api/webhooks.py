@@ -129,13 +129,13 @@ class WebhookUpdate(BaseModel):
     insecure: Optional[bool] = None
 
 
-@router.post("/webhooks", status_code=status.HTTP_201_CREATED)
+@router.post("/webhooks", status_code=status.HTTP_201_CREATED, response_model=None)
 async def create_webhook(
     payload: WebhookCreate,
     request: Request,
     current_user: User = require_user_with_permission("clients.manage"),
     repo: WebhookRepository = Depends(get_webhook_repository),
-):
+) -> Dict[str, Any]:
     """Register a new webhook endpoint. Returns the Signing Secret ONCE."""
     try:
         _validate_registration_url(payload.url.strip(), insecure=payload.insecure)
@@ -167,38 +167,38 @@ async def create_webhook(
     return data
 
 
-@router.get("/webhooks")
+@router.get("/webhooks", response_model=None)
 async def list_webhooks(
     request: Request,
     active_only: bool = False,
     current_user: User = require_user_with_permission(["clients.manage", "admin.read"]),
     repo: WebhookRepository = Depends(get_webhook_repository),
-):
+) -> List[Dict[str, Any]]:
     webhooks = await repo.list(active_only=active_only)
     return [_to_response(w) for w in webhooks]
 
 
-@router.get("/webhooks/{webhook_id}")
+@router.get("/webhooks/{webhook_id}", response_model=None)
 async def get_webhook(
     webhook_id: str,
     request: Request,
     current_user: User = require_user_with_permission(["clients.manage", "admin.read"]),
     repo: WebhookRepository = Depends(get_webhook_repository),
-):
+) -> Dict[str, Any]:
     webhook = await repo.get_by_id(webhook_id)
     if webhook is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Webhook not found")
     return _to_response(webhook)
 
 
-@router.patch("/webhooks/{webhook_id}")
+@router.patch("/webhooks/{webhook_id}", response_model=None)
 async def update_webhook(
     webhook_id: str,
     payload: WebhookUpdate,
     request: Request,
     current_user: User = require_user_with_permission("clients.manage"),
     repo: WebhookRepository = Depends(get_webhook_repository),
-):
+) -> Dict[str, Any]:
     updates: Dict[str, Any] = {}
 
     # The URL policy applies to the EFFECTIVE combination (new/existing
@@ -256,20 +256,20 @@ async def delete_webhook(
     request: Request,
     current_user: User = require_user_with_permission("clients.manage"),
     repo: WebhookRepository = Depends(get_webhook_repository),
-):
+) -> None:
     async with _LOCKS("webhooks"):
         deleted = await repo.delete(webhook_id)
     if not deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Webhook not found")
 
 
-@router.post("/webhooks/{webhook_id}/rotate-secret")
+@router.post("/webhooks/{webhook_id}/rotate-secret", response_model=None)
 async def rotate_webhook_secret(
     webhook_id: str,
     request: Request,
     current_user: User = require_user_with_permission("clients.manage"),
     repo: WebhookRepository = Depends(get_webhook_repository),
-):
+) -> Dict[str, Any]:
     """Replace the Signing Secret immediately (ADR 0002 — no grace period).
 
     Returns the new secret ONCE; the caller must update its verification
@@ -289,14 +289,14 @@ async def rotate_webhook_secret(
     }
 
 
-@router.post("/webhooks/{webhook_id}/test")
+@router.post("/webhooks/{webhook_id}/test", response_model=None)
 async def test_webhook(
     webhook_id: str,
     request: Request,
     current_user: User = require_user_with_permission("clients.manage"),
     repo: WebhookRepository = Depends(get_webhook_repository),
     dispatcher: WebhookDispatcher = Depends(get_dispatcher),
-):
+) -> Dict[str, Any]:
     """Send a signed ``webhook.test`` event to this endpoint NOW.
 
     Runs synchronously (including retries) so the admin sees the delivery
@@ -311,7 +311,7 @@ async def test_webhook(
     return summary
 
 
-@router.get("/webhooks/{webhook_id}/deliveries")
+@router.get("/webhooks/{webhook_id}/deliveries", response_model=None)
 async def list_webhook_deliveries(
     webhook_id: str,
     request: Request,
@@ -319,7 +319,7 @@ async def list_webhook_deliveries(
     current_user: User = require_user_with_permission(["clients.manage", "admin.read"]),
     repo: WebhookRepository = Depends(get_webhook_repository),
     delivery_repo: "WebhookDeliveryRepository" = Depends(get_webhook_delivery_repository),
-):
+) -> List[Dict[str, Any]]:
     """Most recent delivery attempts for the endpoint (newest first)."""
     if await repo.get_by_id(webhook_id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Webhook not found")
