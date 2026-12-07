@@ -10,6 +10,7 @@
 import { useState } from 'react'
 import { ChevronDown, LayoutTemplate, Loader2 } from 'lucide-react'
 import { useApiQuery } from '../../hooks/useApi'
+import { queryKeys } from '../../lib/queryKeys'
 
 export interface ClaimTemplate {
   id: string
@@ -38,7 +39,7 @@ export function ClaimTemplatePicker({
 }: ClaimTemplatePickerProps) {
   const [open, setOpen] = useState(false)
   const { data, isLoading } = useApiQuery<ClaimTemplate[]>(
-    ['claim-templates'],
+    queryKeys.claimPolicies.templates,
     '/api/admin/claim-templates',
   )
   const templates = (data ?? []).filter(t => !excludeSources.includes(t.source))

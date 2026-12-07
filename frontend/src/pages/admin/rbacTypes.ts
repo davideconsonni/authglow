@@ -1,6 +1,3 @@
-/** Shared query key: roles are read from several RBAC sections. */
-export const RBAC_ROLES_QUERY_KEY: string[] = ['admin-roles']
-
 export interface Permission {
   permission_id?: string
   name: string

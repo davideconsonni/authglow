@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import { Shield, Monitor, Key, Users, CheckCircle2, Mail, Plus } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth'
 import { useApiQuery } from '../hooks/useApi'
+import { queryKeys } from '../lib/queryKeys'
 import { ROUTES } from '../lib/constants'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { Section } from '../components/shared/Section'
@@ -41,10 +42,10 @@ export function DashboardPage() {
   const canSeeStats =
     isAdmin || (user?.permissions ?? []).includes('admin.read')
 
-  const { data: profile } = useApiQuery<ProfileMe>(['profile-me'], '/api/profile/me')
-  const { data: sessionsData } = useApiQuery<SessionsResponse>(['my-dash-sessions'], '/api/tokens/refresh/list')
-  const { data: keysData } = useApiQuery<unknown[]>(['my-dash-keys'], '/api/keys')
-  const { data: stats } = useApiQuery<AdminStats>(['dash-stats-v2'], '/api/admin/stats', { enabled: canSeeStats })
+  const { data: profile } = useApiQuery<ProfileMe>(queryKeys.profile.me, '/api/profile/me')
+  const { data: sessionsData } = useApiQuery<SessionsResponse>(queryKeys.sessions.dashboard, '/api/tokens/refresh/list')
+  const { data: keysData } = useApiQuery<unknown[]>(queryKeys.apiKeys.dashboard, '/api/keys')
+  const { data: stats } = useApiQuery<AdminStats>(queryKeys.dashboard.stats, '/api/admin/stats', { enabled: canSeeStats })
 
   const sessionCount = sessionsData?.total ?? 0
   const keyCount = keysData?.length ?? 0

@@ -2,12 +2,13 @@ import { useState } from 'react'
 import { Plus, Trash2, Save, Shield, Edit } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useApiQuery } from '../../hooks/useApi'
+import { queryKeys } from '../../lib/queryKeys'
 import { Button } from '../../components/ui/Button'
 import { IconButton } from '../../components/ui/IconButton'
 import { Loader } from '../../components/ui/Loader'
 import { ConfirmDialog } from '../../components/shared/ConfirmDialog'
 import { notify } from '../../stores/toastStore'
-import { RBAC_ROLES_QUERY_KEY, type Permission, type Role } from './rbacTypes'
+import type { Permission, Role } from './rbacTypes'
 
 export function RbacRolesTab() {
   const [showCreate, setShowCreate] = useState(false)
@@ -19,12 +20,12 @@ export function RbacRolesTab() {
   const [saving, setSaving] = useState(false)
 
   const { data: roles, refetch: refetchRoles, isLoading } = useApiQuery<Role[]>(
-    RBAC_ROLES_QUERY_KEY,
+    queryKeys.rbac.roles,
     '/api/rbac/roles',
   )
   const roleList = Array.isArray(roles) ? roles : []
 
-  const { data: allPerms } = useApiQuery<Permission[]>(['admin-permissions'], '/api/rbac/permissions')
+  const { data: allPerms } = useApiQuery<Permission[]>(queryKeys.rbac.permissions, '/api/rbac/permissions')
   const permList = Array.isArray(allPerms) ? allPerms : []
 
   const resetForm = () => {

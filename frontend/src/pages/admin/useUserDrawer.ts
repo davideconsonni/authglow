@@ -2,6 +2,7 @@ import { useEffect, useReducer, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
 import { useApiQuery } from '../../hooks/useApi'
+import { queryKeys } from '../../lib/queryKeys'
 import { useDemoMeta } from '../../hooks/useDemoMeta'
 import { useAuthStore } from '../../stores/authStore'
 import { notify } from '../../stores/toastStore'
@@ -59,23 +60,23 @@ export function useUserDrawer(userId: string, onClose: () => void, onUserUpdated
   const [activeTab, setActiveTab] = useState('profile')
   const { meta: demoMeta } = useDemoMeta()
 
-  const { data: user, isLoading } = useApiQuery<AdminUserDetail>(['user-detail', userId], `/api/admin/users/${userId}`)
-  const { data: keys } = useApiQuery<unknown[]>(['user-keys', userId], `/api/admin/users/${userId}/keys`)
-  const { data: passkeys } = useApiQuery<PasskeyItem[]>(['user-passkeys', userId], `/api/admin/users/${userId}/passkeys/list`)
+  const { data: user, isLoading } = useApiQuery<AdminUserDetail>(queryKeys.users.detail(userId), `/api/admin/users/${userId}`)
+  const { data: keys } = useApiQuery<unknown[]>(queryKeys.apiKeys.user(userId), `/api/admin/users/${userId}/keys`)
+  const { data: passkeys } = useApiQuery<PasskeyItem[]>(queryKeys.users.passkeys(userId), `/api/admin/users/${userId}/passkeys/list`)
   const { data: sessionsData, refetch: refetchSessions } = useApiQuery<{ items: SessionItem[]; total: number }>(
-    ['user-sessions', userId], `/api/admin/users/${userId}/sessions`, { enabled: true },
+    queryKeys.users.sessions(userId), `/api/admin/users/${userId}/sessions`, { enabled: true },
   )
   const { data: loginHistory } = useApiQuery<{ items: LoginHistoryItem[]; total: number }>(
-    ['user-login-history', userId], `/api/admin/users/${userId}/login-history`, { enabled: true },
+    queryKeys.users.loginHistory(userId), `/api/admin/users/${userId}/login-history`, { enabled: true },
   )
   const { data: securityEvents } = useApiQuery<{ items: SecurityEventItem[]; total: number }>(
-    ['user-security-events', userId], `/api/admin/users/${userId}/security-events`, { enabled: true },
+    queryKeys.users.securityEvents(userId), `/api/admin/users/${userId}/security-events`, { enabled: true },
   )
   const { data: oauthConsents } = useApiQuery<OAuthConsentItem[]>(
-    ['user-oauth-consents', userId], `/api/admin/users/${userId}/oauth-consents`, { enabled: true },
+    queryKeys.users.oauthConsents(userId), `/api/admin/users/${userId}/oauth-consents`, { enabled: true },
   )
   const { data: adminActions } = useApiQuery<{ items: AdminActionItem[]; total: number }>(
-    ['user-admin-actions', userId], `/api/admin/users/${userId}/admin-actions`, { enabled: true },
+    queryKeys.users.adminActions(userId), `/api/admin/users/${userId}/admin-actions`, { enabled: true },
   )
 
   // Close on Escape, trap Tab focus inside drawer, lock body scroll
@@ -154,9 +155,9 @@ export function useUserDrawer(userId: string, onClose: () => void, onUserUpdated
   // server-side — refresh those tabs together with the detail view so
   // the new rows appear without a full page reload.
   const refreshUserData = () => {
-    queryClient.invalidateQueries({ queryKey: ['user-detail', userId] })
-    queryClient.invalidateQueries({ queryKey: ['user-security-events', userId] })
-    queryClient.invalidateQueries({ queryKey: ['user-admin-actions', userId] })
+    queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId) })
+    queryClient.invalidateQueries({ queryKey: queryKeys.users.securityEvents(userId) })
+    queryClient.invalidateQueries({ queryKey: queryKeys.users.adminActions(userId) })
   }
 
   const handleSave = async () => {
@@ -174,7 +175,7 @@ export function useUserDrawer(userId: string, onClose: () => void, onUserUpdated
       await api.put(`/api/admin/users/${userId}`, payload)
       notify.success('User updated.')
       refreshUserData()
-      queryClient.invalidateQueries({ queryKey: ['admin-users'] })
+      queryClient.invalidateQueries({ queryKey: queryKeys.users.adminPrefix })
       onUserUpdated()
     } catch (e) {
       setFormError(e instanceof Error ? e.message : 'Failed to save')
@@ -222,8 +223,8 @@ export function useUserDrawer(userId: string, onClose: () => void, onUserUpdated
       }
       notify.success(getActionSuccessMessage(confirmAction))
       refreshUserData()
-      queryClient.invalidateQueries({ queryKey: ['admin-users'] })
-      queryClient.invalidateQueries({ queryKey: ['user-sessions', userId] })
+      queryClient.invalidateQueries({ queryKey: queryKeys.users.adminPrefix })
+      queryClient.invalidateQueries({ queryKey: queryKeys.users.sessions(userId) })
       onUserUpdated()
     } catch (e) {
       setFormError(e instanceof Error ? e.message : 'Action failed')
@@ -240,9 +241,9 @@ export function useUserDrawer(userId: string, onClose: () => void, onUserUpdated
       setRevokeSessionId(null)
       notify.success('Session revoked.')
       refetchSessions()
-      queryClient.invalidateQueries({ queryKey: ['user-sessions', userId] })
-      queryClient.invalidateQueries({ queryKey: ['user-security-events', userId] })
-      queryClient.invalidateQueries({ queryKey: ['user-admin-actions', userId] })
+      queryClient.invalidateQueries({ queryKey: queryKeys.users.sessions(userId) })
+      queryClient.invalidateQueries({ queryKey: queryKeys.users.securityEvents(userId) })
+      queryClient.invalidateQueries({ queryKey: queryKeys.users.adminActions(userId) })
     } catch (e) {
       notify.error(e instanceof Error ? e.message : 'Failed to revoke session')
     }
@@ -256,7 +257,7 @@ export function useUserDrawer(userId: string, onClose: () => void, onUserUpdated
       setSuspendError(null)
       notify.success('User suspended.')
       refreshUserData()
-      queryClient.invalidateQueries({ queryKey: ['admin-users'] })
+      queryClient.invalidateQueries({ queryKey: queryKeys.users.adminPrefix })
       onUserUpdated()
     } catch (e) {
       setSuspendError(e instanceof Error ? e.message : 'Failed to suspend')
@@ -287,7 +288,7 @@ export function useUserDrawer(userId: string, onClose: () => void, onUserUpdated
       await api.delete(`/api/admin/users/${userId}/passkeys/${deletePasskeyId}`)
       setDeletePasskeyId(null)
       notify.success('Passkey removed.')
-      queryClient.invalidateQueries({ queryKey: ['user-passkeys', userId] })
+      queryClient.invalidateQueries({ queryKey: queryKeys.users.passkeys(userId) })
       refreshUserData()
     } catch (e) {
       notify.error(e instanceof Error ? e.message : 'Failed to delete passkey')

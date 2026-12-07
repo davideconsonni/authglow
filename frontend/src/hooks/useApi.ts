@@ -69,10 +69,12 @@ export function useApiKeyInvalidation() {
   const queryClient = useQueryClient()
   return {
     invalidateApiKeyLists: () => {
-      void queryClient.invalidateQueries({ queryKey: ['my-keys'] })
-      void queryClient.invalidateQueries({ queryKey: ['admin-keys'] })
-      void queryClient.invalidateQueries({ queryKey: ['my-dash-keys'] })
-      void queryClient.invalidateQueries({ queryKey: ['user-keys'] })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.apiKeys.mine })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.apiKeys.adminPrefix })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.apiKeys.dashboard })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.apiKeys.userPrefix })
     },
   }
 }
+
+import { queryKeys } from '../lib/queryKeys'
