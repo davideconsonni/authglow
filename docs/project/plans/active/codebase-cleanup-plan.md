@@ -1229,6 +1229,15 @@ il task è stato fatto male.
     `password_reset.{hash,verify}_password_async` (funzioni pure).
     Verifica: 34 + 99 test admin/regressione verdi, OpenAPI identico,
     ruff/mypy puliti.
+  - **Fallout della suite completa (fatta, 2026-12-07)**: il run completo ha
+    trovato 7 file di test non coperti dai run mirati: `test_par_api`,
+    `test_admin_api_coverage`, `test_admin_api_mutations` e
+    `test_user_profile_api` chiamano gli handler direttamente e ora passano
+    `settings`/`jwt_service`/`password_hasher`/`verification_service`
+    esplicitamente; `test_discovery`, `test_dcr_management`,
+    `test_dcr_validation` e `test_pkce_enforcement` usano override al posto
+    delle 14 patch di classe (conversione AST). Suite completa
+    `tests/unit + tests/integration + tests/conformance` verde.
 
 ## Decisioni necessarie prima di partire
 

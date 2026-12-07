@@ -108,7 +108,6 @@ class TestUpdateUserEmailChange:
         verification.send_verification_email = AsyncMock()
         action, event = _recorders()
         with (
-            patch.object(admin_users_mod, "EmailVerificationService", return_value=verification),
             action,
             event,
         ):
@@ -118,6 +117,7 @@ class TestUpdateUserEmailChange:
                 current_user=_admin(),
                 storage=storage,
                 audit_service=_audit(),
+                verification_service=verification,
             )
         storage.update_email.assert_awaited_once()
         verification.create_verification_token.assert_awaited_once()
@@ -135,7 +135,6 @@ class TestUpdateUserEmailChange:
         verification.send_verification_email = AsyncMock()
         action, event = _recorders()
         with (
-            patch.object(admin_users_mod, "EmailVerificationService", return_value=verification),
             action,
             event,
         ):
@@ -145,6 +144,7 @@ class TestUpdateUserEmailChange:
                 current_user=_admin(),
                 storage=storage,
                 audit_service=_audit(),
+                verification_service=verification,
             )
         verification.create_verification_token.assert_not_awaited()
         verification.send_verification_email.assert_not_awaited()
@@ -197,6 +197,8 @@ class TestCreateUser:
                 current_user=_admin(),
                 storage=storage,
                 audit_service=audit,
+                password_hasher=AsyncMock(return_value="hashed"),
+                verification_service=AsyncMock(),
             )
         assert out.id == "new-1"
         rbac.assign_role_names_to_user.assert_awaited_once()
@@ -214,7 +216,6 @@ class TestCreateUser:
         verification.send_verification_email = AsyncMock()
         action, event = _recorders()
         with (
-            patch.object(admin_users_mod, "EmailVerificationService", return_value=verification),
             action,
             event,
         ):
@@ -227,6 +228,8 @@ class TestCreateUser:
                 current_user=_admin(),
                 storage=storage,
                 audit_service=_audit(),
+                password_hasher=AsyncMock(return_value="hashed"),
+                verification_service=verification,
             )
         verification.send_verification_email.assert_awaited_once()
 
@@ -268,6 +271,8 @@ class TestCreateUser:
                 current_user=_admin(),
                 storage=storage,
                 audit_service=_audit(),
+                password_hasher=AsyncMock(return_value="hashed"),
+                verification_service=AsyncMock(),
             )
         assert exc.value.status_code == 400
 
@@ -283,19 +288,21 @@ class TestCreateUser:
             patch.object(admin_users_mod, "RBACService", return_value=rbac),
             action,
             event,
+            pytest.raises(HTTPException) as exc,
         ):
-            with pytest.raises(HTTPException) as exc:
-                await admin_mod.create_user(
-                    body=UserCreate(
-                        email="new3@example.com",
-                        password=_STRONG_PASSWORD,
-                        roles=["nope"],
-                        email_verified=True,
-                    ),
-                    current_user=_admin(),
-                    storage=storage,
-                    audit_service=_audit(),
-                )
+            await admin_mod.create_user(
+                body=UserCreate(
+                    email="new3@example.com",
+                    password=_STRONG_PASSWORD,
+                    roles=["nope"],
+                    email_verified=True,
+                ),
+                current_user=_admin(),
+                storage=storage,
+                audit_service=_audit(),
+                password_hasher=AsyncMock(return_value="hashed"),
+                verification_service=AsyncMock(),
+            )
         assert exc.value.status_code == 400
 
 

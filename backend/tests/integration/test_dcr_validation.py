@@ -6,10 +6,13 @@ Validates that:
 - ``software_statement`` is rejected (no trust anchor, OA-205)
 """
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+
+from authglow.api.dependencies import get_oauth2_client_storage
+from authglow.api.oauth_shared import get_audit_service
 
 
 def _build_app():
@@ -40,20 +43,16 @@ class TestDcrValidation:
         app = _build_app()
         client_http = TestClient(app)
 
-        from authglow.api import oidc as oidc_mod
-
-        with (
-            patch.object(oidc_mod, "OAuth2ClientStorage", return_value=_mock_storage()),
-            patch.object(oidc_mod, "AuditService", return_value=_mock_audit()),
-        ):
-            response = client_http.post(
-                "/oauth2/register",
-                json={
-                    "redirect_uris": ["https://example.com/callback"],
-                    "token_endpoint_auth_method": "none",
-                    "grant_types": ["client_credentials"],
-                },
-            )
+        app.dependency_overrides[get_oauth2_client_storage] = lambda: _mock_storage()
+        app.dependency_overrides[get_audit_service] = lambda: _mock_audit()
+        response = client_http.post(
+            "/oauth2/register",
+            json={
+                "redirect_uris": ["https://example.com/callback"],
+                "token_endpoint_auth_method": "none",
+                "grant_types": ["client_credentials"],
+            },
+        )
 
         assert response.status_code == 400, response.text
         detail = response.json()["detail"]
@@ -64,20 +63,16 @@ class TestDcrValidation:
         app = _build_app()
         client_http = TestClient(app)
 
-        from authglow.api import oidc as oidc_mod
-
-        with (
-            patch.object(oidc_mod, "OAuth2ClientStorage", return_value=_mock_storage()),
-            patch.object(oidc_mod, "AuditService", return_value=_mock_audit()),
-        ):
-            response = client_http.post(
-                "/oauth2/register",
-                json={
-                    "redirect_uris": ["https://example.com/callback"],
-                    "token_endpoint_auth_method": "none",
-                    "grant_types": ["authorization_code"],
-                },
-            )
+        app.dependency_overrides[get_oauth2_client_storage] = lambda: _mock_storage()
+        app.dependency_overrides[get_audit_service] = lambda: _mock_audit()
+        response = client_http.post(
+            "/oauth2/register",
+            json={
+                "redirect_uris": ["https://example.com/callback"],
+                "token_endpoint_auth_method": "none",
+                "grant_types": ["authorization_code"],
+            },
+        )
 
         assert response.status_code == 201, response.text
 
@@ -85,19 +80,15 @@ class TestDcrValidation:
         app = _build_app()
         client_http = TestClient(app)
 
-        from authglow.api import oidc as oidc_mod
-
-        with (
-            patch.object(oidc_mod, "OAuth2ClientStorage", return_value=_mock_storage()),
-            patch.object(oidc_mod, "AuditService", return_value=_mock_audit()),
-        ):
-            response = client_http.post(
-                "/oauth2/register",
-                json={
-                    "redirect_uris": ["https://example.com/callback"],
-                    "client_uri": "http://evil.com",
-                },
-            )
+        app.dependency_overrides[get_oauth2_client_storage] = lambda: _mock_storage()
+        app.dependency_overrides[get_audit_service] = lambda: _mock_audit()
+        response = client_http.post(
+            "/oauth2/register",
+            json={
+                "redirect_uris": ["https://example.com/callback"],
+                "client_uri": "http://evil.com",
+            },
+        )
 
         assert response.status_code == 400, response.text
 
@@ -105,19 +96,15 @@ class TestDcrValidation:
         app = _build_app()
         client_http = TestClient(app)
 
-        from authglow.api import oidc as oidc_mod
-
-        with (
-            patch.object(oidc_mod, "OAuth2ClientStorage", return_value=_mock_storage()),
-            patch.object(oidc_mod, "AuditService", return_value=_mock_audit()),
-        ):
-            response = client_http.post(
-                "/oauth2/register",
-                json={
-                    "redirect_uris": ["https://example.com/callback"],
-                    "client_uri": "http://localhost:3000",
-                },
-            )
+        app.dependency_overrides[get_oauth2_client_storage] = lambda: _mock_storage()
+        app.dependency_overrides[get_audit_service] = lambda: _mock_audit()
+        response = client_http.post(
+            "/oauth2/register",
+            json={
+                "redirect_uris": ["https://example.com/callback"],
+                "client_uri": "http://localhost:3000",
+            },
+        )
 
         assert response.status_code == 201, response.text
 
@@ -125,19 +112,15 @@ class TestDcrValidation:
         app = _build_app()
         client_http = TestClient(app)
 
-        from authglow.api import oidc as oidc_mod
-
-        with (
-            patch.object(oidc_mod, "OAuth2ClientStorage", return_value=_mock_storage()),
-            patch.object(oidc_mod, "AuditService", return_value=_mock_audit()),
-        ):
-            response = client_http.post(
-                "/oauth2/register",
-                json={
-                    "redirect_uris": ["https://example.com/callback"],
-                    "software_statement": "not-a-valid-jwt",
-                },
-            )
+        app.dependency_overrides[get_oauth2_client_storage] = lambda: _mock_storage()
+        app.dependency_overrides[get_audit_service] = lambda: _mock_audit()
+        response = client_http.post(
+            "/oauth2/register",
+            json={
+                "redirect_uris": ["https://example.com/callback"],
+                "software_statement": "not-a-valid-jwt",
+            },
+        )
 
         assert response.status_code == 400, response.text
         assert "software_statement" in response.json()["detail"].lower()
@@ -147,16 +130,13 @@ class TestOA503DcrDpop:
     """OA-503: DPoP opt-in via DCR (parity with the admin UI toggle)."""
 
     def _register(self, payload) -> tuple:
-        from authglow.api import oidc as oidc_mod
 
         storage = _mock_storage()
         app = _build_app()
         client_http = TestClient(app)
-        with (
-            patch.object(oidc_mod, "OAuth2ClientStorage", return_value=storage),
-            patch.object(oidc_mod, "AuditService", return_value=_mock_audit()),
-        ):
-            response = client_http.post("/oauth2/register", json=payload)
+        app.dependency_overrides[get_oauth2_client_storage] = lambda: storage
+        app.dependency_overrides[get_audit_service] = lambda: _mock_audit()
+        response = client_http.post("/oauth2/register", json=payload)
         assert response.status_code == 201, response.text
         created = storage.create_client.call_args[0][0]
         return response, created
