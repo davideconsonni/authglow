@@ -2,7 +2,7 @@
 
 ## Reporting a Vulnerability
 
-AuthGlow takes security seriously. If you discover a security vulnerability, please open a GitHub issue with the details below.
+AuthGlow takes security seriously. Please report vulnerabilities privately through GitHub Security Advisories (repository **Security** tab → **Report a vulnerability**). Do not open a public issue: it would expose users before a fix is available.
 
 Please include the following in your report:
 

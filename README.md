@@ -363,7 +363,7 @@ Bug reports and pull requests are welcome. Please read [AGENTS.md](AGENTS.md) fo
 
 ## Project status
 
-Active development on `main`. No tagged releases yet — pin a commit hash for deployments you care about.
+Active development on `main`. Releases are tagged on the `release` branch — the latest is [`v0.3.0`](https://github.com/davideconsonni/authglow/releases/tag/v0.3.0); pin a tag for deployments you care about.
 
 ---
 
