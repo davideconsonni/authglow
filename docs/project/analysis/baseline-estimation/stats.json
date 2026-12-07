@@ -1,0 +1,1503 @@
+{
+  "meta": {
+    "generated": "2026-11-29 01:09 UTC",
+    "repo": "C:\\Users\\dcons\\Desktop\\authglow-playground\\authglow",
+    "project": "C:/Users/dcons/Desktop/authglow-playground/authglow",
+    "gap_minutes": 10,
+    "window_minutes": 15,
+    "cluster_gap_days": 5,
+    "fix_window_days": 14,
+    "first_commit": "2025-10-02 22:28",
+    "last_commit": "2026-11-13 20:53"
+  },
+  "totals": {
+    "commits": 666,
+    "feat": 175,
+    "fix": 71,
+    "sessions": 254,
+    "samples": 270,
+    "clusters": 105,
+    "sessions_with_commits": 132,
+    "sessions_without_commits": 71,
+    "active_hours": 228.5,
+    "implementation_hours": 184.6,
+    "orphan_commits": 115,
+    "coverage_pct": 82.7,
+    "minutes_per_commit": 20.1,
+    "calendar_days": 174.8
+  },
+  "overhead": {
+    "rows": [
+      {
+        "label": "Altro / esplorazione",
+        "hours": 28.1,
+        "sessions": 39,
+        "share_pct": 12.3
+      },
+      {
+        "label": "Test e QA",
+        "hours": 8.3,
+        "sessions": 12,
+        "share_pct": 3.6
+      },
+      {
+        "label": "Analisi, review e pianificazione",
+        "hours": 6.2,
+        "sessions": 13,
+        "share_pct": 2.7
+      },
+      {
+        "label": "Documentazione",
+        "hours": 1.0,
+        "sessions": 4,
+        "share_pct": 0.5
+      },
+      {
+        "label": "Deploy e infrastruttura",
+        "hours": 0.2,
+        "sessions": 3,
+        "share_pct": 0.1
+      }
+    ],
+    "share_pct_of_total": 19.2
+  },
+  "rework": {
+    "fix_total": 71,
+    "fix_touching_recent_feat": 37,
+    "share_pct": 52.1,
+    "fix_vs_feat": 0.4,
+    "clusters_reworked_pct": 38.1
+  },
+  "menu": [
+    {
+      "archetype": "Modulo / servizio backend",
+      "n": 27,
+      "median_h": 1.2,
+      "p25_h": 0.6,
+      "p75_h": 2.7,
+      "mean_h": 2.2,
+      "total_hours": 59.9,
+      "share_pct": 32.5,
+      "median_sessions": 1.0,
+      "median_days_span": 0.2,
+      "rework_pct": 55.6,
+      "confidence": "alta",
+      "samples": [
+        {
+          "title": "Migliorare audit per tracciare le azioni utenti",
+          "hours": 14.2,
+          "sessions": 1
+        },
+        {
+          "title": "Assessment compliance OAuth2/OIDC e anomalie app",
+          "hours": 8.4,
+          "sessions": 5
+        },
+        {
+          "title": "Rimozione dipendenze da piano performance",
+          "hours": 4.4,
+          "sessions": 1
+        },
+        {
+          "title": "Verifica affermazioni su storage backend JWT",
+          "hours": 3.8,
+          "sessions": 2
+        },
+        {
+          "title": "Completare VAPT HIGH con fix e test",
+          "hours": 3.4,
+          "sessions": 2
+        }
+      ]
+    },
+    {
+      "archetype": "Feature full-stack",
+      "n": 14,
+      "median_h": 1.2,
+      "p25_h": 0.6,
+      "p75_h": 4.3,
+      "mean_h": 2.6,
+      "total_hours": 36.8,
+      "share_pct": 19.9,
+      "median_sessions": 1.0,
+      "median_days_span": 0.1,
+      "rework_pct": 71.4,
+      "confidence": "media",
+      "samples": [
+        {
+          "title": "Sviluppo frontend AuthGlow (primo task)",
+          "hours": 10.0,
+          "sessions": 3
+        },
+        {
+          "title": "Sistemare VAPT_RESULTS dal primo disponibile",
+          "hours": 6.4,
+          "sessions": 1
+        },
+        {
+          "title": "Gestione avanzata utenti admin: inviti, password, reset, permessi",
+          "hours": 4.8,
+          "sessions": 3
+        },
+        {
+          "title": "Risoluzione bug abilitazione e wizard MFA",
+          "hours": 4.8,
+          "sessions": 1
+        },
+        {
+          "title": "Risoluzione VAPT-001: token in localStorage",
+          "hours": 2.7,
+          "sessions": 1
+        }
+      ]
+    },
+    {
+      "archetype": "Endpoint API",
+      "n": 9,
+      "median_h": 1.0,
+      "p25_h": 0.5,
+      "p75_h": 1.8,
+      "mean_h": 2.7,
+      "total_hours": 24.0,
+      "share_pct": 13.0,
+      "median_sessions": 1.0,
+      "median_days_span": 0.1,
+      "rework_pct": 44.4,
+      "confidence": "media",
+      "samples": [
+        {
+          "title": "Assessment conformità OAuth2/OIDC e API key",
+          "hours": 10.3,
+          "sessions": 2
+        },
+        {
+          "title": "Analisi copertura funzionalità frontend",
+          "hours": 7.5,
+          "sessions": 1
+        },
+        {
+          "title": "Rate limits admin page con persistenza",
+          "hours": 1.8,
+          "sessions": 1
+        },
+        {
+          "title": "Implementazione phone verification OIDC plugin Infobip",
+          "hours": 1.5,
+          "sessions": 1
+        },
+        {
+          "title": "Errore 400 WebAuthn: origin 6060 vs 8001",
+          "hours": 1.0,
+          "sessions": 1
+        }
+      ]
+    },
+    {
+      "archetype": "Componente e UI frontend",
+      "n": 7,
+      "median_h": 0.8,
+      "p25_h": 0.4,
+      "p75_h": 2.7,
+      "mean_h": 2.0,
+      "total_hours": 13.9,
+      "share_pct": 7.5,
+      "median_sessions": 1.0,
+      "median_days_span": 0.0,
+      "rework_pct": 14.3,
+      "confidence": "bassa",
+      "samples": [
+        {
+          "title": "Framework CSS del frontend",
+          "hours": 6.8,
+          "sessions": 1
+        },
+        {
+          "title": "Guida creazione client OAuth nell’admin console",
+          "hours": 3.5,
+          "sessions": 1
+        },
+        {
+          "title": "New session - 2026-08-03T05:42:52.822Z",
+          "hours": 1.9,
+          "sessions": 1
+        },
+        {
+          "title": "Piano Frontend:  FRON END_REMAINING.md fase 14-18 task e test backend/frontend",
+          "hours": 0.8,
+          "sessions": 1
+        },
+        {
+          "title": "Revisione tema light mode UI",
+          "hours": 0.6,
+          "sessions": 1
+        }
+      ]
+    },
+    {
+      "archetype": "Test e QA",
+      "n": 7,
+      "median_h": 0.7,
+      "p25_h": 0.6,
+      "p75_h": 2.4,
+      "mean_h": 1.6,
+      "total_hours": 11.1,
+      "share_pct": 6.0,
+      "median_sessions": 1.0,
+      "median_days_span": 0.0,
+      "rework_pct": 0.0,
+      "confidence": "bassa",
+      "samples": [
+        {
+          "title": "Piano test coverage: item COV-BE-009",
+          "hours": 4.3,
+          "sessions": 3
+        },
+        {
+          "title": "New session - 2026-09-16T21:23:34.978Z",
+          "hours": 3.9,
+          "sessions": 1
+        },
+        {
+          "title": "New session - 2026-06-04T22:27:24.319Z",
+          "hours": 0.9,
+          "sessions": 1
+        },
+        {
+          "title": "New session - 2026-09-27T13:25:45.277Z",
+          "hours": 0.7,
+          "sessions": 1
+        },
+        {
+          "title": "Pytest fallite: router oauth2_advanced e rate limit 429",
+          "hours": 0.7,
+          "sessions": 1
+        }
+      ]
+    },
+    {
+      "archetype": "Documentazione",
+      "n": 11,
+      "median_h": 0.4,
+      "p25_h": 0.3,
+      "p75_h": 1.1,
+      "mean_h": 0.7,
+      "total_hours": 8.1,
+      "share_pct": 4.4,
+      "median_sessions": 1.0,
+      "median_days_span": 0.0,
+      "rework_pct": 27.3,
+      "confidence": "media",
+      "samples": [
+        {
+          "title": "Piano readiness produzione PRODUCTION_READINESS_PLAN",
+          "hours": 2.2,
+          "sessions": 1
+        },
+        {
+          "title": "Tema non persiste dopo login",
+          "hours": 1.9,
+          "sessions": 1
+        },
+        {
+          "title": "Aggiornare file .md in root per riflettere il progetto",
+          "hours": 1.1,
+          "sessions": 1
+        },
+        {
+          "title": "Assessment supporto SAML frontend e backend",
+          "hours": 1.0,
+          "sessions": 1
+        },
+        {
+          "title": "Creazione agente di code review con controlli prioritari",
+          "hours": 0.4,
+          "sessions": 1
+        }
+      ]
+    },
+    {
+      "archetype": "Refactor",
+      "n": 5,
+      "median_h": 1.3,
+      "p25_h": 0.9,
+      "p75_h": 2.6,
+      "mean_h": 1.6,
+      "total_hours": 8.0,
+      "share_pct": 4.3,
+      "median_sessions": 1.0,
+      "median_days_span": 0.1,
+      "rework_pct": 40.0,
+      "confidence": "bassa",
+      "samples": [
+        {
+          "title": "Workstream R: JWKS status disclosure",
+          "hours": 2.9,
+          "sessions": 1
+        },
+        {
+          "title": "Assessment conformità OAuth2 e OIDC",
+          "hours": 2.6,
+          "sessions": 2
+        },
+        {
+          "title": "Primo punto remediation da REMEDIATION.md",
+          "hours": 1.3,
+          "sessions": 3
+        },
+        {
+          "title": "Errore verifica email link scaduto",
+          "hours": 0.9,
+          "sessions": 1
+        },
+        {
+          "title": "Plan mypy type error fixes",
+          "hours": 0.4,
+          "sessions": 1
+        }
+      ]
+    },
+    {
+      "archetype": "Performance",
+      "n": 2,
+      "median_h": 3.1,
+      "p25_h": 1.7,
+      "p75_h": 4.6,
+      "mean_h": 3.1,
+      "total_hours": 6.3,
+      "share_pct": 3.4,
+      "median_sessions": 3.0,
+      "median_days_span": 0.5,
+      "rework_pct": 50.0,
+      "confidence": "bassa",
+      "samples": [
+        {
+          "title": "PERF-001 performance fix plan",
+          "hours": 6.0,
+          "sessions": 5
+        },
+        {
+          "title": "CSP blocca QR code MFA in produzione",
+          "hours": 0.3,
+          "sessions": 1
+        }
+      ]
+    },
+    {
+      "archetype": "Attività mista",
+      "n": 9,
+      "median_h": 0.4,
+      "p25_h": 0.0,
+      "p75_h": 0.8,
+      "mean_h": 0.5,
+      "total_hours": 4.7,
+      "share_pct": 2.5,
+      "median_sessions": 1.0,
+      "median_days_span": 0.0,
+      "rework_pct": 11.1,
+      "confidence": "media",
+      "samples": [
+        {
+          "title": "Remediation S11: HTTPS enforcement e test",
+          "hours": 1.5,
+          "sessions": 2
+        },
+        {
+          "title": "Secondo main per test utente locali",
+          "hours": 0.9,
+          "sessions": 1
+        },
+        {
+          "title": "Revisione README GitHub user-friendly",
+          "hours": 0.8,
+          "sessions": 1
+        },
+        {
+          "title": "New session - 2026-05-18T05:49:40.414Z",
+          "hours": 0.7,
+          "sessions": 1
+        },
+        {
+          "title": "Rifare documentazione e interfaccia React da zero",
+          "hours": 0.4,
+          "sessions": 1
+        }
+      ]
+    },
+    {
+      "archetype": "Sicurezza e conformità",
+      "n": 4,
+      "median_h": 0.9,
+      "p25_h": 0.1,
+      "p75_h": 1.9,
+      "mean_h": 1.1,
+      "total_hours": 4.5,
+      "share_pct": 2.5,
+      "median_sessions": 1.0,
+      "median_days_span": 0.1,
+      "rework_pct": 50.0,
+      "confidence": "bassa",
+      "samples": [
+        {
+          "title": "New session - 2026-08-14T09:41:16.187Z",
+          "hours": 2.7,
+          "sessions": 1
+        },
+        {
+          "title": "Continua piano VAPT",
+          "hours": 1.6,
+          "sessions": 1
+        },
+        {
+          "title": "Remediation S5: cifratura chiave RSA su disco",
+          "hours": 0.2,
+          "sessions": 1
+        },
+        {
+          "title": "Correzione S7: bug change_password e test",
+          "hours": 0.1,
+          "sessions": 1
+        }
+      ]
+    },
+    {
+      "archetype": "Dipendenze e tooling",
+      "n": 3,
+      "median_h": 0.9,
+      "p25_h": 0.9,
+      "p75_h": 1.4,
+      "mean_h": 1.2,
+      "total_hours": 3.7,
+      "share_pct": 2.0,
+      "median_sessions": 1.0,
+      "median_days_span": 0.1,
+      "rework_pct": 0.0,
+      "confidence": "bassa",
+      "samples": [
+        {
+          "title": "Chiamare API con secret key del backend",
+          "hours": 1.9,
+          "sessions": 1
+        },
+        {
+          "title": "Vite import path resolution failure",
+          "hours": 0.9,
+          "sessions": 1
+        },
+        {
+          "title": "Ruff lint errors in authglow API",
+          "hours": 0.8,
+          "sessions": 1
+        }
+      ]
+    },
+    {
+      "archetype": "Bug fix",
+      "n": 3,
+      "median_h": 0.6,
+      "p25_h": 0.5,
+      "p75_h": 0.6,
+      "mean_h": 0.6,
+      "total_hours": 1.7,
+      "share_pct": 0.9,
+      "median_sessions": 1.0,
+      "median_days_span": 0.3,
+      "rework_pct": 33.3,
+      "confidence": "bassa",
+      "samples": [
+        {
+          "title": "Piani in docs/plans: lettura e pianificazione",
+          "hours": 0.6,
+          "sessions": 1
+        },
+        {
+          "title": "ZAP VAPT Remediation Plan Execution",
+          "hours": 0.6,
+          "sessions": 1
+        },
+        {
+          "title": "Sostituzione immagini README 01-04.png",
+          "hours": 0.5,
+          "sessions": 1
+        }
+      ]
+    },
+    {
+      "archetype": "Ambienti e CI/CD",
+      "n": 3,
+      "median_h": 0.2,
+      "p25_h": 0.2,
+      "p75_h": 0.8,
+      "mean_h": 0.6,
+      "total_hours": 1.7,
+      "share_pct": 0.9,
+      "median_sessions": 1.0,
+      "median_days_span": 0.1,
+      "rework_pct": 0.0,
+      "confidence": "bassa",
+      "samples": [
+        {
+          "title": "Deploy unico e porta unica per app frontend+backend",
+          "hours": 1.3,
+          "sessions": 1
+        },
+        {
+          "title": "Errore curl checktool: URL rejected e Bearer",
+          "hours": 0.2,
+          "sessions": 1
+        },
+        {
+          "title": "Repository pronto per agentic AI",
+          "hours": 0.2,
+          "sessions": 1
+        }
+      ]
+    },
+    {
+      "archetype": "Pagina / schermata frontend",
+      "n": 1,
+      "median_h": 0.4,
+      "p25_h": 0.4,
+      "p75_h": 0.4,
+      "mean_h": 0.4,
+      "total_hours": 0.4,
+      "share_pct": 0.2,
+      "median_sessions": 1,
+      "median_days_span": 0.0,
+      "rework_pct": 0.0,
+      "confidence": "bassa",
+      "samples": [
+        {
+          "title": "Fix error TS2322 and VITE_* env types",
+          "hours": 0.4,
+          "sessions": 1
+        }
+      ]
+    }
+  ],
+  "catalog": {
+    "domain_pct": {
+      "backend": 67.8,
+      "frontend": 18.9,
+      "test": 6.0,
+      "docs": 4.4,
+      "infra": 2.9
+    },
+    "unit": {
+      "endpoint": 0.66,
+      "page": 0.58,
+      "component": 0.19
+    },
+    "setup": {
+      "harness_h": 10.4,
+      "env_h": 10.6,
+      "kickoff_h": 6.2
+    }
+  },
+  "days": {
+    "days": 63,
+    "hours": 228.5,
+    "median_h": 2.9,
+    "mean_h": 3.6,
+    "weekdays": 37,
+    "weekday_hours": 129.0,
+    "weekend_days": 26,
+    "weekend_hours": 99.4,
+    "weekend_share_pct": 43.5,
+    "buckets": [
+      {
+        "label": "0-1 h",
+        "days": 15
+      },
+      {
+        "label": "1-2 h",
+        "days": 10
+      },
+      {
+        "label": "2-3 h",
+        "days": 7
+      },
+      {
+        "label": "3-4 h",
+        "days": 5
+      },
+      {
+        "label": "4-6 h",
+        "days": 15
+      },
+      {
+        "label": "6-9 h",
+        "days": 6
+      },
+      {
+        "label": "9-99 h",
+        "days": 5
+      }
+    ],
+    "top": [
+      {
+        "date": "2026-09-06",
+        "hours": 12.3
+      },
+      {
+        "date": "2026-06-02",
+        "hours": 12.2
+      },
+      {
+        "date": "2026-06-04",
+        "hours": 11.1
+      },
+      {
+        "date": "2026-07-04",
+        "hours": 10.6
+      },
+      {
+        "date": "2026-06-14",
+        "hours": 9.8
+      }
+    ]
+  },
+  "sensitivity": [
+    {
+      "gap_minutes": 5,
+      "active_hours": 199.3,
+      "implementation_hours": 159.8,
+      "clusters": 105,
+      "coverage_pct": 82.7,
+      "medians": {
+        "Pagina / schermata frontend": 0.4,
+        "Componente e UI frontend": 0.7,
+        "Endpoint API": 1.0,
+        "Modulo / servizio backend": 0.9,
+        "Feature full-stack": 1.1,
+        "Bug fix": 0.5,
+        "Refactor": 1.7,
+        "Test e QA": 0.7,
+        "Sicurezza e conformità": 0.9,
+        "Performance": 2.5,
+        "Documentazione": 0.4,
+        "Ambienti e CI/CD": 0.2,
+        "Dipendenze e tooling": 0.9,
+        "Attività mista": 0.1
+      }
+    },
+    {
+      "gap_minutes": 15,
+      "active_hours": 247.8,
+      "implementation_hours": 200.9,
+      "clusters": 105,
+      "coverage_pct": 82.7,
+      "medians": {
+        "Pagina / schermata frontend": 0.4,
+        "Componente e UI frontend": 0.8,
+        "Endpoint API": 1.0,
+        "Modulo / servizio backend": 1.4,
+        "Feature full-stack": 1.3,
+        "Bug fix": 0.6,
+        "Refactor": 1.3,
+        "Test e QA": 0.9,
+        "Sicurezza e conformità": 1.0,
+        "Performance": 1.2,
+        "Documentazione": 0.4,
+        "Ambienti e CI/CD": 0.2,
+        "Dipendenze e tooling": 0.9,
+        "Attività mista": 0.5
+      }
+    },
+    {
+      "gap_minutes": 30,
+      "active_hours": 270.1,
+      "implementation_hours": 221.0,
+      "clusters": 105,
+      "coverage_pct": 82.7,
+      "medians": {
+        "Pagina / schermata frontend": 0.4,
+        "Componente e UI frontend": 0.8,
+        "Endpoint API": 1.4,
+        "Modulo / servizio backend": 1.3,
+        "Feature full-stack": 1.5,
+        "Bug fix": 1.0,
+        "Refactor": 1.9,
+        "Test e QA": 0.9,
+        "Sicurezza e conformità": 1.0,
+        "Performance": 1.2,
+        "Documentazione": 0.4,
+        "Ambienti e CI/CD": 0.2,
+        "Dipendenze e tooling": 1.3,
+        "Attività mista": 0.5
+      }
+    },
+    {
+      "gap_minutes": 60,
+      "active_hours": 297.4,
+      "implementation_hours": 244.2,
+      "clusters": 105,
+      "coverage_pct": 82.9,
+      "medians": {
+        "Pagina / schermata frontend": 0.9,
+        "Componente e UI frontend": 0.8,
+        "Endpoint API": 2.4,
+        "Modulo / servizio backend": 1.5,
+        "Feature full-stack": 1.8,
+        "Bug fix": 1.1,
+        "Refactor": 1.3,
+        "Test e QA": 0.9,
+        "Sicurezza e conformità": 1.0,
+        "Performance": 1.2,
+        "Documentazione": 0.4,
+        "Ambienti e CI/CD": 0.2,
+        "Dipendenze e tooling": 1.3,
+        "Attività mista": 0.5
+      }
+    }
+  ],
+  "calibration": {
+    "endpoints": 190,
+    "pages": 36,
+    "components": 74,
+    "backend_loc": 45013,
+    "frontend_loc": 23446,
+    "tests": 4090
+  },
+  "monthly": [
+    {
+      "month": "2025-10",
+      "commits": 86,
+      "hours": 0.0,
+      "commits_per_hour": null
+    },
+    {
+      "month": "2026-05",
+      "commits": 22,
+      "hours": 4.8,
+      "commits_per_hour": 4.6
+    },
+    {
+      "month": "2026-06",
+      "commits": 193,
+      "hours": 65.6,
+      "commits_per_hour": 2.9
+    },
+    {
+      "month": "2026-07",
+      "commits": 28,
+      "hours": 12.6,
+      "commits_per_hour": 2.2
+    },
+    {
+      "month": "2026-08",
+      "commits": 67,
+      "hours": 38.8,
+      "commits_per_hour": 1.7
+    },
+    {
+      "month": "2026-09",
+      "commits": 152,
+      "hours": 53.8,
+      "commits_per_hour": 2.8
+    },
+    {
+      "month": "2026-10",
+      "commits": 93,
+      "hours": 2.9,
+      "commits_per_hour": 32.3
+    },
+    {
+      "month": "2026-11",
+      "commits": 25,
+      "hours": 6.1,
+      "commits_per_hour": 4.1
+    }
+  ],
+  "orphans": [
+    {
+      "sha": "73d421e",
+      "subject": "Initial commit",
+      "date": "2025-10-02 22:28",
+      "type": "other"
+    },
+    {
+      "sha": "177a981",
+      "subject": "update",
+      "date": "2025-10-02 22:30",
+      "type": "other"
+    },
+    {
+      "sha": "5635972",
+      "subject": "update",
+      "date": "2025-10-02 23:01",
+      "type": "other"
+    },
+    {
+      "sha": "5025231",
+      "subject": "update",
+      "date": "2025-10-03 00:30",
+      "type": "other"
+    },
+    {
+      "sha": "b2822f6",
+      "subject": "update",
+      "date": "2025-10-03 00:32",
+      "type": "other"
+    },
+    {
+      "sha": "7e6d5b6",
+      "subject": "update",
+      "date": "2025-10-03 05:25",
+      "type": "other"
+    },
+    {
+      "sha": "92b451d",
+      "subject": "update",
+      "date": "2025-10-03 05:50",
+      "type": "other"
+    },
+    {
+      "sha": "0017fec",
+      "subject": "update",
+      "date": "2025-10-03 06:38",
+      "type": "other"
+    },
+    {
+      "sha": "d0c1147",
+      "subject": "update",
+      "date": "2025-10-03 06:39",
+      "type": "other"
+    },
+    {
+      "sha": "d8390b9",
+      "subject": "update",
+      "date": "2025-10-03 06:48",
+      "type": "other"
+    },
+    {
+      "sha": "06c6dcd",
+      "subject": "update",
+      "date": "2025-10-03 07:45",
+      "type": "other"
+    },
+    {
+      "sha": "b6c4276",
+      "subject": "update",
+      "date": "2025-10-03 08:08",
+      "type": "other"
+    },
+    {
+      "sha": "2f28091",
+      "subject": "update",
+      "date": "2025-10-03 08:12",
+      "type": "other"
+    },
+    {
+      "sha": "6884cab",
+      "subject": "update",
+      "date": "2025-10-03 08:57",
+      "type": "other"
+    },
+    {
+      "sha": "cbbde10",
+      "subject": "update",
+      "date": "2025-10-03 09:34",
+      "type": "other"
+    },
+    {
+      "sha": "acc5ced",
+      "subject": "update",
+      "date": "2025-10-03 11:51",
+      "type": "other"
+    },
+    {
+      "sha": "fecc3cd",
+      "subject": "update",
+      "date": "2025-10-03 13:09",
+      "type": "other"
+    },
+    {
+      "sha": "0ef0d8c",
+      "subject": "update",
+      "date": "2025-10-03 13:23",
+      "type": "other"
+    },
+    {
+      "sha": "adf82c0",
+      "subject": "update",
+      "date": "2025-10-03 13:59",
+      "type": "other"
+    },
+    {
+      "sha": "38dd732",
+      "subject": "update",
+      "date": "2025-10-03 14:08",
+      "type": "other"
+    },
+    {
+      "sha": "8fea3b4",
+      "subject": "update",
+      "date": "2025-10-03 14:14",
+      "type": "other"
+    },
+    {
+      "sha": "4c907a9",
+      "subject": "update",
+      "date": "2025-10-03 14:24",
+      "type": "other"
+    },
+    {
+      "sha": "d32cee0",
+      "subject": "update",
+      "date": "2025-10-03 16:16",
+      "type": "other"
+    },
+    {
+      "sha": "6f6389b",
+      "subject": "update",
+      "date": "2025-10-03 16:17",
+      "type": "other"
+    },
+    {
+      "sha": "36e3467",
+      "subject": "update",
+      "date": "2025-10-03 17:03",
+      "type": "other"
+    },
+    {
+      "sha": "6885c5e",
+      "subject": "update",
+      "date": "2025-10-03 17:13",
+      "type": "other"
+    },
+    {
+      "sha": "2310c12",
+      "subject": "update",
+      "date": "2025-10-03 17:16",
+      "type": "other"
+    },
+    {
+      "sha": "9d8eaad",
+      "subject": "update",
+      "date": "2025-10-03 17:19",
+      "type": "other"
+    },
+    {
+      "sha": "7c70719",
+      "subject": "update",
+      "date": "2025-10-03 18:10",
+      "type": "other"
+    },
+    {
+      "sha": "7dedfe2",
+      "subject": "update",
+      "date": "2025-10-03 18:29",
+      "type": "other"
+    },
+    {
+      "sha": "03e11ac",
+      "subject": "update",
+      "date": "2025-10-03 18:51",
+      "type": "other"
+    },
+    {
+      "sha": "9272da1",
+      "subject": "update",
+      "date": "2025-10-03 18:53",
+      "type": "other"
+    },
+    {
+      "sha": "edae590",
+      "subject": "update",
+      "date": "2025-10-03 19:18",
+      "type": "other"
+    },
+    {
+      "sha": "49d6a34",
+      "subject": "update",
+      "date": "2025-10-03 19:24",
+      "type": "other"
+    },
+    {
+      "sha": "0b2b30e",
+      "subject": "update",
+      "date": "2025-10-03 20:50",
+      "type": "other"
+    },
+    {
+      "sha": "699e18a",
+      "subject": "update",
+      "date": "2025-10-03 21:00",
+      "type": "other"
+    },
+    {
+      "sha": "ff9d3e7",
+      "subject": "update",
+      "date": "2025-10-03 21:09",
+      "type": "other"
+    },
+    {
+      "sha": "8b7f7a6",
+      "subject": "update",
+      "date": "2025-10-03 21:19",
+      "type": "other"
+    },
+    {
+      "sha": "7c05c35",
+      "subject": "update",
+      "date": "2025-10-03 22:01",
+      "type": "other"
+    },
+    {
+      "sha": "34e4f0f",
+      "subject": "update",
+      "date": "2025-10-03 22:06",
+      "type": "other"
+    },
+    {
+      "sha": "8c1a7f5",
+      "subject": "update",
+      "date": "2025-10-03 22:07",
+      "type": "other"
+    },
+    {
+      "sha": "48822e9",
+      "subject": "update",
+      "date": "2025-10-04 06:26",
+      "type": "other"
+    },
+    {
+      "sha": "45c1c92",
+      "subject": "update",
+      "date": "2025-10-04 06:36",
+      "type": "other"
+    },
+    {
+      "sha": "63ded81",
+      "subject": "update",
+      "date": "2025-10-04 06:38",
+      "type": "other"
+    },
+    {
+      "sha": "0c977d5",
+      "subject": "update",
+      "date": "2025-10-04 06:49",
+      "type": "other"
+    },
+    {
+      "sha": "ec03698",
+      "subject": "update",
+      "date": "2025-10-04 06:49",
+      "type": "other"
+    },
+    {
+      "sha": "aae72db",
+      "subject": "update",
+      "date": "2025-10-04 07:30",
+      "type": "other"
+    },
+    {
+      "sha": "c85ddcf",
+      "subject": "update",
+      "date": "2025-10-04 07:46",
+      "type": "other"
+    },
+    {
+      "sha": "3e55076",
+      "subject": "update",
+      "date": "2025-10-04 08:12",
+      "type": "other"
+    },
+    {
+      "sha": "2aba40f",
+      "subject": "update",
+      "date": "2025-10-04 08:18",
+      "type": "other"
+    },
+    {
+      "sha": "2482b57",
+      "subject": "update",
+      "date": "2025-10-04 08:19",
+      "type": "other"
+    },
+    {
+      "sha": "aabbf7c",
+      "subject": "update",
+      "date": "2025-10-04 08:20",
+      "type": "other"
+    },
+    {
+      "sha": "419caca",
+      "subject": "update",
+      "date": "2025-10-04 08:57",
+      "type": "other"
+    },
+    {
+      "sha": "b31ce01",
+      "subject": "update",
+      "date": "2025-10-04 11:14",
+      "type": "other"
+    },
+    {
+      "sha": "b603c81",
+      "subject": "update",
+      "date": "2025-10-04 13:24",
+      "type": "other"
+    },
+    {
+      "sha": "e53d78d",
+      "subject": "update",
+      "date": "2025-10-04 15:38",
+      "type": "other"
+    },
+    {
+      "sha": "8bdd265",
+      "subject": "update",
+      "date": "2025-10-04 15:42",
+      "type": "other"
+    },
+    {
+      "sha": "ac18fc4",
+      "subject": "update",
+      "date": "2025-10-04 15:53",
+      "type": "other"
+    },
+    {
+      "sha": "19d0829",
+      "subject": "update",
+      "date": "2025-10-04 16:03",
+      "type": "other"
+    },
+    {
+      "sha": "a3a2aff",
+      "subject": "update",
+      "date": "2025-10-04 16:06",
+      "type": "other"
+    },
+    {
+      "sha": "cc73b28",
+      "subject": "update",
+      "date": "2025-10-04 16:06",
+      "type": "other"
+    },
+    {
+      "sha": "98789da",
+      "subject": "update",
+      "date": "2025-10-04 16:10",
+      "type": "other"
+    },
+    {
+      "sha": "d7a91c4",
+      "subject": "update",
+      "date": "2025-10-04 16:27",
+      "type": "other"
+    },
+    {
+      "sha": "2569223",
+      "subject": "update",
+      "date": "2025-10-04 16:40",
+      "type": "other"
+    },
+    {
+      "sha": "4fcc3cd",
+      "subject": "update",
+      "date": "2025-10-04 16:49",
+      "type": "other"
+    },
+    {
+      "sha": "ed1dbc3",
+      "subject": "update",
+      "date": "2025-10-04 16:55",
+      "type": "other"
+    },
+    {
+      "sha": "727e6f4",
+      "subject": "update",
+      "date": "2025-10-04 17:02",
+      "type": "other"
+    },
+    {
+      "sha": "e179614",
+      "subject": "update",
+      "date": "2025-10-04 17:08",
+      "type": "other"
+    },
+    {
+      "sha": "151e318",
+      "subject": "update",
+      "date": "2025-10-04 17:21",
+      "type": "other"
+    },
+    {
+      "sha": "c6033dd",
+      "subject": "update",
+      "date": "2025-10-04 17:24",
+      "type": "other"
+    },
+    {
+      "sha": "3a3b449",
+      "subject": "update",
+      "date": "2025-10-04 17:35",
+      "type": "other"
+    },
+    {
+      "sha": "e7b9cdb",
+      "subject": "update",
+      "date": "2025-10-04 17:39",
+      "type": "other"
+    },
+    {
+      "sha": "1242c9e",
+      "subject": "update",
+      "date": "2025-10-04 17:40",
+      "type": "other"
+    },
+    {
+      "sha": "3c2f890",
+      "subject": "update",
+      "date": "2025-10-04 17:43",
+      "type": "other"
+    },
+    {
+      "sha": "b05c752",
+      "subject": "update",
+      "date": "2025-10-04 17:46",
+      "type": "other"
+    },
+    {
+      "sha": "3198b88",
+      "subject": "update",
+      "date": "2025-10-04 17:47",
+      "type": "other"
+    },
+    {
+      "sha": "9896a88",
+      "subject": "update",
+      "date": "2025-10-04 17:51",
+      "type": "other"
+    },
+    {
+      "sha": "50fc5cd",
+      "subject": "update",
+      "date": "2025-10-04 17:54",
+      "type": "other"
+    },
+    {
+      "sha": "949d5b5",
+      "subject": "update",
+      "date": "2025-10-04 17:56",
+      "type": "other"
+    },
+    {
+      "sha": "ef262bf",
+      "subject": "update",
+      "date": "2025-10-05 06:41",
+      "type": "other"
+    },
+    {
+      "sha": "d500934",
+      "subject": "update",
+      "date": "2025-10-05 11:23",
+      "type": "other"
+    },
+    {
+      "sha": "5d50971",
+      "subject": "update",
+      "date": "2025-10-05 16:01",
+      "type": "other"
+    },
+    {
+      "sha": "663a562",
+      "subject": "update",
+      "date": "2025-10-05 20:02",
+      "type": "other"
+    },
+    {
+      "sha": "1edb5b3",
+      "subject": "update",
+      "date": "2025-10-05 20:08",
+      "type": "other"
+    },
+    {
+      "sha": "0b33e85",
+      "subject": "update",
+      "date": "2025-10-05 21:21",
+      "type": "other"
+    },
+    {
+      "sha": "14a878f",
+      "subject": "update",
+      "date": "2025-10-23 16:55",
+      "type": "other"
+    },
+    {
+      "sha": "358f47c",
+      "subject": "update admin endpoints: add user suspension and unsuspension features, including admin action loggin",
+      "date": "2026-06-03 23:58",
+      "type": "other"
+    },
+    {
+      "sha": "676dca5",
+      "subject": "refactor README: remove Codespaces badge for cleaner documentation",
+      "date": "2026-06-04 21:53",
+      "type": "other"
+    },
+    {
+      "sha": "ea72a4c",
+      "subject": "refactor README: remove Codespaces badge for cleaner documentation",
+      "date": "2026-06-04 22:08",
+      "type": "other"
+    },
+    {
+      "sha": "fba4cca",
+      "subject": "feat: add command palette for user and OAuth client search, enhance admin dashboard with new quick a",
+      "date": "2026-06-06 16:54",
+      "type": "feat"
+    },
+    {
+      "sha": "9dfcd3b",
+      "subject": "Update README.md",
+      "date": "2026-06-26 06:09",
+      "type": "other"
+    },
+    {
+      "sha": "a5eeeac",
+      "subject": "Remove promotional text from README",
+      "date": "2026-06-26 06:09",
+      "type": "other"
+    },
+    {
+      "sha": "0dd348e",
+      "subject": "fix: update ConfirmDialog message and variant in Admin settings and device auth pages",
+      "date": "2026-06-27 13:05",
+      "type": "fix"
+    },
+    {
+      "sha": "50986c4",
+      "subject": "feat(security): VAPT-048 — check account lockout before bcrypt comparison to prevent CPU DoS amplifi",
+      "date": "2026-06-28 13:09",
+      "type": "feat"
+    },
+    {
+      "sha": "7dbc432",
+      "subject": "feat: remove deprecated RBAC Groups claim template from claim_policy.py",
+      "date": "2026-08-26 09:51",
+      "type": "feat"
+    },
+    {
+      "sha": "f359c26",
+      "subject": "feat: new themes",
+      "date": "2026-08-30 15:14",
+      "type": "feat"
+    },
+    {
+      "sha": "9260b7b",
+      "subject": "feat(rate-limits): Increase API rate limits for various endpoints",
+      "date": "2026-09-10 05:37",
+      "type": "feat"
+    },
+    {
+      "sha": "ca66eba",
+      "subject": "Update README.md",
+      "date": "2026-09-13 15:21",
+      "type": "other"
+    },
+    {
+      "sha": "bfa0954",
+      "subject": "Update README.md",
+      "date": "2026-09-18 00:23",
+      "type": "other"
+    },
+    {
+      "sha": "66418f2",
+      "subject": "Update ARCHITECTURE.md",
+      "date": "2026-09-18 00:23",
+      "type": "other"
+    },
+    {
+      "sha": "a6e75a8",
+      "subject": "Update ARCHITECTURE.md",
+      "date": "2026-09-18 00:25",
+      "type": "other"
+    },
+    {
+      "sha": "279ab07",
+      "subject": "update readme",
+      "date": "2026-09-27 23:23",
+      "type": "other"
+    },
+    {
+      "sha": "1092d72",
+      "subject": "update ARCHITECTURE.md",
+      "date": "2026-09-27 23:31",
+      "type": "other"
+    },
+    {
+      "sha": "64c13b1",
+      "subject": "feat(rbac): add RBAC remediation plan and update README with new plan reference",
+      "date": "2026-10-18 09:58",
+      "type": "feat"
+    },
+    {
+      "sha": "c1e601c",
+      "subject": "feat(rbac): update RBAC remediation plan status and document formatting changes",
+      "date": "2026-10-18 21:16",
+      "type": "feat"
+    },
+    {
+      "sha": "0cf06c0",
+      "subject": "docs: document local demo startup and fix stop-services metadata",
+      "date": "2026-10-21 06:18",
+      "type": "docs"
+    },
+    {
+      "sha": "6c790ec",
+      "subject": "feat(proxy): enhance API proxy configuration and add tests for proxy behavior",
+      "date": "2026-10-21 06:49",
+      "type": "feat"
+    },
+    {
+      "sha": "2a97465",
+      "subject": "chore(ai): inline authglow-review agent, add e2e-test and functional-test skills, update docs",
+      "date": "2026-11-04 21:26",
+      "type": "chore"
+    },
+    {
+      "sha": "d9005b9",
+      "subject": "chore(skills): unify e2e-test into functional-test and add functional playwright config",
+      "date": "2026-11-04 21:58",
+      "type": "chore"
+    },
+    {
+      "sha": "08595fc",
+      "subject": "chore(deps): upgrade backend and frontend dependencies to latest versions",
+      "date": "2026-11-04 22:17",
+      "type": "chore"
+    },
+    {
+      "sha": "b6cac63",
+      "subject": "chore(release): prepare CHANGELOG for v0.2.0",
+      "date": "2026-11-04 23:04",
+      "type": "chore"
+    },
+    {
+      "sha": "30ea08e",
+      "subject": "fix(deps): pin starlette<1.8.0 to fix FileResponse crash with BaseHTTPMiddleware",
+      "date": "2026-11-04 23:27",
+      "type": "fix"
+    },
+    {
+      "sha": "e574e1c",
+      "subject": "chore: remove leftover coverage artifacts and untrack .idea directories",
+      "date": "2026-11-04 23:36",
+      "type": "chore"
+    },
+    {
+      "sha": "5fcb42e",
+      "subject": "chore: reorganize documentation structure and update references to product paths",
+      "date": "2026-11-05 08:21",
+      "type": "chore"
+    },
+    {
+      "sha": "6088dd0",
+      "subject": "chore(tooling): enforce fast parallel pytest and targeted agent test rules",
+      "date": "2026-11-13 20:53",
+      "type": "chore"
+    }
+  ]
+}
