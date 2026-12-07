@@ -11,6 +11,7 @@ from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, Form, Request, status
 
+from authglow.api.dependencies import get_settings_dep
 from authglow.api.oauth_errors import (
     INVALID_CLIENT,
     INVALID_REQUEST,
@@ -18,7 +19,7 @@ from authglow.api.oauth_errors import (
     OAuth2Error,
 )
 from authglow.api.oauth_helpers import _extract_basic_auth
-from authglow.core.config import get_settings
+from authglow.core.config import Settings
 from authglow.core.rate_limit import limiter
 from authglow.models.par import PushedAuthorizationResponse
 from authglow.services.audit import AuditService
@@ -67,6 +68,7 @@ async def pushed_authorization_request(
     oauth2_service: OAuth2Service = Depends(get_oauth2_service),
     par_service: PushedAuthorizationService = Depends(get_par_service),
     audit_service: AuditService = Depends(get_audit_service),
+    settings: Settings = Depends(get_settings_dep),
 ):
     """Push authorization parameters (RFC 9126 §2).
 
@@ -74,7 +76,6 @@ async def pushed_authorization_request(
     has not been sent anywhere yet). The response carries the
     single-use ``request_uri`` plus its lifetime in seconds.
     """
-    settings = get_settings()
 
     basic_client_id, basic_client_secret = _extract_basic_auth(request)
     resolved_client_id = client_id or basic_client_id

@@ -3,9 +3,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel
 
+from authglow.api.dependencies import get_settings_dep
 from authglow.api.oauth_helpers import _clear_auth_cookies
 from authglow.api.oauth_shared import get_current_user
-from authglow.core.config import get_settings
+from authglow.core.config import Settings
 from authglow.core.jwt_singleton import get_jwt_service
 from authglow.core.rate_limit import limiter
 from authglow.core.safeword_store import (
@@ -73,6 +74,7 @@ async def change_my_password(
     request: Request,
     response: Response,
     current_user: User = Depends(get_current_user),
+    settings: Settings = Depends(get_settings_dep),
 ):
     """Change current user's password.
 
@@ -95,7 +97,6 @@ async def change_my_password(
     if not success:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=message)
 
-    settings = get_settings()
     access_token = request.cookies.get(settings.auth_cookie_access_name)
     if access_token:
         jwt_service = await get_jwt_service()
@@ -172,6 +173,7 @@ async def deactivate_my_account(
     request: Request,
     response: Response,
     current_user: User = Depends(get_current_user),
+    settings: Settings = Depends(get_settings_dep),
 ):
     """Deactivate current user's account (can be reactivated).
 
@@ -198,7 +200,7 @@ async def deactivate_my_account(
     # and drop the auth cookies, otherwise the just-deactivated account
     # keeps working until the access token expires.
     await RefreshTokenService().revoke_user_tokens(current_user.id)
-    _clear_auth_cookies(response, get_settings())
+    _clear_auth_cookies(response, settings)
 
     return {"message": message}
 

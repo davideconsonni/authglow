@@ -4,6 +4,7 @@ from typing import List
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 
+from authglow.api.dependencies import get_security_notification_service
 from authglow.api.oauth_helpers import _build_oauth_redirect, _set_auth_cookies
 from authglow.api.oauth_shared import get_current_user
 from authglow.core.concurrency import named_lock
@@ -214,6 +215,9 @@ async def disable_mfa(
     mfa_service: MFAService = Depends(get_mfa_service),
     storage: UserStorage = Depends(get_user_storage),
     audit_service: AuditService = Depends(get_audit_service),
+    security_notifications: SecurityNotificationService = Depends(
+        get_security_notification_service
+    ),
 ):
     """Disable MFA for current user.
 
@@ -255,7 +259,7 @@ async def disable_mfa(
     )
 
     background_tasks.add_task(
-        SecurityNotificationService().send_mfa_disabled_alert,
+        security_notifications.send_mfa_disabled_alert,
         current_user,
         ip_address=client_ip,
     )

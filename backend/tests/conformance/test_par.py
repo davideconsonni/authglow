@@ -82,7 +82,6 @@ def par_app(test_settings, storage, jwt_service, oauth2_service, mfa_service, se
     app.dependency_overrides[get_oauth2_client_storage] = lambda: MagicMock()
 
     with ExitStack() as stack:
-        stack.enter_context(patch("authglow.api.par.get_settings", return_value=test_settings))
         stack.enter_context(
             patch("authglow.services.password.get_settings", return_value=test_settings)
         )

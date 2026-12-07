@@ -1200,6 +1200,23 @@ il task è stato fatto male.
     Le 7 patch di `test_admin_jwk_revoke.py` spariscono: 5 `get_settings`
     eliminate, 2 JWT convertite in `dependency_overrides[get_admin_jwt_service]`.
     Verifica: 6 + 51 test admin verdi, OpenAPI identico, ruff/mypy puliti.
+  - **D6 su token tests (fatta, 2026-12-07)**: le 12 patch
+    `authglow.api.oauth_shared.OAuth2Service` nei test JWT-auth e DPoP
+    diventano `dependency_overrides[get_oauth2_service]` negli helper;
+    nessuna modifica applicativa. Ripulite 10 variabili `oauth2_svc` inutilizzate.
+  - **D6 fette residue (fatta, 2026-12-07)**: `par`, `oauth2_advanced`
+    (`revoke_token` + `introspect_token`) e `user_profile`
+    (`change_my_password` + `deactivate_my_account`) prendono `settings` da
+    `get_settings_dep`; `mfa.disable_mfa` usa la nuova
+    `get_security_notification_service()` per l'alert in background. Rimosse
+    5 patch, più la `authglow.api.oauth_shared.AuditService` di matrix
+    (rivelatasi morta). Patch residue: **10**.
+    **Eccezioni documentate** (non convertibili per design):
+    `error_handlers.AuditService` (handler d'errore, non è una route: niente
+    DI) e `password_reset.{hash,verify}_password_async` (funzioni pure, non
+    servizi). Resta `admin_users` (6 patch), ultima fetta D6.
+    Verifica: matrix/par/mfa/user_profile/password-reset + revoke/introspect/
+    cookie/vapt verdi, OpenAPI identico, ruff/mypy puliti.
 
 ## Decisioni necessarie prima di partire
 
