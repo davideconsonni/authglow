@@ -91,7 +91,7 @@ export interface ClaimPolicyEditorTestIds {
 
 export interface ClaimPolicyEditorProps {
   onClose: () => void
-  queryKey: string
+  queryKey: string[]
   policyUrl: string
   subjectName: string
   subjectId: string

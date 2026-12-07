@@ -8,6 +8,7 @@ import { useState } from 'react'
 import { Trash2, RefreshCw, Plus, KeyRound, Edit, Eye } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useApiQuery } from '../../hooks/useApi'
+import { queryKeys } from '../../lib/queryKeys'
 import { Button } from '../../components/ui/Button'
 import { IconButton } from '../../components/ui/IconButton'
 import { ConfirmDialog } from '../../components/shared/ConfirmDialog'
@@ -41,7 +42,7 @@ export function AdminOAuthClientsPage() {
   const [rotateTarget, setRotateTarget] = useState<string | null>(null)
   const [rotateJwtKeyTarget, setRotateJwtKeyTarget] = useState<string | null>(null)
 
-  const { data, refetch } = useApiQuery<OAuthClient[]>(['admin-oauth-clients'], '/api/oauth-clients')
+  const { data, refetch } = useApiQuery<OAuthClient[]>(queryKeys.oauthClients.list, '/api/oauth-clients')
   const clients: OAuthClient[] = Array.isArray(data) ? data : ((data as { items?: OAuthClient[] } | undefined)?.items as OAuthClient[]) ?? []
 
   const handleDelete = async () => {
