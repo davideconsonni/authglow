@@ -7,6 +7,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 from authglow.api.dependencies import (
     UserStorage,
     get_audit_service,
+    get_mfa_service,
     get_security_notification_service,
     get_user_storage,
 )
@@ -45,11 +46,6 @@ from authglow.services.security_notifications import SecurityNotificationService
 from authglow.services.session import SessionService
 
 router = APIRouter(prefix="/api/mfa", tags=["MFA"])
-
-
-def get_mfa_service():
-    """Get MFA service instance."""
-    return MFAService()
 
 
 async def _self_heal_mfa_secret(user: User, storage: UserStorage, plain_secret: str) -> None:

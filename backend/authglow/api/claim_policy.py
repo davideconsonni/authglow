@@ -17,7 +17,12 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from authglow.api.admin import require_user_with_permission
-from authglow.api.dependencies import get_audit_service
+from authglow.api.dependencies import (
+    get_api_key_service,
+    get_audit_service,
+    get_claim_policy_service,
+    get_client_storage,
+)
 from authglow.core.config import get_settings
 from authglow.core.rate_limit import limiter
 from authglow.models.claim_policy import (
@@ -35,29 +40,6 @@ from authglow.services.claim_policy import ClaimPolicyService
 from authglow.services.oauth_client import OAuth2ClientStorage
 
 router = APIRouter(prefix="/api/admin", tags=["Claim Policy"])
-
-
-# ---------------------------------------------------------------------------
-# Dependency factories
-# ---------------------------------------------------------------------------
-
-
-def get_claim_policy_service() -> ClaimPolicyService:
-    """FastAPI factory for the claim policy service."""
-    return ClaimPolicyService()
-
-
-def get_client_storage() -> OAuth2ClientStorage:
-    """FastAPI factory for the OAuth2 client storage (used to
-    validate that the ``client_id`` in the URL exists)."""
-    return OAuth2ClientStorage()
-
-
-def get_api_key_service() -> APIKeyService:
-    """FastAPI factory for the API key service (used to validate
-    that the ``key_id`` in the URL exists and to look up the
-    key on subsequent reads)."""
-    return APIKeyService()
 
 
 # ---------------------------------------------------------------------------

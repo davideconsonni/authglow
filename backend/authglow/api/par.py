@@ -11,7 +11,12 @@ from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, Form, Request, status
 
-from authglow.api.dependencies import get_audit_service, get_settings_dep
+from authglow.api.dependencies import (
+    get_audit_service,
+    get_oauth2_service,
+    get_par_service,
+    get_settings_dep,
+)
 from authglow.api.oauth_errors import (
     INVALID_CLIENT,
     INVALID_REQUEST,
@@ -28,16 +33,6 @@ from authglow.services.oauth2 import OAuth2Service
 from authglow.services.par import PushedAuthorizationService
 
 router = APIRouter(tags=["Pushed Authorization"])
-
-
-def get_oauth2_service() -> OAuth2Service:
-    """Get OAuth2 service instance (overridable in tests)."""
-    return OAuth2Service()
-
-
-def get_par_service() -> PushedAuthorizationService:
-    """Get PAR service instance (overridable in tests)."""
-    return PushedAuthorizationService()
 
 
 @router.post(

@@ -96,8 +96,11 @@ class TestAdminDependencyFactories:
             ctor.assert_called_once_with()
 
     def test_get_mfa_service(self):
-        with patch.object(admin_services_mod, "MFAService", return_value="mfa") as ctor:
-            assert admin_services_mod.get_mfa_service() == "mfa"
+        from authglow.api import dependencies
+
+        assert admin_services_mod.get_mfa_service is dependencies.get_mfa_service
+        with patch.object(dependencies, "MFAService", return_value="mfa") as ctor:
+            assert dependencies.get_mfa_service() == "mfa"
             ctor.assert_called_once_with()
 
     def test_get_passkey_service_uses_settings(self):
