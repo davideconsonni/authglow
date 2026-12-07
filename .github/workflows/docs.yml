@@ -1,0 +1,28 @@
+name: Docs Drift
+
+on:
+  pull_request:
+    paths:
+      - "**/*.md"
+      - "backend/.env.example"
+      - "backend/authglow/api/**"
+      - "backend/authglow/core/config.py"
+      - "backend/main.py"
+      - "backend/scripts/check_docs.py"
+      - "frontend/src/lib/constants.ts"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+jobs:
+  docs-drift:
+    name: Documentation drift check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Check documentation drift
+        run: python backend/scripts/check_docs.py

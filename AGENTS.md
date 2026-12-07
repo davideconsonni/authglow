@@ -33,6 +33,7 @@ If a `.codegraph/` index is present, use the `codegraph_explore` tool before gre
 uvicorn main:app --reload            # Dev server
 pytest tests/unit/test_jwt.py        # Run single test file
 python3 scripts/affected_tests.py --run  # Run only tests affected by changed files (or ./scripts/affected_tests.py --run)
+python scripts/check_docs.py             # Documentation drift check (links, endpoints, .env coverage)
 pytest                                   # Run full suite (parallel via -n auto configured in pyproject.toml)
 ruff check authglow/                 # Lint
 ruff format authglow/                # Format

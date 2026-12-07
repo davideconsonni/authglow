@@ -43,3 +43,4 @@ docs/
 - **Operational Plans**: Located in `docs/project/plans/`, carry YAML frontmatter (`type: plan`, `status: active|done|superseded`) and stable item IDs (`VAPT-NNN`, `OIDC-NNN`).
 - **Architecture & Internals**: Kept modular under `docs/internals/` to support Progressive Context Disclosure for AI coding agents.
 - **Root Files**: High-level summaries stay at the repository root (`README.md`, `AGENTS.md`, `ARCHITECTURE.md`, `DESIGN.md`, `SECURITY.md`).
+- **Drift guard**: `python backend/scripts/check_docs.py` validates relative links, documented endpoints and `.env.example` coverage; CI runs it on documentation changes.
