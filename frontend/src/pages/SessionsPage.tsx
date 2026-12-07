@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Monitor, Globe, Loader2, Trash2 } from 'lucide-react'
 import { api } from '../lib/api'
 import { useApiQuery } from '../hooks/useApi'
+import { queryKeys } from '../lib/queryKeys'
 import { ConfirmDialog } from '../components/shared/ConfirmDialog'
 import { PageHeader } from '../components/layout/PageHeader'
 import { JwtDecoder } from '../components/playground/JwtDecoder'
@@ -24,14 +25,14 @@ export function SessionsPage() {
   const [showToken, setShowToken] = useState(false)
 
   const { data: rawData, refetch, isLoading } = useApiQuery<Session[] | { items?: Session[]; sessions?: Session[]; tokens?: Session[] }>(
-    ['my-sessions'],
+    queryKeys.sessions.mine,
     '/api/tokens/refresh/list',
   )
 
   // Fase 6: decoded claims of the access token this browser is using now.
   // The httpOnly cookie never reaches JS — the backend echoes the token.
   const { data: myToken } = useApiQuery<{ access_token?: string }>(
-    ['my-token'],
+    queryKeys.sessions.token,
     '/api/auth/my-token',
   )
 

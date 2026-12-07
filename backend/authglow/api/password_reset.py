@@ -5,7 +5,8 @@ from typing import List, NoReturn
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from authglow.api.admin import user_has_any_permission, user_has_permission
-from authglow.api.auth import get_current_user, get_password_validator
+from authglow.api.dependencies import UserStorage, get_audit_service, get_user_storage
+from authglow.api.oauth_shared import get_current_user, get_password_validator
 from authglow.core.config import get_settings
 from authglow.core.rate_limit import limiter
 from authglow.models.password_reset import (
@@ -26,10 +27,6 @@ from authglow.services.password import (
     verify_password_async,
 )
 from authglow.services.password_reset import PasswordResetService
-from authglow.services.user import UserService
-
-# Back-compat alias for Fase 21 transition window
-UserStorage = UserService
 
 router = APIRouter(tags=["Password Reset"])
 
@@ -39,16 +36,6 @@ settings = get_settings()
 def get_reset_service() -> PasswordResetService:
     """Get password reset service instance."""
     return PasswordResetService()
-
-
-def get_user_storage() -> UserStorage:
-    """Get user storage instance."""
-    return UserStorage()
-
-
-def get_audit_service() -> AuditService:
-    """Get audit service instance."""
-    return AuditService()
 
 
 # Public endpoints
@@ -63,7 +50,7 @@ async def request_password_reset(
     user_storage: UserStorage = Depends(get_user_storage),
     audit_service: AuditService = Depends(get_audit_service),
     email_service: EmailService = Depends(get_email_service),
-):
+) -> PasswordResetResponse:
     """Request a password reset token.
 
     Rate limit: 5 requests per hour per IP.
@@ -146,7 +133,7 @@ async def request_password_reset(
     return success_response
 
 
-@router.post("/api/password/reset/confirm")
+@router.post("/api/password/reset/confirm", response_model=None)
 @limiter.limit("10/hour")  # Allow multiple attempts in case of typos
 async def confirm_password_reset(
     request: Request,
@@ -155,7 +142,7 @@ async def confirm_password_reset(
     user_storage: UserStorage = Depends(get_user_storage),
     audit_service: AuditService = Depends(get_audit_service),
     password_validator: PasswordValidator = Depends(get_password_validator),
-):
+) -> dict:
     """Confirm password reset with the human-friendly reset code (VAPT-022)."""
     # Verify code (VAPT-022: no bearer token in URL, code lives in body)
     token = await reset_service.verify_by_code(reset_confirm.reset_code)
@@ -221,7 +208,7 @@ async def confirm_password_reset(
     return {"message": "Password reset successful"}
 
 
-@router.post("/api/auth/expired-password/change")
+@router.post("/api/auth/expired-password/change", response_model=None)
 @limiter.limit("5/minute")
 async def change_expired_password(
     request: Request,
@@ -229,7 +216,7 @@ async def change_expired_password(
     storage: UserStorage = Depends(get_user_storage),
     audit_service: AuditService = Depends(get_audit_service),
     password_validator: PasswordValidator = Depends(get_password_validator),
-):
+) -> dict:
     """Complete a forced password change for an admin-expired account.
 
     Reached when ``POST /api/oauth2/authorize`` returns
@@ -313,7 +300,7 @@ async def list_password_resets(
     offset: int = 0,
     current_user: User = Depends(get_current_user),
     reset_service: PasswordResetService = Depends(get_reset_service),
-):
+) -> List[PasswordResetToken]:
     """List all password reset tokens (requires sessions.manage or view-only admin.read).."""
     if not await user_has_any_permission(current_user.id, ["sessions.manage", "admin.read"]):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
@@ -334,7 +321,7 @@ async def list_user_password_resets(
     active_only: bool = True,
     current_user: User = Depends(get_current_user),
     reset_service: PasswordResetService = Depends(get_reset_service),
-):
+) -> List[PasswordResetToken]:
     """List password reset tokens for a specific user (requires sessions.manage or view-only admin.read).."""
     if not await user_has_any_permission(current_user.id, ["sessions.manage", "admin.read"]):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
@@ -343,13 +330,13 @@ async def list_user_password_resets(
     return tokens
 
 
-@router.post("/api/admin/users/{user_id}/revoke-resets")
+@router.post("/api/admin/users/{user_id}/revoke-resets", response_model=None)
 async def revoke_user_password_resets(
     user_id: str,
     current_user: User = Depends(get_current_user),
     reset_service: PasswordResetService = Depends(get_reset_service),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> dict:
     """Revoke all active password reset tokens for a user (admin only).
     Accepts either user_id or email as the path parameter."""
     if not await user_has_permission(current_user.id, "sessions.manage"):
@@ -377,13 +364,13 @@ async def revoke_user_password_resets(
     return {"message": f"Revoked {count} password reset tokens"}
 
 
-@router.delete("/api/admin/password-resets/{token_id}")
+@router.delete("/api/admin/password-resets/{token_id}", response_model=None)
 async def delete_password_reset(
     token_id: str,
     current_user: User = Depends(get_current_user),
     reset_service: PasswordResetService = Depends(get_reset_service),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> dict:
     """Delete a single password reset token (admin only)."""
     if not await user_has_permission(current_user.id, "sessions.manage"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
@@ -402,12 +389,12 @@ async def delete_password_reset(
     return {"message": "Token deleted successfully"}
 
 
-@router.post("/api/admin/password-resets/cleanup")
+@router.post("/api/admin/password-resets/cleanup", response_model=None)
 async def cleanup_password_resets(
     current_user: User = Depends(get_current_user),
     reset_service: PasswordResetService = Depends(get_reset_service),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> dict:
     """Cleanup expired password reset tokens (admin only)."""
     if not await user_has_permission(current_user.id, "sessions.manage"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
@@ -425,11 +412,11 @@ async def cleanup_password_resets(
     return {"message": f"Cleaned up {deleted_count} expired tokens"}
 
 
-@router.get("/api/admin/password-resets/stats")
+@router.get("/api/admin/password-resets/stats", response_model=None)
 async def get_password_reset_stats(
     current_user: User = Depends(get_current_user),
     reset_service: PasswordResetService = Depends(get_reset_service),
-):
+) -> dict:
     """Get password reset statistics (requires sessions.manage or view-only admin.read).."""
     if not await user_has_any_permission(current_user.id, ["sessions.manage", "admin.read"]):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")

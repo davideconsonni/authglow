@@ -7,7 +7,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr
 
-from authglow.api.dependencies import get_settings_dep
+from authglow.api.dependencies import (
+    UserStorage,
+    get_audit_service,
+    get_settings_dep,
+    get_user_storage,
+)
 from authglow.core.concurrency import named_lock
 from authglow.core.config import Settings
 from authglow.core.rate_limit import limiter
@@ -18,25 +23,13 @@ from authglow.models.user import User
 from authglow.services.audit import AuditService
 from authglow.services.password import PasswordValidator, hash_password_async
 from authglow.services.rbac import RBACService
-from authglow.services.user import UserService
-
-# Back-compat alias for Fase 21 transition window
-UserStorage = UserService
 
 router = APIRouter(prefix="/api/setup", tags=["Setup"])
 setup_security = HTTPBearer(auto_error=False)
 
 
-def get_user_storage() -> UserStorage:
-    return UserStorage()
-
-
 def get_rbac_service() -> RBACService:
     return RBACService()
-
-
-def get_audit_service() -> AuditService:
-    return AuditService()
 
 
 class CreateAdminRequest(BaseModel):
@@ -48,12 +41,12 @@ class CreateAdminRequest(BaseModel):
     last_name: Optional[str] = None
 
 
-@router.get("/check")
+@router.get("/check", response_model=None)
 @limiter.limit("20/minute")
 async def check_setup_needed(
     request: Request,
     storage: UserStorage = Depends(get_user_storage),
-):
+) -> dict:
     """Check if initial setup is needed."""
     try:
         user_count = await storage.count_users()
@@ -67,7 +60,7 @@ async def check_setup_needed(
     }
 
 
-@router.post("/create-admin")
+@router.post("/create-admin", response_model=None)
 @limiter.limit("5/minute")
 async def create_admin_user(
     request: Request,
@@ -77,7 +70,7 @@ async def create_admin_user(
     storage: UserStorage = Depends(get_user_storage),
     rbac: RBACService = Depends(get_rbac_service),
     audit: AuditService = Depends(get_audit_service),
-):
+) -> dict:
     """Create the initial administrator user.
 
     Requires a one-time setup token in the Authorization header

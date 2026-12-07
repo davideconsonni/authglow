@@ -9,10 +9,13 @@ refuses the deprecated ``implicit`` grant.
 Context: implicit grant removal, OAuth 2.0 Security BCP §2.1.2.
 """
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+
+from authglow.api.dependencies import get_oauth2_client_storage
+from authglow.api.oauth_shared import get_audit_service
 
 
 def _build_test_app(oidc_router) -> FastAPI:
@@ -245,7 +248,6 @@ class TestDynamicClientRegistrationRejectsImplicit:
         return audit
 
     def test_dcr_rejects_implicit_grant(self, test_settings):
-        from authglow.api import oidc as oidc_module
         from authglow.api.oidc import router
 
         storage = self._build_mock_storage()
@@ -254,19 +256,17 @@ class TestDynamicClientRegistrationRejectsImplicit:
         app = _build_test_app(router)
         client = TestClient(app)
 
-        with (
-            patch.object(oidc_module, "OAuth2ClientStorage", return_value=storage),
-            patch.object(oidc_module, "AuditService", return_value=audit),
-        ):
-            response = client.post(
-                "/oauth2/register",
-                json={
-                    "redirect_uris": ["https://example.com/callback"],
-                    "client_name": "Legacy Implicit Client",
-                    "grant_types": ["implicit"],
-                    "token_endpoint_auth_method": "none",
-                },
-            )
+        app.dependency_overrides[get_oauth2_client_storage] = lambda: storage
+        app.dependency_overrides[get_audit_service] = lambda: audit
+        response = client.post(
+            "/oauth2/register",
+            json={
+                "redirect_uris": ["https://example.com/callback"],
+                "client_name": "Legacy Implicit Client",
+                "grant_types": ["implicit"],
+                "token_endpoint_auth_method": "none",
+            },
+        )
 
         assert response.status_code == 400, response.text
         detail = response.json().get("detail", "")
@@ -277,7 +277,6 @@ class TestDynamicClientRegistrationRejectsImplicit:
         storage.create_client.assert_not_called()
 
     def test_dcr_accepts_authorization_code_only(self, test_settings):
-        from authglow.api import oidc as oidc_module
         from authglow.api.oidc import router
 
         storage = self._build_mock_storage()
@@ -286,19 +285,17 @@ class TestDynamicClientRegistrationRejectsImplicit:
         app = _build_test_app(router)
         client = TestClient(app)
 
-        with (
-            patch.object(oidc_module, "OAuth2ClientStorage", return_value=storage),
-            patch.object(oidc_module, "AuditService", return_value=audit),
-        ):
-            response = client.post(
-                "/oauth2/register",
-                json={
-                    "redirect_uris": ["https://example.com/callback"],
-                    "client_name": "Modern AuthCode Client",
-                    "grant_types": ["authorization_code"],
-                    "token_endpoint_auth_method": "client_secret_basic",
-                },
-            )
+        app.dependency_overrides[get_oauth2_client_storage] = lambda: storage
+        app.dependency_overrides[get_audit_service] = lambda: audit
+        response = client.post(
+            "/oauth2/register",
+            json={
+                "redirect_uris": ["https://example.com/callback"],
+                "client_name": "Modern AuthCode Client",
+                "grant_types": ["authorization_code"],
+                "token_endpoint_auth_method": "client_secret_basic",
+            },
+        )
 
         assert response.status_code == 201, response.text
         body = response.json()

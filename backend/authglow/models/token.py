@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 from authglow.core.datetime import utcnow
+from authglow.core.json_types import JsonDict
 
 
 class Token(BaseModel):
@@ -43,13 +44,13 @@ class TokenData(BaseModel):
     # T.3 / RFC 9449 / RFC 7800: ``cnf`` confirmation claim binds the
     # token to a specific key. Present for DPoP-bound tokens
     # (e.g. ``{"jkt": "<thumbprint>"}``). ``None`` for legacy bearer.
-    cnf: Optional[Dict[str, Any]] = None
+    cnf: Optional[JsonDict] = None
     # All other claims emitted by the claim policy land here as
     # a free-form dict so the consumer (resource server, UI)
     # can iterate over them without the JWT layer having to
     # model each one. Reserved claims (iss, sub, exp, ...) are
     # kept on the typed fields above and never duplicated.
-    extra_claims: Optional[Dict[str, Any]] = None
+    extra_claims: Optional[JsonDict] = None
 
 
 class AuthorizationCode(BaseModel):
@@ -82,7 +83,7 @@ class AuthorizationCode(BaseModel):
     # ``/oauth2/userinfo`` endpoint applies the ``userinfo``
     # portion. ``None`` when the client did not send a
     # ``claims`` parameter (the legacy / common case).
-    requested_claims: Optional[Dict[str, Any]] = None
+    requested_claims: Optional[JsonDict] = None
 
 
 class DeviceAuthorization(BaseModel):

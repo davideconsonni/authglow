@@ -1,16 +1,13 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
-import { Shield, Loader2, LogIn } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { api } from '../lib/api'
 import { ROUTES } from '../lib/constants'
 import { useAuth } from '../hooks/useAuth'
 import { useDemoMeta } from '../hooks/useDemoMeta'
 import { ConsentScreen } from '../components/oauth/ConsentScreen'
-import { FederationLoginButtons } from '../components/auth/FederationLoginButtons'
-import { PasskeyLoginButton } from '../components/auth/PasskeyLoginButton'
-import { Banner } from '../components/shared/Banner'
-import { ThemeSwitcher } from '../components/shared/ThemeSwitcher'
-import { brandingStyle } from '../lib/clientBranding'
+import { AuthorizeLoginCard } from './AuthorizeLoginCard'
+import { NEUTRAL_CSS } from './oauthAuthorizeStyles'
 
 interface ClientInfo {
   client_name: string
@@ -45,172 +42,6 @@ type Phase = 'loading' | 'login' | 'consent'
 
 // Login phase follows the ACTIVE theme (the IdP's house); client branding
 // (--brand-*) only overrides individual properties when configured.
-const NEUTRAL_CSS = `
-.authglow-authorize {
-  position: relative;
-  --radius: var(--brand-radius, 14px);
-  --font-family: var(--brand-font, 'Inter', 'Segoe UI', 'Roboto', sans-serif);
-  --bg-page: var(--color-bg-primary);
-  --bg-surface: var(--brand-surface, var(--color-surface-1));
-  --text-primary: var(--color-text-primary);
-  --text-secondary: var(--color-text-secondary);
-  --text-muted: var(--color-text-muted);
-  --border-color: var(--color-surface-2);
-  --brand-color: var(--brand-primary, var(--color-brand-accent));
-  --brand-hover: color-mix(in srgb, var(--brand-color) 84%, #000);
-  --brand-fg: var(--brand-text, #FFFFFF);
-  --brand-shadow: color-mix(in srgb, var(--brand-color) 25%, transparent);
-  --error-color: var(--color-semantic-error);
-  --error-bg: color-mix(in srgb, var(--color-semantic-error) 8%, transparent);
-  --ring-color: color-mix(in srgb, var(--brand-color) 20%, transparent);
-  --transition: 150ms ease;
-  display: flex;
-  min-height: 100vh;
-  align-items: center;
-  justify-content: center;
-  background: var(--bg-page);
-  padding: 2rem;
-  font-family: var(--font-family);
-  color: var(--text-primary);
-}
-.authglow-authorize * { box-sizing: border-box; }
-.authglow-authorize .login-card {
-  width: 100%;
-  max-width: 28rem;
-}
-.authglow-authorize .login-logo-area {
-  text-align: center;
-  margin-bottom: 1.5rem;
-}
-.authglow-authorize .login-logo-img {
-  height: 64px;
-  width: 64px;
-  border-radius: 12px;
-  object-fit: contain;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-color);
-  display: inline-block;
-}
-.authglow-authorize .login-logo-icon {
-  display: inline-flex;
-  height: 56px;
-  width: 56px;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--brand-color) 8%, transparent);
-  border: 1px solid color-mix(in srgb, var(--brand-color) 16%, transparent);
-  color: var(--brand-color);
-}
-.authglow-authorize .login-title {
-  font-size: 1.25rem;
-  font-weight: 700;
-  color: var(--text-primary);
-  text-align: center;
-}
-.authglow-authorize .login-subtitle {
-  margin-top: 0.5rem;
-  font-size: 0.875rem;
-  color: var(--text-muted);
-  text-align: center;
-}
-.authglow-authorize .login-app-name {
-  color: var(--brand-color);
-  font-weight: 600;
-}
-.authglow-authorize .login-app-desc {
-  margin-top: 0.25rem;
-  font-size: 0.75rem;
-  color: var(--text-muted);
-  text-align: center;
-}
-.authglow-authorize .login-error {
-  margin-bottom: 1rem;
-  padding: 0.75rem 1rem;
-  border-radius: var(--radius);
-  border: 1px solid color-mix(in srgb, var(--error-color) 30%, transparent);
-  background: var(--error-bg);
-  color: var(--error-color);
-  font-size: 0.875rem;
-}
-.authglow-authorize .login-form-card {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius);
-  padding: 1.5rem;
-  margin-bottom: 1rem;
-}
-.authglow-authorize .login-field {
-  margin-bottom: 1rem;
-}
-.authglow-authorize .login-field:last-child { margin-bottom: 0; }
-.authglow-authorize .login-label {
-  display: block;
-  margin-bottom: 0.375rem;
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: var(--text-secondary);
-}
-.authglow-authorize .login-input {
-  width: 100%;
-  padding: 0.625rem 1rem;
-  border-radius: var(--radius);
-  border: 1px solid var(--border-color);
-  background: var(--bg-page);
-  color: var(--text-primary);
-  font-size: 0.875rem;
-  font-family: var(--font-family);
-  transition: border-color var(--transition), box-shadow var(--transition);
-}
-.authglow-authorize .login-input::placeholder { color: var(--text-muted); }
-.authglow-authorize .login-input:focus {
-  outline: none;
-  border-color: var(--brand-color);
-  box-shadow: 0 0 0 2px var(--ring-color);
-}
-.authglow-authorize .login-btn {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  padding: 0.75rem 1rem;
-  border-radius: var(--radius);
-  border: none;
-  background: var(--brand-color);
-  color: var(--brand-fg);
-  font-size: 0.875rem;
-  font-weight: 600;
-  font-family: var(--font-family);
-  cursor: pointer;
-  transition: all var(--transition);
-  box-shadow: 0 2px 8px var(--brand-shadow);
-}
-.authglow-authorize .login-btn:hover { background: var(--brand-hover); transform: scale(1.02); }
-.authglow-authorize .login-btn:active { transform: scale(0.98); }
-.authglow-authorize .login-btn:disabled { cursor: not-allowed; opacity: 0.5; transform: none; }
-.authglow-authorize .login-error-block {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius);
-  padding: 1.5rem;
-  text-align: center;
-}
-.authglow-authorize .login-error-block p { color: var(--error-color); font-size: 0.875rem; }
-.authglow-authorize .login-spinner {
-  display: flex;
-  min-height: 100vh;
-  align-items: center;
-  justify-content: center;
-}
-.authglow-authorize .login-spin {
-  animation: authglow-spin 1s linear infinite;
-  width: 32px;
-  height: 32px;
-  color: var(--brand-color);
-}
-@keyframes authglow-spin { to { transform: rotate(360deg); } }
-`
 
 export function OAuthAuthorizePage() {
   const [searchParams] = useSearchParams()
@@ -461,150 +292,27 @@ export function OAuthAuthorizePage() {
   }
 
   return (
-    <>
-      <style>{NEUTRAL_CSS}</style>
-      <div className="authglow-authorize" style={brandingStyle(displayBranding)}>
-        <div className="absolute right-4 top-4 z-20">
-          <ThemeSwitcher size="sm" />
-        </div>
-        <div className="login-card">
-
-          <div className="login-logo-area">
-            {displayLogo ? (
-              <img
-                src={displayLogo}
-                alt={`${displayName} logo`}
-                className="login-logo-img"
-                onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
-              />
-            ) : (
-              <div className="login-logo-icon">
-                <Shield size={28} />
-              </div>
-            )}
-          </div>
-
-          <h1 className="login-title">Sign in to AuthGlow</h1>
-          <p className="login-subtitle">
-            <span className="login-app-name">{displayName}</span> wants to access your account.
-          </p>
-          {displayDescription && (
-            <p className="login-app-desc">{displayDescription}</p>
-          )}
-
-          {error && !error.includes('client_id') && (
-            <div role="alert" className="mb-4">
-              <Banner variant="error">{error}</Banner>
-            </div>
-          )}
-
-          {error && error.includes('client_id') ? (
-            <div className="login-error-block">
-              <p>{error}</p>
-            </div>
-          ) : (
-            <>
-              {meta.demo_mode && (
-                <div data-testid="demo-mode-banner" className="mb-4">
-                  <Banner variant="demo">
-                    {meta.demo_banner_text || 'Demo environment — accounts and data are reset on every server restart.'}
-                  </Banner>
-                </div>
-              )}
-              {meta.demo_mode && meta.demo_user_email && meta.demo_user_password && (
-                <div
-                  data-testid="demo-credentials"
-                  role="button"
-                  tabIndex={0}
-                  title="Click to fill credentials"
-                  aria-label="Click to fill demo credentials into the sign-in form"
-                  onClick={() => {
-                    setEmail(meta.demo_user_email || '')
-                    setPassword(meta.demo_user_password || '')
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault()
-                      setEmail(meta.demo_user_email || '')
-                      setPassword(meta.demo_user_password || '')
-                    }
-                  }}
-                  className="mb-4 cursor-pointer rounded-xl border border-surface-2 bg-surface-1/50 px-4 py-3 text-sm transition-colors hover:border-brand-accent/30 hover:bg-surface-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/30"
-                >
-                  <p className="mb-1 font-semibold text-text-primary">Demo credentials <span className="font-normal text-text-muted">— click to fill</span></p>
-                  <p className="break-all font-mono text-xs text-text-secondary">
-                    <span className="text-text-muted">Email: </span>{meta.demo_user_email}
-                  </p>
-                  <p className="mt-0.5 break-all font-mono text-xs text-text-secondary">
-                    <span className="text-text-muted">Password: </span>{meta.demo_user_password}
-                  </p>
-                </div>
-              )}
-              <form onSubmit={handleLogin}>
-                <div className="login-form-card">
-                  <div className="login-field">
-                    <label htmlFor="oauth-email" className="login-label">Email</label>
-                    <input
-                      id="oauth-email"
-                      type="email"
-                      value={email}
-                      onChange={(e) => {
-                        setEmail(e.target.value)
-                      }}
-                      placeholder="admin@authglow.local"
-                      autoFocus
-                      autoComplete="email"
-                      required
-                      className="login-input"
-                    />
-                  </div>
-
-                  <div className="login-field">
-                    <label htmlFor="oauth-password" className="login-label">Password</label>
-                    <input
-                      id="oauth-password"
-                      type="password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Enter your password"
-                      autoComplete="current-password"
-                      required
-                      className="login-input"
-                    />
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={loading || !email || !password}
-                  className="login-btn"
-                >
-                  {loading ? <Loader2 size={16} className="login-spin" /> : <LogIn size={16} />}
-                  Sign In & Continue
-                </button>
-              </form>
-            </>
-          )}
-
-          <div className="mt-5 pt-4 border-t border-surface-2">
-            <PasskeyLoginButton />
-          </div>
-
-          <FederationLoginButtons
-            context="oauth2"
-            oauth2Context={{
-              client_id: clientId,
-              oauth_redirect_uri: redirectUri,
-              scope,
-              app_state: state,
-              code_challenge: codeChallenge,
-              code_challenge_method: codeChallengeMethod,
-              response_type: responseType,
-              oidc_nonce: nonce,
-            }}
-          />
-        </div>
-      </div>
-    </>
+    <AuthorizeLoginCard
+      displayLogo={displayLogo ?? null}
+      displayName={displayName}
+      displayDescription={displayDescription ?? null}
+      displayBranding={displayBranding ?? null}
+      error={error}
+      meta={meta}
+      email={email}
+      setEmail={setEmail}
+      password={password}
+      setPassword={setPassword}
+      loading={loading}
+      onSubmit={handleLogin}
+      clientId={clientId}
+      redirectUri={redirectUri}
+      scope={scope}
+      appState={state}
+      codeChallenge={codeChallenge}
+      codeChallengeMethod={codeChallengeMethod}
+      responseType={responseType}
+      nonce={nonce}
+    />
   )
 }

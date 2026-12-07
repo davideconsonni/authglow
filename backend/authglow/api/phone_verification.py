@@ -2,12 +2,12 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from authglow.api.auth import get_current_user
+from authglow.api.dependencies import get_audit_service
+from authglow.api.oauth_shared import get_current_user
 from authglow.core.rate_limit import limiter
 from authglow.models.audit_events import AuditEventType
 from authglow.models.phone_verification import PhoneCodeRequest, PhoneVerifyRequest
 from authglow.models.user import User
-from authglow.services.audit import AuditService
 from authglow.services.phone_verification import PhoneVerificationService
 
 router = APIRouter(prefix="/api/phone", tags=["Phone Verification"])
@@ -16,11 +16,6 @@ router = APIRouter(prefix="/api/phone", tags=["Phone Verification"])
 def get_phone_verification_service() -> PhoneVerificationService:
     """Get phone verification service instance."""
     return PhoneVerificationService()
-
-
-def get_audit_service() -> AuditService:
-    """Get audit service instance."""
-    return AuditService()
 
 
 @router.post("/request")

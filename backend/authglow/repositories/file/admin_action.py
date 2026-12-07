@@ -25,8 +25,9 @@ the fsspec filesystem from ``Settings.storage_backend``, and
 creation in a backend-agnostic way.
 """
 
-from typing import Any, Dict, List, Optional, Tuple
+from typing import List, Optional, Tuple
 
+from authglow.core.json_types import JsonDict
 from authglow.repositories.file.base import BaseFileRepository
 from authglow.repositories.protocols import AdminActionRepository, Record
 
@@ -67,7 +68,7 @@ class FileAdminActionRepository(BaseFileRepository, AdminActionRepository):
         action_type: str,
         target_user_id: str,
         target_user_email: Optional[str] = None,
-        details: Optional[Dict[str, Any]] = None,
+        details: Optional[JsonDict] = None,
         ip_address: Optional[str] = None,
     ) -> None:
         """Append a new admin-action record.

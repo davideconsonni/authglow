@@ -19,10 +19,9 @@ from fastapi import HTTPException
 
 from authglow.api import admin as admin_mod
 from authglow.api import admin_consents as admin_consents_mod
-from authglow.api import admin_keys as admin_keys_mod
+from authglow.api import admin_helpers as admin_helpers_mod
 from authglow.api import admin_services as admin_services_mod
 from authglow.api import admin_sessions as admin_sessions_mod
-from authglow.api import admin_helpers as admin_helpers_mod
 from authglow.services.admin_action import AdminActionService
 from authglow.services.device_auth import DeviceAuthorizationService
 from authglow.services.security_event import SecurityEventService
@@ -81,18 +80,27 @@ def _audit():
 
 class TestAdminDependencyFactories:
     def test_get_user_storage(self):
-        with patch.object(admin_services_mod, "UserStorage", return_value="storage") as ctor:
-            assert admin_services_mod.get_user_storage() == "storage"
+        from authglow.api import dependencies
+
+        assert admin_services_mod.get_user_storage is dependencies.get_user_storage
+        with patch.object(dependencies, "UserStorage", return_value="storage") as ctor:
+            assert dependencies.get_user_storage() == "storage"
             ctor.assert_called_once_with()
 
     def test_get_audit_service(self):
-        with patch.object(admin_services_mod, "AuditService", return_value="audit") as ctor:
-            assert admin_services_mod.get_audit_service() == "audit"
+        from authglow.api import dependencies
+
+        assert admin_services_mod.get_audit_service is dependencies.get_audit_service
+        with patch.object(dependencies, "AuditService", return_value="audit") as ctor:
+            assert dependencies.get_audit_service() == "audit"
             ctor.assert_called_once_with()
 
     def test_get_mfa_service(self):
-        with patch.object(admin_services_mod, "MFAService", return_value="mfa") as ctor:
-            assert admin_services_mod.get_mfa_service() == "mfa"
+        from authglow.api import dependencies
+
+        assert admin_services_mod.get_mfa_service is dependencies.get_mfa_service
+        with patch.object(dependencies, "MFAService", return_value="mfa") as ctor:
+            assert dependencies.get_mfa_service() == "mfa"
             ctor.assert_called_once_with()
 
     def test_get_passkey_service_uses_settings(self):
@@ -548,15 +556,16 @@ class TestJwkKeys:
             side_effect=lambda kid: {"k1": valid_pem, "k2": b"not-a-pem"}.get(kid)
         )
         with (
-            patch.object(
-                admin_keys_mod, "get_jwt_service", new=AsyncMock(return_value=self._jwt_service())
-            ),
             patch(
                 "authglow.repositories.dependencies.get_keystore_repository",
                 return_value=keystore,
             ),
         ):
-            out = await admin_mod.get_jwk_keys(current_user=_admin())
+            out = await admin_mod.get_jwk_keys(
+                current_user=_admin(),
+                settings=MagicMock(),
+                jwt_service=self._jwt_service(),
+            )
 
         assert out["active_kid"] == "k2"
         assert [k["kid"] for k in out["keys"]] == ["k2", "k1", "k3"]

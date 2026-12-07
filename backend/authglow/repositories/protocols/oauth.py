@@ -4,8 +4,9 @@ Part of :mod:`authglow.repositories.protocols`; the package
 __init__ re-exports everything so callers keep one import site.
 """
 
-from typing import Any, Dict, List, Optional, Protocol, runtime_checkable
+from typing import Dict, List, Optional, Protocol, runtime_checkable
 
+from authglow.core.json_types import JsonDict
 from authglow.models.oauth_client import OAuth2Client
 from authglow.models.oauth_consent import OAuth2Consent
 from authglow.models.par import PushedAuthorizationRequest
@@ -279,7 +280,7 @@ class KeyStoreRepository(Protocol):
         the event loop on per-kid file reads (performance
         workstream Tier 1.8)."""
 
-    async def read_keyring_fresh(self) -> "Optional[Dict[str, Any]]":
+    async def read_keyring_fresh(self) -> "Optional[JsonDict]":
         """Read the raw keyring index (``keyring.json``) directly
         from the backend, bypassing any in-memory cache.
 

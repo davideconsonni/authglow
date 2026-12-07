@@ -27,7 +27,7 @@ class TestAuthAPIEndpointStructure:
     def test_token_endpoint_code_references_authorization_code(self):
         import inspect
 
-        from authglow.api.auth import token_endpoint
+        from authglow.api.oauth_token import token_endpoint
 
         source = inspect.getsource(token_endpoint)
         assert "authorization_code" in source
@@ -37,7 +37,7 @@ class TestAuthAPIEndpointStructure:
 
 class TestExtractBasicAuth:
     def test_extract_from_valid_basic_auth(self):
-        from authglow.api.auth import _extract_basic_auth
+        from authglow.api.oauth_helpers import _extract_basic_auth
 
         creds = base64.b64encode(b"myclientid:myclientsecret").decode()
         request = MagicMock()
@@ -47,7 +47,7 @@ class TestExtractBasicAuth:
         assert csec == "myclientsecret"
 
     def test_extract_from_basic_auth_with_colon_in_secret(self):
-        from authglow.api.auth import _extract_basic_auth
+        from authglow.api.oauth_helpers import _extract_basic_auth
 
         creds = base64.b64encode(b"myclientid:secret:with:colons").decode()
         request = MagicMock()
@@ -57,7 +57,7 @@ class TestExtractBasicAuth:
         assert csec == "secret:with:colons"
 
     def test_returns_none_for_missing_header(self):
-        from authglow.api.auth import _extract_basic_auth
+        from authglow.api.oauth_helpers import _extract_basic_auth
 
         request = MagicMock()
         request.headers.get.return_value = ""
@@ -66,7 +66,7 @@ class TestExtractBasicAuth:
         assert csec is None
 
     def test_returns_none_for_bearer_token_header(self):
-        from authglow.api.auth import _extract_basic_auth
+        from authglow.api.oauth_helpers import _extract_basic_auth
 
         request = MagicMock()
         request.headers.get.return_value = "Bearer sometoken"
@@ -75,7 +75,7 @@ class TestExtractBasicAuth:
         assert csec is None
 
     def test_returns_none_for_malformed_basic_auth(self):
-        from authglow.api.auth import _extract_basic_auth
+        from authglow.api.oauth_helpers import _extract_basic_auth
 
         creds = base64.b64encode(b"nocolonhere").decode()
         request = MagicMock()
@@ -85,7 +85,7 @@ class TestExtractBasicAuth:
         assert csec is None
 
     def test_returns_none_for_invalid_base64(self):
-        from authglow.api.auth import _extract_basic_auth
+        from authglow.api.oauth_helpers import _extract_basic_auth
 
         request = MagicMock()
         request.headers.get.return_value = "Basic !!!invalid!!!"
@@ -141,7 +141,7 @@ class TestTokenEndpointClientAuth:
         """C4: Confidential client MUST provide client_secret."""
         from fastapi import HTTPException
 
-        from authglow.api.auth import token_endpoint
+        from authglow.api.oauth_token import token_endpoint
 
         auth_code = self._make_auth_code()
         auth_code_used = auth_code.model_copy(update={"used": False})
@@ -176,6 +176,7 @@ class TestTokenEndpointClientAuth:
                 jwt_service=mock_jwt,
                 oauth2_service=oauth2_service,
                 refresh_token_service=mock_rt_service,
+                claim_policy_service=MagicMock(build_claims=AsyncMock(return_value={})),
             )
         assert exc_info.value.status_code == 401
         # RFC 6749 §5.2 envelope: ``detail`` carries the flat wire body.
@@ -188,7 +189,7 @@ class TestTokenEndpointClientAuth:
         """C4: Confidential client with wrong secret must be rejected."""
         from fastapi import HTTPException
 
-        from authglow.api.auth import token_endpoint
+        from authglow.api.oauth_token import token_endpoint
 
         auth_code = self._make_auth_code()
         auth_code_used = auth_code.model_copy(update={"used": False})
@@ -223,6 +224,7 @@ class TestTokenEndpointClientAuth:
                 jwt_service=mock_jwt,
                 oauth2_service=oauth2_service,
                 refresh_token_service=mock_rt_service,
+                claim_policy_service=MagicMock(build_claims=AsyncMock(return_value={})),
             )
         assert exc_info.value.status_code == 401
         detail = exc_info.value.detail
@@ -234,7 +236,7 @@ class TestTokenEndpointClientAuth:
         """C4: client_id must match the authorization code's client_id."""
         from fastapi import HTTPException
 
-        from authglow.api.auth import token_endpoint
+        from authglow.api.oauth_token import token_endpoint
 
         auth_code = self._make_auth_code(client_id="correct-client")
         auth_code_used = auth_code.model_copy(update={"used": False})
@@ -263,6 +265,7 @@ class TestTokenEndpointClientAuth:
                 jwt_service=mock_jwt,
                 oauth2_service=oauth2_service,
                 refresh_token_service=mock_rt_service,
+                claim_policy_service=MagicMock(build_claims=AsyncMock(return_value={})),
             )
         assert exc_info.value.status_code == 400
         detail = exc_info.value.detail
@@ -274,7 +277,7 @@ class TestTokenEndpointClientAuth:
         """C4: Missing client_id must be rejected."""
         from fastapi import HTTPException
 
-        from authglow.api.auth import token_endpoint
+        from authglow.api.oauth_token import token_endpoint
 
         auth_code = self._make_auth_code()
         auth_code_used = auth_code.model_copy(update={"used": False})
@@ -303,6 +306,7 @@ class TestTokenEndpointClientAuth:
                 jwt_service=mock_jwt,
                 oauth2_service=oauth2_service,
                 refresh_token_service=mock_rt_service,
+                claim_policy_service=MagicMock(build_claims=AsyncMock(return_value={})),
             )
         assert exc_info.value.status_code == 400
         detail = exc_info.value.detail
@@ -321,7 +325,7 @@ class TestTokenEndpointClientAuth:
         """
         from fastapi import HTTPException
 
-        from authglow.api.auth import token_endpoint
+        from authglow.api.oauth_token import token_endpoint
 
         auth_code = self._make_auth_code()
         auth_code_pkce = auth_code.model_copy(
@@ -363,6 +367,7 @@ class TestTokenEndpointClientAuth:
                 jwt_service=mock_jwt,
                 oauth2_service=oauth2_service,
                 refresh_token_service=mock_rt_service,
+                claim_policy_service=MagicMock(build_claims=AsyncMock(return_value={})),
             )
         assert exc_info.value.status_code == 400
         detail = exc_info.value.detail
@@ -374,7 +379,7 @@ class TestTokenEndpointClientAuth:
         """C4: Client credentials from HTTP Basic Auth should be accepted."""
         import hashlib
 
-        from authglow.api.auth import token_endpoint
+        from authglow.api.oauth_token import token_endpoint
 
         code_verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
         challenge_bytes = hashlib.sha256(code_verifier.encode()).digest()
@@ -459,6 +464,7 @@ class TestTokenEndpointClientAuth:
             jwt_service=mock_jwt,
             oauth2_service=oauth2_service,
             refresh_token_service=mock_rt_service,
+            claim_policy_service=MagicMock(build_claims=AsyncMock(return_value={})),
             audit_service=audit_mock,
         )
 
@@ -473,7 +479,8 @@ class TestInviteUserSetPasswordLink:
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
 
-        from authglow.api.auth import get_user_storage, router
+        from authglow.api.auth import router
+        from authglow.api.oauth_shared import get_user_storage
         from authglow.models.user import User
         from authglow.services.password import hash_password
 
@@ -520,7 +527,7 @@ class TestInviteUserSetPasswordLink:
         mock_api_key = MagicMock()
         mock_oauth2 = MagicMock()
 
-        from authglow.api.auth import (
+        from authglow.api.oauth_shared import (
             get_api_key_service,
             get_audit_service,
             get_oauth2_service,
@@ -538,7 +545,7 @@ class TestInviteUserSetPasswordLink:
     def test_invite_user_sends_set_password_link_not_temp_password(
         self, _invite_app, test_settings, jwt_service
     ):
-        from unittest.mock import AsyncMock, MagicMock, patch
+        from unittest.mock import AsyncMock, MagicMock
 
         from authglow.models.user import User
         from authglow.services.password import hash_password
@@ -589,30 +596,24 @@ class TestInviteUserSetPasswordLink:
             scopes=admin_user.scopes,
         )
 
-        with (
-            patch(
-                "authglow.api.auth.EmailVerificationService",
-                return_value=mock_verification,
-            ),
-            patch(
-                "authglow.api.auth.get_email_service",
-                return_value=mock_email,
-            ),
-            patch(
-                "authglow.api.auth.get_user_storage",
-                return_value=mock_storage,
-            ),
-        ):
-            response = _invite_app.post(
-                "/api/users/invite",
-                json={
-                    "email": "invited@test.com",
-                    "first_name": "Invited",
-                    "last_name": "User",
-                    "scopes": ["read"],
-                },
-                headers={"Authorization": f"Bearer {token}"},
-            )
+        from authglow.api.dependencies import get_email_verification_service
+        from authglow.services.email.factory import get_email_service
+
+        _invite_app.app.dependency_overrides[get_email_verification_service] = lambda: (
+            mock_verification
+        )
+        _invite_app.app.dependency_overrides[get_email_service] = lambda: mock_email
+
+        response = _invite_app.post(
+            "/api/users/invite",
+            json={
+                "email": "invited@test.com",
+                "first_name": "Invited",
+                "last_name": "User",
+                "scopes": ["read"],
+            },
+            headers={"Authorization": f"Bearer {token}"},
+        )
 
         assert response.status_code == 201
         assert "set_password_url" in captured_context, (
@@ -642,7 +643,7 @@ class TestInviteUserSetPasswordLink:
         assert code[4] == "-" and code[9] == "-", f"reset_code must be XXXX-XXXX-XXXX: {code!r}"
 
     def test_invited_user_gets_password_reset_token(self, _invite_app, test_settings, jwt_service):
-        from unittest.mock import AsyncMock, MagicMock, patch
+        from unittest.mock import AsyncMock, MagicMock
         from uuid import uuid4
 
         user_id = str(uuid4())
@@ -721,30 +722,30 @@ class TestInviteUserSetPasswordLink:
             scopes=admin_user.scopes,
         )
 
-        with (
-            patch(
-                "authglow.api.auth.EmailVerificationService",
-                return_value=mock_verification,
-            ),
-            patch(
-                "authglow.api.auth.get_email_service",
-                return_value=mock_email,
-            ),
-            patch(
-                "authglow.api.auth.PasswordResetService",
-                return_value=mock_reset_service,
-            ),
-        ):
-            response = _invite_app.post(
-                "/api/users/invite",
-                json={
-                    "email": email_addr,
-                    "first_name": "Flow",
-                    "last_name": "Test",
-                    "scopes": ["read"],
-                },
-                headers={"Authorization": f"Bearer {admin_token}"},
-            )
+        from authglow.api.dependencies import (
+            get_email_verification_service,
+            get_password_reset_service,
+        )
+        from authglow.services.email.factory import get_email_service
+
+        _invite_app.app.dependency_overrides[get_email_verification_service] = lambda: (
+            mock_verification
+        )
+        _invite_app.app.dependency_overrides[get_email_service] = lambda: mock_email
+        _invite_app.app.dependency_overrides[get_password_reset_service] = lambda: (
+            mock_reset_service
+        )
+
+        response = _invite_app.post(
+            "/api/users/invite",
+            json={
+                "email": email_addr,
+                "first_name": "Flow",
+                "last_name": "Test",
+                "scopes": ["read"],
+            },
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
 
         assert response.status_code == 201
 

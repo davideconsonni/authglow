@@ -401,20 +401,17 @@ class TestDeactivateSafewordFlow:
         resolve a previous test's settings (own tmp dir missed →
         user still active / bootstrap check bypassed).
         """
-        with patch(
-            "authglow.services.user_profile.get_settings", return_value=test_settings
+        with (
+            patch("authglow.services.user_profile.get_settings", return_value=test_settings),
+            patch("authglow.services.user.get_settings", return_value=test_settings),
         ):
-            with patch("authglow.services.user.get_settings", return_value=test_settings):
-                with patch(
-                    "authglow.api.user_profile.get_settings", return_value=test_settings
-                ):
-                    yield
+            yield
 
     def _client(self, test_settings, user):
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
 
-        from authglow.api.auth import get_current_user
+        from authglow.api.oauth_shared import get_current_user
         from authglow.api.user_profile import router
 
         app = FastAPI()

@@ -5,7 +5,7 @@ credentials presence, client authentication, grant registration,
 scopes, DPoP - is the one the conformance suite pins.
 """
 
-from typing import Any, Dict, Optional
+from typing import Optional
 
 from authglow.api.oauth_errors import (
     INVALID_CLIENT,
@@ -13,6 +13,7 @@ from authglow.api.oauth_errors import (
     INVALID_SCOPE,
     OAuth2Error,
 )
+from authglow.core.json_types import JsonDict
 from authglow.models.audit_events import AuditEventType
 from authglow.models.audit_metadata import ClientCredentialsMetadata
 from authglow.models.claim_policy import ClaimTarget
@@ -98,7 +99,7 @@ async def handle_client_credentials(
     # We re-load the client from storage to check the flag —
     # ``verify_client`` only returns a boolean.
     dpop_bound_client = await oauth2_service.client_storage.get_client(resolved_client_id)
-    cc_dpop_cnf: Optional[Dict[str, Any]] = None
+    cc_dpop_cnf: Optional[JsonDict] = None
     if dpop_bound_client is not None and getattr(dpop_bound_client, "dpop_bound", None) is True:
         cc_dpop_cnf = await require_dpop_proof_if_bound(dpop_bound_client, "POST", req.dpop_proof)
 
@@ -106,7 +107,7 @@ async def handle_client_credentials(
     # policy is consulted with ``user=None`` so RBAC and
     # USER_FIELD rules produce no value (no subject to look
     # up) — only STATIC and JWT_META rules can contribute.
-    claim_policy_service = ctx.claim_policy_factory()
+    claim_policy_service = ctx.claim_policy_service
     extra_claims = await claim_policy_service.build_claims(
         user=None,
         client_id=resolved_client_id,

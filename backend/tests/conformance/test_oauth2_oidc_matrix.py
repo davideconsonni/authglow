@@ -23,6 +23,13 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 from fastapi.testclient import TestClient
 
+from authglow.api.admin_services import get_refresh_token_service
+from authglow.api.dependencies import (
+    get_claim_policy_service,
+    get_oauth2_client_storage,
+    get_oidc_service,
+)
+
 OA_GAP = {}
 
 DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
@@ -54,6 +61,14 @@ def matrix_app(test_settings, storage, jwt_service, oauth2_service, mfa_service,
     from authglow.api import oauth2_advanced as adv_mod
     from authglow.api import oidc as oidc_mod
     from authglow.api.oauth_errors import register_oauth2_error_handler
+    from authglow.api.oauth_shared import (
+        get_audit_service,
+        get_mfa_service,
+        get_oauth2_service,
+        get_session_service,
+        get_user_storage,
+    )
+    from authglow.core.jwt_singleton import get_jwt_service
     from authglow.repositories.file.oauth_client import FileOAuth2ClientRepository
     from authglow.repositories.file.refresh_token import FileRefreshTokenRepository
     from authglow.repositories.file.token_blacklist import FileTokenBlacklistRepository
@@ -88,12 +103,12 @@ def matrix_app(test_settings, storage, jwt_service, oauth2_service, mfa_service,
     # the protocol surface the matrix pins — mount the advanced router too.
     app.include_router(adv_mod.router)
 
-    app.dependency_overrides[auth_mod.get_user_storage] = lambda: storage
-    app.dependency_overrides[auth_mod.get_oauth2_service] = lambda: oauth2_service
-    app.dependency_overrides[auth_mod.get_jwt_service] = lambda: jwt_service
-    app.dependency_overrides[auth_mod.get_mfa_service] = lambda: mfa_service
-    app.dependency_overrides[auth_mod.get_session_service] = lambda: session_service
-    app.dependency_overrides[auth_mod.get_audit_service] = lambda: mock_audit
+    app.dependency_overrides[get_user_storage] = lambda: storage
+    app.dependency_overrides[get_oauth2_service] = lambda: oauth2_service
+    app.dependency_overrides[get_jwt_service] = lambda: jwt_service
+    app.dependency_overrides[get_mfa_service] = lambda: mfa_service
+    app.dependency_overrides[get_session_service] = lambda: session_service
+    app.dependency_overrides[get_audit_service] = lambda: mock_audit
     # OA-104: the advanced router has its own factories — rebind them to
     # the same test-bound instances (never the process-global singletons).
     app.dependency_overrides[adv_mod.get_refresh_token_service] = lambda: refresh_svc
@@ -101,12 +116,16 @@ def matrix_app(test_settings, storage, jwt_service, oauth2_service, mfa_service,
     app.dependency_overrides[adv_mod.get_oauth2_service] = lambda: oauth2_service
     app.dependency_overrides[adv_mod.get_audit_service] = lambda: mock_audit
     app.dependency_overrides[adv_mod.get_user_storage] = lambda: storage
+    # CLEAN-23/D6: token endpoint and cookie session resolve these through
+    # the stable dependency keys, so no class patch in the router namespace.
+    app.dependency_overrides[get_refresh_token_service] = lambda: refresh_svc
+    app.dependency_overrides[get_claim_policy_service] = lambda: claim_policy
+    # OIDC discovery/userinfo and DCR resolve their services from the stable
+    # dependency keys too, so no class patch in the router namespace.
+    app.dependency_overrides[get_oidc_service] = lambda: oidc_service
+    app.dependency_overrides[get_oauth2_client_storage] = lambda: client_storage
 
     with ExitStack() as stack:
-        stack.enter_context(patch("authglow.api.oidc.get_settings", return_value=test_settings))
-        stack.enter_context(
-            patch("authglow.api.oauth2_advanced.get_settings", return_value=test_settings)
-        )
         stack.enter_context(
             patch("authglow.services.device_auth.get_settings", return_value=test_settings)
         )
@@ -119,26 +138,14 @@ def matrix_app(test_settings, storage, jwt_service, oauth2_service, mfa_service,
         stack.enter_context(
             patch("authglow.services.refresh_token.get_settings", return_value=test_settings)
         )
-        stack.enter_context(
-            patch("authglow.api.auth.ClaimPolicyService", return_value=claim_policy)
-        )
-        stack.enter_context(patch("authglow.api.oidc.OIDCService", return_value=oidc_service))
-        stack.enter_context(
-            patch("authglow.api.auth.RefreshTokenService", return_value=refresh_svc)
-        )
-        stack.enter_context(
-            patch("authglow.api.oidc.OAuth2ClientStorage", return_value=client_storage)
-        )
-        # OA-204: `logout_get` builds `OAuth2Service()` / `UserService()`
-        # directly (local imports, not Depends) — rebind the definition
-        # sites to the test-bound instances so GET-logout resolves
-        # clients/users from the per-test store, never prod data.
+        # OA-204: `logout_get` still builds `OAuth2Service()` / `UserService()`
+        # directly (local imports, not Depends) — rebind the definition sites
+        # to the test-bound instances so GET-logout resolves clients/users
+        # from the per-test store, never prod data.
         stack.enter_context(
             patch("authglow.services.oauth2.OAuth2Service", return_value=oauth2_service)
         )
         stack.enter_context(patch("authglow.services.user.UserService", return_value=storage))
-        stack.enter_context(patch("authglow.api.oidc.AuditService", return_value=mock_audit))
-        stack.enter_context(patch("authglow.api.oauth_shared.AuditService", return_value=mock_audit))
         stack.enter_context(
             patch(
                 "authglow.services.auth.token_blacklist.get_token_blacklist_repository",
@@ -517,7 +524,7 @@ class TestRFC6749AuthorizationCode:
         self, matrix_app, test_settings, storage, oauth2_service
     ):
         """OA-301: first-party redeem returns a standard `Token` + cookies, not `{'ok': True}`."""
-        from authglow.api.auth import _first_party_oauth_client
+        from authglow.api.oauth_helpers import _first_party_oauth_client
         from authglow.repositories.file.oauth_client import FileOAuth2ClientRepository
         from authglow.services.oauth_client import OAuth2ClientStorage
 
@@ -561,12 +568,14 @@ class TestRFC6749AuthorizationCode:
         self, matrix_app, test_settings, storage, oauth2_service, conf_confidential_basic_client
     ):
         """OA-305: every ACCESS_TOKEN_ISSUED carries `client_auth_method`."""
-        from authglow.api import auth as auth_mod
+        from authglow.api.oauth_shared import (
+            get_audit_service,
+        )
         from authglow.models.audit_events import AuditEventType
 
         mock_audit = MagicMock()
         mock_audit.log_event = AsyncMock()
-        matrix_app.app.dependency_overrides[auth_mod.get_audit_service] = lambda: mock_audit
+        matrix_app.app.dependency_overrides[get_audit_service] = lambda: mock_audit
 
         bundle = conf_confidential_basic_client
         user, _email = _make_user(test_settings, storage, ["openid", "read", "offline_access"])
@@ -783,12 +792,14 @@ class TestOAuth2CookieFlow:
         passes the grant gate, needs no DPoP proof (not bound), rotates,
         and logs the shared `ACCESS_TOKEN_REFRESHED` shape with family.
         """
-        from authglow.api import auth as auth_mod
+        from authglow.api.oauth_shared import (
+            get_audit_service,
+        )
         from authglow.models.audit_events import AuditEventType
 
         mock_audit = MagicMock()
         mock_audit.log_event = AsyncMock()
-        matrix_app.app.dependency_overrides[auth_mod.get_audit_service] = lambda: mock_audit
+        matrix_app.app.dependency_overrides[get_audit_service] = lambda: mock_audit
 
         user, _email = _make_user(test_settings, storage, ["openid", "read", "offline_access"])
         rt = _make_refresh_token(
@@ -855,9 +866,7 @@ class TestRFC7009Revocation:
         )
         assert res.status_code == 200, res.text
         assert res.json()["active"] is False
-        res = matrix_app.post(
-            "/oauth2/revoke", data={"token": "no-such-token"}, headers=basic
-        )
+        res = matrix_app.post("/oauth2/revoke", data={"token": "no-such-token"}, headers=basic)
         assert res.status_code == 200, res.text
         assert res.json() == {}
 
@@ -936,7 +945,9 @@ class TestOIDC:
         assert _sid(client_id, t2) != _sid(client_id, t1)
         assert _sid("other-client", t1) != _sid(client_id, t1)
 
-    def test_oidc_nonce_echoed(self, matrix_app, test_settings, storage, oauth2_service, conf_confidential_basic_client):
+    def test_oidc_nonce_echoed(
+        self, matrix_app, test_settings, storage, oauth2_service, conf_confidential_basic_client
+    ):
         """OA-402: a requested nonce is echoed verbatim in the ID token."""
         import jwt as pyjwt
 
@@ -965,7 +976,9 @@ class TestOIDC:
         payload = pyjwt.decode(res.json()["id_token"], options={"verify_signature": False})
         assert payload.get("nonce") == nonce
 
-    def test_oidc_nonce_absent_ok(self, matrix_app, test_settings, storage, oauth2_service, conf_confidential_basic_client):
+    def test_oidc_nonce_absent_ok(
+        self, matrix_app, test_settings, storage, oauth2_service, conf_confidential_basic_client
+    ):
         """OA-402: no nonce → flow completes, ID token carries no nonce claim.
 
         `nonce` is REQUIRED only for implicit/hybrid (OIDC Core §3.1.2.1);
@@ -1154,9 +1167,7 @@ class TestOIDC:
                 )
             )
         id_token = jwt_service.create_id_token(user.id, client_a.client_id, ["openid"], {})
-        hint_sid = jwt_service.decode_id_token(
-            id_token, expected_aud=client_a.client_id
-        ).sid
+        hint_sid = jwt_service.decode_id_token(id_token, expected_aud=client_a.client_id).sid
         res = matrix_app.get(
             "/oauth2/logout",
             params={

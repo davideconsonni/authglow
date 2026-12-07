@@ -13,6 +13,7 @@ import { RefreshCw, Ban, Loader2, Key, ExternalLink } from 'lucide-react'
 import { api } from '../../lib/api'
 import { API_URL } from '../../lib/constants'
 import { useApiQuery } from '../../hooks/useApi'
+import { queryKeys } from '../../lib/queryKeys'
 import { ConfirmDialog } from '../../components/shared/ConfirmDialog'
 import { RotateSecretDialog } from '../../components/admin/RotateSecretDialog'
 import { PageHeader } from '../../components/layout/PageHeader'
@@ -44,14 +45,14 @@ export function AdminJwkKeysPage() {
   const [rotateDialog, setRotateDialog] = useState(false)
 
   const { data, isLoading } = useApiQuery<JwkKey[] | { items?: JwkKey[]; keys?: JwkKey[] }>(
-    ['admin-jwk-keys'],
+    queryKeys.admin.jwkKeys,
     '/api/admin/jwk-keys',
   )
   const keys: JwkKey[] = Array.isArray(data) ? data : (data?.items || data?.keys || [])
 
   // Public JWKS status (same data clients see via /.well-known/jwks.json).
   const { data: jwksStatus } = useApiQuery<JwksStatus>(
-    ['jwks-status'],
+    queryKeys.admin.jwksStatus,
     '/oauth2/jwks/status',
   )
   const totalKeys = jwksStatus?.keys.length ?? 0
@@ -64,8 +65,8 @@ export function AdminJwkKeysPage() {
   // so refetching only the admin list would leave the card frozen.
   const refreshAll = () =>
     Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['admin-jwk-keys'] }),
-      queryClient.invalidateQueries({ queryKey: ['jwks-status'] }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin.jwkKeys }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin.jwksStatus }),
     ])
 
   // The destructive POST now runs from inside the dialog (which

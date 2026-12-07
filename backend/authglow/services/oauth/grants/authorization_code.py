@@ -14,7 +14,7 @@ service does not build HTTP responses.
 import base64
 import hashlib
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import List, Optional
 
 from authglow.api.oauth_errors import (
     INVALID_CLIENT,
@@ -23,6 +23,7 @@ from authglow.api.oauth_errors import (
     INVALID_SCOPE,
     OAuth2Error,
 )
+from authglow.core.json_types import JsonDict
 from authglow.models.audit_events import AuditEventType
 from authglow.models.audit_metadata import (
     AuthorizationCodeMetadata,
@@ -55,7 +56,7 @@ class _Redemption:
     code: str
     auth_code: AuthorizationCode
     oauth_client: OAuth2Client
-    dpop_cnf: Optional[Dict[str, Any]]
+    dpop_cnf: Optional[JsonDict]
     resolved_client_id: str
 
 
@@ -268,7 +269,7 @@ async def _issue_tokens(
     # client has none) is consulted to build the extra
     # claims — see ``services/claim_policy.py`` for the
     # namespacing rules per OIDC §5.1.2.
-    claim_policy_service = ctx.claim_policy_factory()
+    claim_policy_service = ctx.claim_policy_service
     extra_claims = await claim_policy_service.build_claims(
         user,
         client_id=auth_code.client_id,

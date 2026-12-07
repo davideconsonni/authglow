@@ -1,5 +1,6 @@
+from unittest.mock import AsyncMock, MagicMock, patch
+
 import pytest
-from unittest.mock import patch, AsyncMock, MagicMock
 
 
 def _make_admin_user():
@@ -27,9 +28,10 @@ def _make_test_user(user_id, email):
 
 
 def _make_token(token_id, user_id, client_id="test-client"):
-    from authglow.models.refresh_token import RefreshToken
-    from authglow.core.datetime import utcnow
     from datetime import timedelta
+
+    from authglow.core.datetime import utcnow
+    from authglow.models.refresh_token import RefreshToken
 
     return RefreshToken(
         token_id=token_id,
@@ -58,6 +60,7 @@ def _mock_services(page_tokens, total_matching):
 class TestGetActiveSessions:
     def test_returns_empty_when_no_tokens(self):
         import asyncio
+
         from authglow.api.admin import get_active_sessions
 
         mock_rt_svc, mock_user_svc = _mock_services([], 0)
@@ -83,6 +86,7 @@ class TestGetActiveSessions:
 
     def test_returns_active_refresh_tokens(self):
         import asyncio
+
         from authglow.api.admin import get_active_sessions
 
         token = _make_token("t1", "session-user-1")
@@ -112,6 +116,7 @@ class TestGetActiveSessions:
 
     def test_excludes_revoked_tokens(self):
         import asyncio
+
         from authglow.api.admin import get_active_sessions
 
         # Token already handled by the service (active_only=True),
@@ -138,6 +143,7 @@ class TestGetActiveSessions:
 
     def test_email_filter_resolves_and_filters(self):
         import asyncio
+
         from authglow.api.admin import get_active_sessions
 
         token_b = _make_token("t3b", "session-user-3b")
@@ -171,6 +177,7 @@ class TestGetActiveSessions:
 
     def test_email_not_found_returns_empty(self):
         import asyncio
+
         from authglow.api.admin import get_active_sessions
 
         mock_user_svc = AsyncMock()
@@ -192,6 +199,7 @@ class TestGetActiveSessions:
 
     def test_pagination_offset_and_limit(self):
         import asyncio
+
         from authglow.api.admin import get_active_sessions
 
         tokens = [_make_token(f"t4-{i}", f"user-pag-{i}") for i in range(10)]
@@ -249,6 +257,7 @@ class TestGetActiveSessions:
 
     def test_total_sessions_reflects_filter_count(self):
         import asyncio
+
         from authglow.api.admin import get_active_sessions
 
         tokens = [_make_token(f"t5-{i}", f"user-total-{i}") for i in range(5)]
@@ -276,6 +285,7 @@ class TestGetActiveSessions:
 class TestGetUserSessions:
     def test_returns_sessions_for_specific_user(self):
         import asyncio
+
         from authglow.api.admin import get_user_sessions
 
         token = _make_token("us-t1", "specific-user")
@@ -300,6 +310,7 @@ class TestGetUserSessions:
 
     def test_returns_empty_when_no_sessions(self):
         import asyncio
+
         from authglow.api.admin import get_user_sessions
 
         mock_rt_svc = AsyncMock()
@@ -320,6 +331,7 @@ class TestGetUserSessions:
 
     def test_pagination(self):
         import asyncio
+
         from authglow.api.admin import get_user_sessions
 
         tokens = [_make_token(f"us-pag-{i}", "pag-user") for i in range(10)]
@@ -345,6 +357,7 @@ class TestGetUserSessions:
 class TestRevokeAllUserSessions:
     def test_revokes_all_sessions(self):
         import asyncio
+
         from authglow.api.admin import revoke_all_user_sessions
 
         mock_rt_svc = AsyncMock()
@@ -375,8 +388,10 @@ class TestRevokeAllUserSessions:
 
     def test_returns_404_when_user_not_found(self):
         import asyncio
-        from authglow.api.admin import revoke_all_user_sessions
+
         from fastapi import HTTPException
+
+        from authglow.api.admin import revoke_all_user_sessions
 
         mock_user_svc = AsyncMock()
         mock_user_svc.get_user = AsyncMock(return_value=None)
@@ -398,8 +413,10 @@ class TestRevokeAllUserSessions:
 class TestDisableUserMFA:
     def test_disables_mfa_and_preserves_backup_codes(self):
         import asyncio
+
         from fastapi import BackgroundTasks
         from starlette.requests import Request
+
         from authglow.api.admin import disable_user_mfa
 
         mock_storage = AsyncMock()
@@ -424,20 +441,18 @@ class TestDisableUserMFA:
         )
         background_tasks = BackgroundTasks()
 
-        with (
-            patch("authglow.api.admin_users.SecurityNotificationService"),
-        ):
-            result = asyncio.get_event_loop().run_until_complete(
-                disable_user_mfa(
-                    request=request,
-                    user_id="mfa-target",
-                    background_tasks=background_tasks,
-                    current_user=_make_admin_user(),
-                    storage=mock_storage,
-                    audit_service=audit_svc,
-                    mfa_service=mfa_svc,
-                )
+        result = asyncio.get_event_loop().run_until_complete(
+            disable_user_mfa(
+                request=request,
+                user_id="mfa-target",
+                background_tasks=background_tasks,
+                current_user=_make_admin_user(),
+                storage=mock_storage,
+                audit_service=audit_svc,
+                mfa_service=mfa_svc,
+                security_notifications=MagicMock(),
             )
+        )
 
         assert result["message"] == "MFA disabled successfully"
         assert mock_user.mfa_enabled is False
@@ -447,10 +462,13 @@ class TestDisableUserMFA:
         mfa_svc.delete_backup_codes.assert_not_called()
         # VAPT-056: user-facing disabled alert scheduled.
         assert len(background_tasks.tasks) == 1
+
     def test_returns_404_when_user_not_found(self):
         import asyncio
-        from authglow.api.admin import disable_user_mfa
+
         from fastapi import BackgroundTasks, HTTPException
+
+        from authglow.api.admin import disable_user_mfa
 
         mock_storage = AsyncMock()
         mock_storage.get_user = AsyncMock(return_value=None)
@@ -472,8 +490,10 @@ class TestDisableUserMFA:
 
     def test_returns_400_when_mfa_not_enabled(self):
         import asyncio
-        from authglow.api.admin import disable_user_mfa
+
         from fastapi import BackgroundTasks, HTTPException
+
+        from authglow.api.admin import disable_user_mfa
 
         mock_storage = AsyncMock()
         mock_user = _make_test_user("no-mfa", "nomfa@test.io")
@@ -501,8 +521,10 @@ class TestResetUserMFANotification:
 
     def test_reset_mfa_logs_audit_and_schedules_alert(self):
         import asyncio
+
         from fastapi import BackgroundTasks
         from starlette.requests import Request
+
         from authglow.api.admin import reset_user_mfa
 
         mock_storage = AsyncMock()
@@ -532,7 +554,6 @@ class TestResetUserMFANotification:
         mock_security_event.record_event = AsyncMock()
 
         with (
-            patch("authglow.api.admin_users.SecurityNotificationService"),
             patch(
                 "authglow.services.admin_action.AdminActionService",
                 return_value=mock_admin_action,
@@ -551,6 +572,7 @@ class TestResetUserMFANotification:
                     storage=mock_storage,
                     audit_service=audit_svc,
                     mfa_service=mfa_svc,
+                    security_notifications=MagicMock(),
                 )
             )
 
@@ -572,6 +594,7 @@ class TestResetUserMFANotification:
 class TestRegenerateUserBackupCodes:
     def test_regenerates_and_returns_codes(self):
         import asyncio
+
         from authglow.api.admin import regenerate_user_backup_codes
 
         mock_storage = AsyncMock()
@@ -604,8 +627,10 @@ class TestRegenerateUserBackupCodes:
 
     def test_returns_404_when_user_not_found(self):
         import asyncio
-        from authglow.api.admin import regenerate_user_backup_codes
+
         from fastapi import HTTPException
+
+        from authglow.api.admin import regenerate_user_backup_codes
 
         mock_storage = AsyncMock()
         mock_storage.get_user = AsyncMock(return_value=None)
@@ -627,6 +652,7 @@ class TestRegenerateUserBackupCodes:
 class TestGetUserLoginHistory:
     def test_returns_login_history(self):
         import asyncio
+
         from authglow.api.admin import get_user_login_history
 
         mock_storage = AsyncMock()
@@ -683,8 +709,10 @@ class TestGetUserLoginHistory:
 
     def test_returns_404_when_user_not_found(self):
         import asyncio
-        from authglow.api.admin import get_user_login_history
+
         from fastapi import HTTPException
+
+        from authglow.api.admin import get_user_login_history
 
         mock_storage = AsyncMock()
         mock_storage.get_user = AsyncMock(return_value=None)
@@ -706,6 +734,7 @@ class TestGetUserLoginHistory:
 class TestGetUserSecurityEvents:
     def test_returns_security_events(self):
         import asyncio
+
         from authglow.api.admin import get_user_security_events
 
         mock_storage = AsyncMock()
@@ -759,8 +788,10 @@ class TestGetUserSecurityEvents:
 
     def test_returns_404_when_user_not_found(self):
         import asyncio
-        from authglow.api.admin import get_user_security_events
+
         from fastapi import HTTPException
+
+        from authglow.api.admin import get_user_security_events
 
         mock_storage = AsyncMock()
         mock_storage.get_user = AsyncMock(return_value=None)
@@ -782,8 +813,8 @@ class TestGetUserSecurityEvents:
 class TestGetUserOAuthConsents:
     def test_returns_oauth_consents(self):
         import asyncio
+
         from authglow.api.admin import get_user_oauth_consents
-        from authglow.services.oauth_consent import OAuth2ConsentService
         from authglow.core.datetime import utcnow
 
         mock_storage = AsyncMock()
@@ -834,8 +865,10 @@ class TestGetUserOAuthConsents:
 
     def test_returns_404_when_user_not_found(self):
         import asyncio
-        from authglow.api.admin import get_user_oauth_consents
+
         from fastapi import HTTPException
+
+        from authglow.api.admin import get_user_oauth_consents
 
         mock_storage = AsyncMock()
         mock_storage.get_user = AsyncMock(return_value=None)
@@ -855,6 +888,7 @@ class TestGetUserOAuthConsents:
 class TestCreateUser:
     def test_creates_user_with_password(self):
         import asyncio
+
         from authglow.api.admin import create_user
         from authglow.models.user import UserCreate
 
@@ -878,25 +912,22 @@ class TestCreateUser:
         async def fake_hash_async(pw):
             return fake_hash(pw)
 
-        with (
-            patch("authglow.api.admin_users.hash_password_async", side_effect=fake_hash_async),
-            patch("authglow.api.admin_users.EmailVerificationService") as mock_ver_svc,
-        ):
-            mock_ver = AsyncMock()
-            mock_ver.create_verification_token = AsyncMock(
-                return_value=MagicMock(verification_code="ABCD-EFGH-JKMN")
-            )
-            mock_ver.send_verification_email = AsyncMock(return_value=True)
-            mock_ver_svc.return_value = mock_ver
+        mock_ver = AsyncMock()
+        mock_ver.create_verification_token = AsyncMock(
+            return_value=MagicMock(verification_code="ABCD-EFGH-JKMN")
+        )
+        mock_ver.send_verification_email = AsyncMock(return_value=True)
 
-            result = asyncio.get_event_loop().run_until_complete(
-                create_user(
-                    body=body,
-                    current_user=_make_admin_user(),
-                    storage=mock_storage,
-                    audit_service=audit_svc,
-                )
+        result = asyncio.get_event_loop().run_until_complete(
+            create_user(
+                body=body,
+                current_user=_make_admin_user(),
+                storage=mock_storage,
+                audit_service=audit_svc,
+                password_hasher=fake_hash_async,
+                verification_service=mock_ver,
             )
+        )
 
         assert result.email == "newuser@test.io"
         assert result.first_name == "New"
@@ -910,9 +941,11 @@ class TestCreateUser:
 
     def test_returns_400_when_email_exists(self):
         import asyncio
+
+        from fastapi import HTTPException
+
         from authglow.api.admin import create_user
         from authglow.models.user import UserCreate
-        from fastapi import HTTPException
 
         mock_storage = AsyncMock()
         mock_storage.get_user_by_email = AsyncMock(
@@ -935,9 +968,11 @@ class TestCreateUser:
 
     def test_returns_400_when_password_weak(self):
         import asyncio
+
+        from fastapi import HTTPException
+
         from authglow.api.admin import create_user
         from authglow.models.user import UserCreate
-        from fastapi import HTTPException
 
         mock_storage = AsyncMock()
         mock_storage.get_user_by_email = AsyncMock(return_value=None)
@@ -945,18 +980,17 @@ class TestCreateUser:
 
         body = UserCreate(email="weak@test.io", password="abcdefgh")
 
-        with (
-            patch("authglow.api.admin_users.hash_password_async"),
-        ):
-            with pytest.raises(HTTPException) as exc:
-                asyncio.get_event_loop().run_until_complete(
-                    create_user(
-                        body=body,
-                        current_user=_make_admin_user(),
-                        storage=mock_storage,
-                        audit_service=AsyncMock(),
-                    )
+        with pytest.raises(HTTPException) as exc:
+            asyncio.get_event_loop().run_until_complete(
+                create_user(
+                    body=body,
+                    current_user=_make_admin_user(),
+                    storage=mock_storage,
+                    audit_service=AsyncMock(),
+                    password_hasher=AsyncMock(),
+                    verification_service=AsyncMock(),
                 )
+            )
 
         assert exc.value.status_code == 400
         assert "Password" in exc.value.detail
@@ -965,6 +999,7 @@ class TestCreateUser:
 class TestUpdateUserExtended:
     def test_updates_phone_and_avatar(self):
         import asyncio
+
         from authglow.api.admin import update_user
 
         mock_user = _make_test_user("ext-update", "ext@test.io")
@@ -1000,6 +1035,7 @@ class TestUpdateUserExtended:
 
     def test_updates_email_triggers_verification(self):
         import asyncio
+
         from authglow.api.admin import update_user
         from authglow.models.admin import UserUpdate
 
@@ -1016,25 +1052,22 @@ class TestUpdateUserExtended:
 
         update_data = UserUpdate(email="new@test.io")
 
-        with (
-            patch("authglow.api.admin_users.EmailVerificationService") as mock_ver_svc,
-        ):
-            mock_ver = AsyncMock()
-            mock_ver.create_verification_token = AsyncMock(
-                return_value=MagicMock(verification_code="WXYZ-QRST-2345")
-            )
-            mock_ver.send_verification_email = AsyncMock(return_value=True)
-            mock_ver_svc.return_value = mock_ver
+        mock_ver = AsyncMock()
+        mock_ver.create_verification_token = AsyncMock(
+            return_value=MagicMock(verification_code="WXYZ-QRST-2345")
+        )
+        mock_ver.send_verification_email = AsyncMock(return_value=True)
 
-            result = asyncio.get_event_loop().run_until_complete(
-                update_user(
-                    user_id="email-change",
-                    update_data=update_data,
-                    current_user=_make_admin_user(),
-                    storage=mock_storage,
-                    audit_service=audit_svc,
-                )
+        result = asyncio.get_event_loop().run_until_complete(
+            update_user(
+                user_id="email-change",
+                update_data=update_data,
+                current_user=_make_admin_user(),
+                storage=mock_storage,
+                audit_service=audit_svc,
+                verification_service=mock_ver,
             )
+        )
 
         assert result.email == "new@test.io"
         mock_storage.update_email.assert_called_once_with("email-change", "new@test.io")
@@ -1043,9 +1076,11 @@ class TestUpdateUserExtended:
 
     def test_updates_email_duplicate_returns_400(self):
         import asyncio
+
+        from fastapi import HTTPException
+
         from authglow.api.admin import update_user
         from authglow.models.admin import UserUpdate
-        from fastapi import HTTPException
 
         mock_user = _make_test_user("dup-email", "old@test.io")
 
@@ -1072,8 +1107,10 @@ class TestUpdateUserExtended:
 class TestFederatedUserAdminProtection:
     def test_delete_user_blocks_federated(self):
         import asyncio
+
         from fastapi import HTTPException
         from starlette.requests import Request
+
         from authglow.api.admin import delete_user
 
         mock_storage = AsyncMock()
@@ -1109,8 +1146,10 @@ class TestFederatedUserAdminProtection:
 
     def test_reset_mfa_blocks_federated(self):
         import asyncio
+
         from fastapi import BackgroundTasks, HTTPException
         from starlette.requests import Request
+
         from authglow.api.admin import reset_user_mfa
 
         mock_storage = AsyncMock()
@@ -1147,8 +1186,10 @@ class TestFederatedUserAdminProtection:
 
     def test_set_password_blocks_federated(self):
         import asyncio
+
         from fastapi import HTTPException
         from starlette.requests import Request
+
         from authglow.api.admin import set_user_password
         from authglow.models.admin import SetPasswordRequest
 
@@ -1185,7 +1226,9 @@ class TestFederatedUserAdminProtection:
 
     def test_non_federated_delete_succeeds(self):
         import asyncio
+
         from starlette.requests import Request
+
         from authglow.api.admin import delete_user
 
         mock_storage = AsyncMock()

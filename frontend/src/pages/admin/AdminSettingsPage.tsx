@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Loader2, Save, RotateCcw, AlertTriangle, SlidersHorizontal } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useApiQuery } from '../../hooks/useApi'
+import { queryKeys } from '../../lib/queryKeys'
 import { ConfirmDialog } from '../../components/shared/ConfirmDialog'
 import { PageHeader } from '../../components/layout/PageHeader'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle'
@@ -53,7 +54,7 @@ export function AdminSettingsPage() {
   const [showRestartConfirm, setShowRestartConfirm] = useState(false)
 
   const { data, isLoading, refetch } = useApiQuery<SettingsData>(
-    ['admin-settings'],
+    queryKeys.admin.settings,
     '/api/admin/settings',
   )
 

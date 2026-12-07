@@ -32,8 +32,9 @@ File protocol (matches ``LoginHistoryRepository`` and
 ``AdminActionRepository``).
 """
 
-from typing import Any, Dict, List, Optional, Tuple
+from typing import List, Optional, Tuple
 
+from authglow.core.json_types import JsonDict
 from authglow.repositories.file.base import BaseFileRepository
 from authglow.repositories.protocols import Record, SecurityEventRepository
 
@@ -67,7 +68,7 @@ class FileSecurityEventRepository(BaseFileRepository, SecurityEventRepository):
         email: Optional[str] = None,
         description: Optional[str] = None,
         ip_address: Optional[str] = None,
-        metadata: Optional[Dict[str, Any]] = None,
+        metadata: Optional[JsonDict] = None,
     ) -> None:
         """Append a new security event record.
 

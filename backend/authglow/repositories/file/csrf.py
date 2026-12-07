@@ -12,9 +12,10 @@ the session id and token, and for the HMAC lookup / SHA-256 hash
 helpers.
 """
 
-from typing import Any, Dict, Optional
+from typing import Optional
 
 from authglow.core.config import Settings
+from authglow.core.json_types import JsonDict
 from authglow.repositories.file.base import BaseFileRepository
 from authglow.repositories.protocols import CSRFTokenRepository
 
@@ -64,7 +65,7 @@ class FileCSRFTokenRepository(BaseFileRepository, CSRFTokenRepository):
             },
         )
 
-    async def get(self, session_lookup: str) -> Optional[Dict[str, Any]]:
+    async def get(self, session_lookup: str) -> Optional[JsonDict]:
         """Return ``{token_hash, expires_at, created_at}`` or ``None``.
 
         The repository does not auto-delete expired entries on read:

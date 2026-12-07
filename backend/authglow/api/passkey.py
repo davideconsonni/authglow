@@ -1,12 +1,18 @@
 """Passkey/WebAuthn API endpoints for AuthGlow."""
 
 from datetime import timedelta
-from typing import Annotated, Optional
+from typing import Annotated, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
+from authglow.api.dependencies import (
+    UserStorage,
+    get_audit_service,
+    get_refresh_token_service,
+    get_user_storage,
+)
 from authglow.core.config import get_settings
 from authglow.core.datetime import utcnow
 from authglow.core.jwt_singleton import get_jwt_service
@@ -31,10 +37,6 @@ from authglow.services.claim_policy import ClaimPolicyService
 from authglow.services.jwt import JWTService
 from authglow.services.passkey import PasskeyService
 from authglow.services.refresh_token import RefreshTokenService
-from authglow.services.user import UserService
-
-# Back-compat alias for Fase 21 transition window
-UserStorage = UserService
 
 router = APIRouter(prefix="/api/passkey", tags=["Passkeys"])
 security = HTTPBearer(auto_error=False)
@@ -66,11 +68,6 @@ def get_passkey_service(request: Request) -> PasskeyService:
         rp_name=settings.passkey_rp_name,
         origin=origin,
     )
-
-
-def get_user_storage() -> UserStorage:
-    """Get user storage instance."""
-    return UserStorage()
 
 
 async def get_current_user(
@@ -119,12 +116,12 @@ async def get_current_user(
     return user
 
 
-@router.post("/register/begin")
+@router.post("/register/begin", response_model=None)
 async def begin_registration(
     request: Request,
     current_user: Annotated[User, Depends(get_current_user)],
     passkey_service: Annotated[PasskeyService, Depends(get_passkey_service)],
-):
+) -> dict:
     """
     Begin passkey registration ceremony.
 
@@ -150,13 +147,13 @@ async def begin_registration(
     return options_dict
 
 
-@router.post("/register/complete")
+@router.post("/register/complete", response_model=None)
 async def complete_registration(
     request: Request,
     verification: PasskeyRegistrationVerification,
     current_user: Annotated[User, Depends(get_current_user)],
     passkey_service: Annotated[PasskeyService, Depends(get_passkey_service)],
-):
+) -> dict:
     """
     Complete passkey registration ceremony.
 
@@ -232,14 +229,14 @@ class EmailRequest(BaseModel):
     email: str
 
 
-@router.post("/auth/begin")
+@router.post("/auth/begin", response_model=None)
 @limiter.limit("30/minute")  # Max 10 passkey auth attempts per minute per IP
 async def begin_authentication(
     request: Request,
     email_request: EmailRequest,
     passkey_service: Annotated[PasskeyService, Depends(get_passkey_service)],
     storage: Annotated[UserStorage, Depends(get_user_storage)],
-):
+) -> dict:
     """
     Begin passkey authentication ceremony.
 
@@ -276,17 +273,7 @@ async def begin_authentication(
     return options_dict
 
 
-def get_refresh_token_service() -> RefreshTokenService:
-    """Get refresh token service instance."""
-    return RefreshTokenService()
-
-
-def get_audit_service() -> AuditService:
-    """Get audit service instance."""
-    return AuditService()
-
-
-@router.post("/auth/complete")
+@router.post("/auth/complete", response_model=None)
 @limiter.limit("30/minute")  # Max 10 passkey verification attempts per minute per IP
 async def complete_authentication(
     request: Request,
@@ -297,7 +284,7 @@ async def complete_authentication(
     storage: Annotated[UserStorage, Depends(get_user_storage)],
     refresh_token_service: Annotated[RefreshTokenService, Depends(get_refresh_token_service)],
     audit_service: Annotated[AuditService, Depends(get_audit_service)],
-):
+) -> dict:
     """
     Complete passkey authentication ceremony.
 
@@ -305,7 +292,7 @@ async def complete_authentication(
     and returns access + refresh token.
     """
     settings = get_settings()
-    from authglow.api.auth import _set_auth_cookies
+    from authglow.api.oauth_helpers import _set_auth_cookies
 
     account_rejection: Optional[HTTPException] = None
     user: Optional[User] = None
@@ -344,7 +331,7 @@ async def complete_authentication(
             raise account_rejection
 
         if user.suspended_until and utcnow() < user.suspended_until:
-            from authglow.api.auth import _suspension_detail
+            from authglow.api.oauth_helpers import _suspension_detail
 
             failure_reason = "account_suspended"
             account_rejection = HTTPException(
@@ -461,12 +448,12 @@ async def complete_authentication(
         ) from e
 
 
-@router.get("/list")
+@router.get("/list", response_model=None)
 async def list_passkeys(
     request: Request,
     current_user: Annotated[User, Depends(get_current_user)],
     passkey_service: Annotated[PasskeyService, Depends(get_passkey_service)],
-):
+) -> List[PasskeyResponse]:
     """List all passkeys for the current user."""
     passkeys = await passkey_service.get_user_passkeys(current_user.id)
 
@@ -485,13 +472,13 @@ async def list_passkeys(
     ]
 
 
-@router.delete("/{credential_id}")
+@router.delete("/{credential_id}", response_model=None)
 async def delete_passkey(
     request: Request,
     credential_id: str,
     current_user: Annotated[User, Depends(get_current_user)],
     passkey_service: Annotated[PasskeyService, Depends(get_passkey_service)],
-):
+) -> dict:
     """Delete a passkey."""
     success = await passkey_service.delete_passkey(current_user.id, credential_id)
 

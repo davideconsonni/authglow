@@ -8,14 +8,14 @@ Context: OAuth 2.0 Security BCP §4.8.1, RFC 7636.
 """
 
 import secrets
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
-import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from authglow.api.dependencies import get_oauth2_client_storage
+from authglow.api.oauth_shared import get_audit_service
 from authglow.core.config import Settings
-
 
 # ---------------------------------------------------------------------------
 # Global Settings flag
@@ -74,13 +74,13 @@ def _build_authorize_app(
     session_service_mock,
     audit_service_mock,
 ) -> FastAPI:
-    from authglow.api.auth import (
+    from authglow.api.auth import router
+    from authglow.api.oauth_shared import (
         get_audit_service,
         get_mfa_service,
         get_oauth2_service,
         get_session_service,
         get_user_storage,
-        router,
     )
 
     app = FastAPI()
@@ -213,7 +213,6 @@ class TestDcrRequiresPkce:
     """B.4: DCR sets ``require_pkce=True`` for every client."""
 
     def test_dcr_creates_client_with_require_pkce_true(self, test_settings):
-        from authglow.api import oidc as oidc_module
         from authglow.api.oidc import router
 
         storage = MagicMock()
@@ -226,19 +225,17 @@ class TestDcrRequiresPkce:
         app.include_router(router)
         http_client = TestClient(app)
 
-        with (
-            patch.object(oidc_module, "OAuth2ClientStorage", return_value=storage),
-            patch.object(oidc_module, "AuditService", return_value=audit),
-        ):
-            response = http_client.post(
-                "/oauth2/register",
-                json={
-                    "redirect_uris": ["https://example.com/callback"],
-                    "client_name": "PKCE DCR Client",
-                    "grant_types": ["authorization_code"],
-                    "token_endpoint_auth_method": "client_secret_basic",
-                },
-            )
+        app.dependency_overrides[get_oauth2_client_storage] = lambda: storage
+        app.dependency_overrides[get_audit_service] = lambda: audit
+        response = http_client.post(
+            "/oauth2/register",
+            json={
+                "redirect_uris": ["https://example.com/callback"],
+                "client_name": "PKCE DCR Client",
+                "grant_types": ["authorization_code"],
+                "token_endpoint_auth_method": "client_secret_basic",
+            },
+        )
 
         assert response.status_code == 201, response.text
         storage.create_client.assert_awaited_once()

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Smartphone, Loader2, ShieldBan, Plus } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useApiQuery } from '../../hooks/useApi'
+import { queryKeys } from '../../lib/queryKeys'
 import { ConfirmDialog } from '../../components/shared/ConfirmDialog'
 import { PageHeader } from '../../components/layout/PageHeader'
 import { formatDateTime } from '../../lib/utils'
@@ -35,7 +36,7 @@ export function AdminDeviceAuthsPage() {
   const [revokeTarget, setRevokeTarget] = useState<DeviceAuth | null>(null)
   const [revoking, setRevoking] = useState(false)
 
-  const queryKey = ['admin-device-auths', statusFilter]
+  const queryKey = queryKeys.admin.deviceAuths(statusFilter)
   const { data: rawData, refetch, isLoading } = useApiQuery<{ device_authorizations: DeviceAuth[] }>(
     queryKey,
     `/api/admin/device-authorizations${statusFilter ? `?status=${statusFilter}` : ''}`,

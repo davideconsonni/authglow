@@ -1,16 +1,16 @@
-// Per-row action button convention (keep in sync with
-// AdminApiKeysPage / ApiKeysPage / AdminJwkKeysPage):
+// Per-row actions use the shared IconButton primitive with the house
+// convention for icon + hover colour:
 //
 //   rotate  → RefreshCw 14px, hover text-brand-accent
 //   edit    → Pencil    14px, hover text-text-secondary
 //   delete  → Trash2    14px, hover text-semantic-error
-//
-// Each row composes its own <button>; we only share the icon +
-// hover-color mapping (no shared component by design).
 import { useState } from 'react'
 import { Trash2, RefreshCw, Plus, KeyRound, Edit, Eye } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useApiQuery } from '../../hooks/useApi'
+import { queryKeys } from '../../lib/queryKeys'
+import { Button } from '../../components/ui/Button'
+import { IconButton } from '../../components/ui/IconButton'
 import { ConfirmDialog } from '../../components/shared/ConfirmDialog'
 import { RotateSecretDialog } from '../../components/admin/RotateSecretDialog'
 import { PageHeader } from '../../components/layout/PageHeader'
@@ -42,7 +42,7 @@ export function AdminOAuthClientsPage() {
   const [rotateTarget, setRotateTarget] = useState<string | null>(null)
   const [rotateJwtKeyTarget, setRotateJwtKeyTarget] = useState<string | null>(null)
 
-  const { data, refetch } = useApiQuery<OAuthClient[]>(['admin-oauth-clients'], '/api/oauth-clients')
+  const { data, refetch } = useApiQuery<OAuthClient[]>(queryKeys.oauthClients.list, '/api/oauth-clients')
   const clients: OAuthClient[] = Array.isArray(data) ? data : ((data as { items?: OAuthClient[] } | undefined)?.items as OAuthClient[]) ?? []
 
   const handleDelete = async () => {
@@ -66,9 +66,9 @@ export function AdminOAuthClientsPage() {
         title="OAuth Clients"
         description="Applications that authenticate users through AuthGlow."
         actions={
-          <button onClick={() => setFormState({ mode: 'create' })} data-testid="create-oauth-client-btn" className="flex items-center gap-1.5 rounded-xl bg-gradient-cta px-4 py-2 text-sm font-semibold text-white shadow-glow-accent transition-all hover:scale-[1.02] active:scale-[0.98]">
-            <Plus size={16} /> Create Client
-          </button>
+          <Button icon={<Plus size={16} />} onClick={() => setFormState({ mode: 'create' })} data-testid="create-oauth-client-btn">
+            Create Client
+          </Button>
         }
       />
 
@@ -77,9 +77,9 @@ export function AdminOAuthClientsPage() {
           <div className="rounded-2xl bg-surface-2 p-4"><KeyRound className="h-8 w-8 text-text-muted" /></div>
           <h3 className="mt-4 text-lg font-semibold text-text-primary">No OAuth clients yet</h3>
           <p className="mt-2 max-w-sm text-sm text-text-muted">Create your first client to let applications authenticate users.</p>
-          <button onClick={() => setFormState({ mode: 'create' })} className="mt-6 inline-flex items-center gap-2 rounded-xl bg-gradient-cta px-4 py-2 text-sm font-semibold text-white shadow-glow-accent transition-all hover:scale-[1.02] active:scale-[0.98]">
-            <Plus size={16} /> Create Client
-          </button>
+          <Button className="mt-6" icon={<Plus size={16} />} onClick={() => setFormState({ mode: 'create' })}>
+            Create Client
+          </Button>
         </div>
       ) : (
         <div className="rounded-2xl border border-surface-2 bg-surface-1 overflow-x-auto">
@@ -126,38 +126,41 @@ export function AdminOAuthClientsPage() {
                   </td>
                   <td className="hidden md:table-cell px-4 py-2.5"><span className={`inline-flex rounded-lg px-2 py-0.5 text-xs font-medium ${c.is_confidential ? 'bg-brand-wash text-brand-accent' : 'bg-surface-2 text-text-muted'}`}>{c.is_confidential ? 'Confidential' : 'Public'}{c.dpop_bound ? <span className="ml-1 inline-flex rounded-lg bg-semantic-info/10 px-1.5 py-0.5 text-[10px] font-semibold text-semantic-info" data-testid="dpop-badge">DPoP</span> : null}</span></td>
                   <td className="px-4 py-2.5">
-                    <button onClick={() => handleToggle(c.client_id, c.is_active)} className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium ${c.is_active ? 'bg-semantic-success/10 text-semantic-success' : 'bg-semantic-error/10 text-semantic-error'}`}>
-                      <span className={`h-1.5 w-1.5 rounded-full ${c.is_active ? 'bg-semantic-success' : 'bg-semantic-error'}`} />
+                    <Button variant="ghost" size="sm" onClick={() => handleToggle(c.client_id, c.is_active)} className={`min-h-0 rounded-lg px-2.5 py-1 text-xs font-medium ${c.is_active ? 'bg-semantic-success/10 text-semantic-success hover:bg-semantic-success/20' : 'bg-semantic-error/10 text-semantic-error hover:bg-semantic-error/20'}`} icon={<span className={`h-1.5 w-1.5 rounded-full ${c.is_active ? 'bg-semantic-success' : 'bg-semantic-error'}`} />}>
                       {c.is_active ? 'On' : 'Off'}
-                    </button>
+                    </Button>
                   </td>
                   <td className="px-4 py-2.5">
                     <div className="flex gap-2">
                       {c.require_consent !== false && (
-                        <button onClick={() => setPreviewClient(c)} className="text-text-muted hover:text-text-secondary" title="Preview consent screen"><Eye size={14} /></button>
+                        <IconButton variant="ghost" onClick={() => setPreviewClient(c)} className="hover:bg-transparent hover:text-text-secondary" title="Preview consent screen" aria-label="Preview consent screen"><Eye size={14} /></IconButton>
                       )}
-                      <button
+                      <IconButton
+                        variant="ghost"
                         onClick={() => setClaimsClient({ id: c.client_id, name: clientDisplayName(c) })}
                         data-testid="open-claims-btn"
-                        className="text-text-muted hover:text-brand-accent"
+                        className="hover:bg-transparent hover:text-brand-accent"
                         title="Token Claims (customize JWT claims)"
+                        aria-label="Token claims"
                       >
                         <KeyRound size={14} />
-                      </button>
-                      <button onClick={() => setFormState({ mode: 'edit', client: c })} className="text-text-muted hover:text-text-secondary" title="Edit client"><Edit size={14} /></button>
-                      <button onClick={() => setRotateTarget(c.client_id)} data-testid="rotate-secret-btn" className="text-text-muted hover:text-text-secondary" title="Rotate secret"><RefreshCw size={14} /></button>
+                      </IconButton>
+                      <IconButton variant="ghost" onClick={() => setFormState({ mode: 'edit', client: c })} className="hover:bg-transparent hover:text-text-secondary" title="Edit client" aria-label="Edit client"><Edit size={14} /></IconButton>
+                      <IconButton variant="ghost" onClick={() => setRotateTarget(c.client_id)} data-testid="rotate-secret-btn" className="hover:bg-transparent hover:text-text-secondary" title="Rotate secret" aria-label="Rotate secret"><RefreshCw size={14} /></IconButton>
                       {/* T.2: rotate the JWT key for client_secret_jwt clients. */}
                       {c.token_endpoint_auth_method === 'client_secret_jwt' && c.has_client_secret_jwt_key && (
-                        <button
+                        <IconButton
+                          variant="ghost"
                           onClick={() => setRotateJwtKeyTarget(c.client_id)}
                           data-testid="rotate-jwt-key-btn"
-                          className="text-text-muted hover:text-brand-accent"
+                          className="hover:bg-transparent hover:text-brand-accent"
                           title="Rotate JWT key"
+                          aria-label="Rotate JWT key"
                         >
                           <RefreshCw size={14} />
-                        </button>
+                        </IconButton>
                       )}
-                      <button onClick={() => setDeleteId(c.client_id || idx.toString())} data-testid="delete-client-btn" className="text-text-muted hover:text-semantic-error" title="Delete"><Trash2 size={14} /></button>
+                      <IconButton variant="danger" onClick={() => setDeleteId(c.client_id || idx.toString())} data-testid="delete-client-btn" className="hover:bg-transparent" title="Delete" aria-label="Delete client"><Trash2 size={14} /></IconButton>
                     </div>
                   </td>
                 </tr>
@@ -212,7 +215,7 @@ export function AdminOAuthClientsPage() {
               <code className="flex-1 min-w-0 break-words text-sm font-mono text-text-primary sm:whitespace-nowrap sm:break-normal">{secretModal}</code>
               <CopyButton text={secretModal} label="Copy" className="flex-shrink-0" />
             </div>
-            <button onClick={() => { setSecretModal(null); setJwtKeyModal(null) }} data-testid="client-created-done" className="w-full rounded-xl border border-surface-2 px-4 py-2 text-sm text-text-secondary hover:bg-surface-2">Close</button>
+            <Button variant="secondary" className="w-full" onClick={() => { setSecretModal(null); setJwtKeyModal(null) }} data-testid="client-created-done">Close</Button>
           </div>
         </div>
       )}
@@ -232,7 +235,7 @@ export function AdminOAuthClientsPage() {
               <code className="flex-1 min-w-0 break-words text-sm font-mono text-text-primary sm:whitespace-nowrap sm:break-normal">{jwtKeyModal}</code>
               <CopyButton text={jwtKeyModal} label="Copy" className="flex-shrink-0" />
             </div>
-            <button onClick={() => setJwtKeyModal(null)} data-testid="jwt-key-rotated-done" className="w-full rounded-xl border border-surface-2 px-4 py-2 text-sm text-text-secondary hover:bg-surface-2">Close</button>
+            <Button variant="secondary" className="w-full" onClick={() => setJwtKeyModal(null)} data-testid="jwt-key-rotated-done">Close</Button>
           </div>
         </div>
       )}
@@ -244,7 +247,7 @@ export function AdminOAuthClientsPage() {
           <div className="relative z-10 flex w-full max-w-lg flex-col rounded-2xl border border-surface-2 bg-bg-primary shadow-glow-accent max-h-[calc(100vh-4rem)]">
             <div className="flex flex-shrink-0 items-center justify-between border-b border-surface-2 px-6 py-4">
               <h3 className="text-lg font-semibold text-text-primary">Consent Screen Preview</h3>
-              <button onClick={() => setPreviewClient(null)} className="rounded-lg px-3 py-1.5 text-sm text-text-muted hover:bg-surface-2 hover:text-text-secondary transition-colors">Close</button>
+              <Button variant="ghost" size="sm" onClick={() => setPreviewClient(null)} className="px-3 text-sm hover:bg-surface-2 hover:text-text-secondary">Close</Button>
             </div>
             <div className="flex-1 overflow-y-auto">
               <ConsentScreen

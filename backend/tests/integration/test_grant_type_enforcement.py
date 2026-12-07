@@ -8,16 +8,20 @@ the enforcement for every supported branch of the token endpoint.
 
 import base64
 import hashlib
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from authglow.api.admin_services import get_refresh_token_service
+
 GRANTS = ["authorization_code", "client_credentials", "refresh_token"]
 
 _VERIFIER = "a" * 43
-_CHALLENGE = base64.urlsafe_b64encode(hashlib.sha256(_VERIFIER.encode()).digest()).decode().rstrip("=")
+_CHALLENGE = (
+    base64.urlsafe_b64encode(hashlib.sha256(_VERIFIER.encode()).digest()).decode().rstrip("=")
+)
 
 
 def _request_data(grant: str) -> dict:
@@ -43,9 +47,9 @@ def _build_app(allowed: bool):
     All pre-guard steps (code lookup, client authentication) are stubbed
     to succeed so the grant guard is the only rejection point.
     """
-    from authglow.api.auth import get_oauth2_service
     from authglow.api.auth import router as auth_router
     from authglow.api.oauth_errors import register_oauth2_error_handler
+    from authglow.api.oauth_shared import get_oauth2_service
 
     public_client = MagicMock()
     public_client.is_confidential = True
@@ -84,9 +88,7 @@ def _basic_headers() -> dict:
 @pytest.mark.parametrize("grant", GRANTS)
 def test_unregistered_grant_rejected_with_unauthorized_client(grant):
     app = _build_app(allowed=False)
-    res = TestClient(app).post(
-        "/oauth2/token", data=_request_data(grant), headers=_basic_headers()
-    )
+    res = TestClient(app).post("/oauth2/token", data=_request_data(grant), headers=_basic_headers())
 
     assert res.status_code == 400, res.text
     body = res.json()
@@ -102,10 +104,8 @@ def test_registered_grant_passes_the_guard(grant):
     app = _build_app(allowed=True)
     rt_svc = MagicMock()
     rt_svc.validate_and_rotate = AsyncMock(return_value=(None, "invalid refresh token"))
-    with patch("authglow.api.auth.RefreshTokenService", return_value=rt_svc):
-        res = TestClient(app).post(
-            "/oauth2/token", data=_request_data(grant), headers=_basic_headers()
-        )
+    app.dependency_overrides[get_refresh_token_service] = lambda: rt_svc
+    res = TestClient(app).post("/oauth2/token", data=_request_data(grant), headers=_basic_headers())
 
     body = res.json()
     assert res.status_code != 400 or body.get("error") != "unauthorized_client", res.text
@@ -118,20 +118,20 @@ def test_refresh_grant_propagates_scope_request():
     app = _build_app(allowed=True)
     rt_svc = MagicMock()
     rt_svc.validate_and_rotate = AsyncMock(return_value=(None, "invalid refresh token"))
-    with patch("authglow.api.auth.RefreshTokenService", return_value=rt_svc):
-        # With an explicit scope request.
-        data = _request_data("refresh_token")
-        data["scope"] = "read"
-        TestClient(app).post("/oauth2/token", data=data, headers=_basic_headers())
-        rt_svc.validate_and_rotate.assert_awaited_once()
-        kwargs = rt_svc.validate_and_rotate.await_args.kwargs
-        assert kwargs["requested_scopes"] == ["read"]
+    app.dependency_overrides[get_refresh_token_service] = lambda: rt_svc
+    # With an explicit scope request.
+    data = _request_data("refresh_token")
+    data["scope"] = "read"
+    TestClient(app).post("/oauth2/token", data=data, headers=_basic_headers())
+    rt_svc.validate_and_rotate.assert_awaited_once()
+    kwargs = rt_svc.validate_and_rotate.await_args.kwargs
+    assert kwargs["requested_scopes"] == ["read"]
 
-        # Without the form field: no narrowing requested.
-        rt_svc.validate_and_rotate.reset_mock()
-        TestClient(app).post(
-            "/oauth2/token", data=_request_data("refresh_token"), headers=_basic_headers()
-        )
-        rt_svc.validate_and_rotate.assert_awaited_once()
-        kwargs = rt_svc.validate_and_rotate.await_args.kwargs
-        assert kwargs["requested_scopes"] is None
+    # Without the form field: no narrowing requested.
+    rt_svc.validate_and_rotate.reset_mock()
+    TestClient(app).post(
+        "/oauth2/token", data=_request_data("refresh_token"), headers=_basic_headers()
+    )
+    rt_svc.validate_and_rotate.assert_awaited_once()
+    kwargs = rt_svc.validate_and_rotate.await_args.kwargs
+    assert kwargs["requested_scopes"] is None

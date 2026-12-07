@@ -8,11 +8,12 @@ retention are handled by the cloud platform.
 
 import ipaddress
 import random
-from typing import Any, Dict, Optional, Union
+from typing import Optional, Union
 
 import structlog
 
 from authglow.core.config import get_settings
+from authglow.core.json_types import JsonDict
 from authglow.core.pii import hash_pii, mask_ip, truncate
 from authglow.models.admin import AuditLogEntry
 from authglow.models.audit_events import AuditEventType
@@ -164,7 +165,7 @@ class AuditService:
         email: Optional[str] = None,
         ip_address: Optional[str] = None,
         user_agent: Optional[str] = None,
-        metadata: Optional[Union[Dict[str, Any], BaseAuditMetadata]] = None,
+        metadata: Optional[Union[JsonDict, BaseAuditMetadata]] = None,
         severity: Optional[str] = None,
         request_id: Optional[str] = None,
         session_id: Optional[str] = None,

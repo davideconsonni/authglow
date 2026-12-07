@@ -4,32 +4,29 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from authglow.api.auth import get_optional_user
+from authglow.api.dependencies import get_audit_service
+from authglow.api.oauth_shared import get_optional_user
 from authglow.core.rate_limit import limiter
 from authglow.models.email_verification import (
     EmailVerificationRequest,
     ResendVerificationRequest,
 )
 from authglow.models.user import User
-from authglow.services.audit import AuditService
 from authglow.services.email_verification import EmailVerificationService
 
 router = APIRouter(prefix="/api/email", tags=["Email Verification"])
 
 
-def get_verification_service():
+def get_verification_service() -> EmailVerificationService:
     """Get email verification service instance."""
     return EmailVerificationService()
 
 
-def get_audit_service():
-    """Get audit service instance."""
-    return AuditService()
-
-
-@router.post("/verify")
+@router.post("/verify", response_model=None)
 @limiter.limit("10/hour")
-async def verify_email_api(request: Request, verification_request: EmailVerificationRequest):
+async def verify_email_api(
+    request: Request, verification_request: EmailVerificationRequest
+) -> dict:
     """Verify email via API (POST with token in body)."""
     verification_service = get_verification_service()
     audit_service = get_audit_service()
@@ -61,13 +58,13 @@ async def verify_email_api(request: Request, verification_request: EmailVerifica
     return {"message": "Email verified successfully"}
 
 
-@router.post("/resend-verification")
+@router.post("/resend-verification", response_model=None)
 @limiter.limit("3/hour")
 async def resend_verification_email(
     request: Request,
     body: Optional[ResendVerificationRequest] = None,
     current_user: Optional[User] = Depends(get_optional_user),
-):
+) -> dict:
     """Resend verification email.
 
     Authenticated users: uses ``current_user.email`` automatically.

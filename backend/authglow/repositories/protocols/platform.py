@@ -4,8 +4,9 @@ Part of :mod:`authglow.repositories.protocols`; the package
 __init__ re-exports everything so callers keep one import site.
 """
 
-from typing import Any, Dict, List, Optional, Protocol, runtime_checkable
+from typing import List, Optional, Protocol, runtime_checkable
 
+from authglow.core.json_types import JsonDict
 from authglow.models.rate_limit_config import RateLimitConfig
 from authglow.models.webhook import WebhookEndpoint
 from authglow.models.webhook_delivery import WebhookDelivery
@@ -21,7 +22,7 @@ class WebhookRepository(Protocol):
     async def get_by_id(self, webhook_id: str) -> Optional[WebhookEndpoint]:
         """Return the webhook endpoint, or ``None``."""
 
-    async def update(self, webhook_id: str, updates: Dict[str, Any]) -> Optional[WebhookEndpoint]:
+    async def update(self, webhook_id: str, updates: JsonDict) -> Optional[WebhookEndpoint]:
         """Apply the given non-``None`` field updates and persist. Returns
         the updated webhook, or ``None`` if it was missing."""
 
@@ -70,8 +71,8 @@ class SettingsOverrideRepository(Protocol):
     field types; secrets and paths are excluded upstream (API layer).
     """
 
-    async def load(self) -> Optional[Dict[str, Any]]:
+    async def load(self) -> Optional[JsonDict]:
         """Return the persisted overrides mapping, or ``None``."""
 
-    async def save(self, overrides: Dict[str, Any]) -> None:
+    async def save(self, overrides: JsonDict) -> None:
         """Persist the overrides mapping (full replace)."""

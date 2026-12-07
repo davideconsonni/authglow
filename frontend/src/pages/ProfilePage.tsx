@@ -7,6 +7,7 @@ import { Loader2, Save, Mail, Calendar, Shield, Key, ArrowRight, Monitor, Smartp
 import { api } from '../lib/api'
 import { useAuth } from '../hooks/useAuth'
 import { useApiQuery } from '../hooks/useApi'
+import { queryKeys } from '../lib/queryKeys'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { PageHeader } from '../components/layout/PageHeader'
 import { CopyButton } from '../components/shared/CopyButton'
@@ -68,7 +69,7 @@ export function ProfilePage() {
   const [deleteDialog, setDeleteDialog] = useState(false)
   const [reactivating, setReactivating] = useState(false)
 
-  const { data: profile } = useApiQuery<UserProfile>(['profile-full-v2'], '/api/users/me')
+  const { data: profile } = useApiQuery<UserProfile>(queryKeys.profile.full, '/api/users/me')
 
   const { register, handleSubmit, formState: { isSubmitting } } = useForm<{
     first_name: string

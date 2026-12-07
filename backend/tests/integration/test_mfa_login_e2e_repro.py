@@ -30,6 +30,15 @@ from fastapi.testclient import TestClient
 
 from authglow.api import auth as auth_mod
 from authglow.api import mfa as mfa_mod
+from authglow.api.oauth_shared import (
+    get_api_key_service,
+    get_audit_service,
+    get_mfa_service,
+    get_oauth2_service,
+    get_session_service,
+    get_user_storage,
+)
+from authglow.core.jwt_singleton import get_jwt_service
 
 
 def _build_e2e_app(
@@ -58,7 +67,7 @@ def _build_e2e_app(
     # verify_oauth_mfa_login, a missing client is a real error.
     from unittest.mock import patch
 
-    from authglow.api.auth import _first_party_oauth_client
+    from authglow.api.oauth_helpers import _first_party_oauth_client
     from authglow.services.oauth_client import OAuth2ClientStorage
 
     if persist_first_party_client:
@@ -69,16 +78,16 @@ def _build_e2e_app(
 
     oauth2_svc = OAuth2Service()
 
-    app.dependency_overrides[auth_mod.get_user_storage] = lambda: storage
+    app.dependency_overrides[get_user_storage] = lambda: storage
     app.dependency_overrides[mfa_mod.get_user_storage] = lambda: storage
-    app.dependency_overrides[auth_mod.get_jwt_service] = lambda: jwt_service
-    app.dependency_overrides[auth_mod.get_oauth2_service] = lambda: oauth2_svc
-    app.dependency_overrides[auth_mod.get_mfa_service] = lambda: mfa_service
-    app.dependency_overrides[auth_mod.get_session_service] = lambda: session_service
-    app.dependency_overrides[auth_mod.get_audit_service] = lambda: mock_audit
+    app.dependency_overrides[get_jwt_service] = lambda: jwt_service
+    app.dependency_overrides[get_oauth2_service] = lambda: oauth2_svc
+    app.dependency_overrides[get_mfa_service] = lambda: mfa_service
+    app.dependency_overrides[get_session_service] = lambda: session_service
+    app.dependency_overrides[get_audit_service] = lambda: mock_audit
     app.dependency_overrides[mfa_mod.get_mfa_service] = lambda: mfa_service
     app.dependency_overrides[mfa_mod.get_audit_service] = lambda: mock_audit
-    app.dependency_overrides[auth_mod.get_api_key_service] = lambda: mock_api_key
+    app.dependency_overrides[get_api_key_service] = lambda: mock_api_key
 
     return TestClient(app)
 

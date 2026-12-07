@@ -6,7 +6,7 @@ in the ``POST`` and rotate responses; every read returns a masked prefix.
 """
 
 import secrets as pysecrets
-from typing import Any, Dict, List, Optional
+from typing import List, Optional
 from urllib.parse import urlparse
 
 import structlog
@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 from authglow.api.admin import require_user_with_permission
 from authglow.core.concurrency import named_lock
+from authglow.core.json_types import JsonDict
 from authglow.models.user import User
 from authglow.models.webhook import WebhookEndpoint
 from authglow.models.webhook_events import VALID_EVENT_TYPES, WEBHOOK_TEST
@@ -100,8 +101,8 @@ def _to_response(
     *,
     include_secret: bool = False,
     plaintext_secret: Optional[str] = None,
-) -> Dict[str, Any]:
-    data: Dict[str, Any] = {
+) -> JsonDict:
+    data: JsonDict = {
         "id": webhook.id,
         "url": webhook.url,
         "events": webhook.events,
@@ -129,13 +130,13 @@ class WebhookUpdate(BaseModel):
     insecure: Optional[bool] = None
 
 
-@router.post("/webhooks", status_code=status.HTTP_201_CREATED)
+@router.post("/webhooks", status_code=status.HTTP_201_CREATED, response_model=None)
 async def create_webhook(
     payload: WebhookCreate,
     request: Request,
     current_user: User = require_user_with_permission("clients.manage"),
     repo: WebhookRepository = Depends(get_webhook_repository),
-):
+) -> JsonDict:
     """Register a new webhook endpoint. Returns the Signing Secret ONCE."""
     try:
         _validate_registration_url(payload.url.strip(), insecure=payload.insecure)
@@ -167,39 +168,39 @@ async def create_webhook(
     return data
 
 
-@router.get("/webhooks")
+@router.get("/webhooks", response_model=None)
 async def list_webhooks(
     request: Request,
     active_only: bool = False,
     current_user: User = require_user_with_permission(["clients.manage", "admin.read"]),
     repo: WebhookRepository = Depends(get_webhook_repository),
-):
+) -> List[JsonDict]:
     webhooks = await repo.list(active_only=active_only)
     return [_to_response(w) for w in webhooks]
 
 
-@router.get("/webhooks/{webhook_id}")
+@router.get("/webhooks/{webhook_id}", response_model=None)
 async def get_webhook(
     webhook_id: str,
     request: Request,
     current_user: User = require_user_with_permission(["clients.manage", "admin.read"]),
     repo: WebhookRepository = Depends(get_webhook_repository),
-):
+) -> JsonDict:
     webhook = await repo.get_by_id(webhook_id)
     if webhook is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Webhook not found")
     return _to_response(webhook)
 
 
-@router.patch("/webhooks/{webhook_id}")
+@router.patch("/webhooks/{webhook_id}", response_model=None)
 async def update_webhook(
     webhook_id: str,
     payload: WebhookUpdate,
     request: Request,
     current_user: User = require_user_with_permission("clients.manage"),
     repo: WebhookRepository = Depends(get_webhook_repository),
-):
-    updates: Dict[str, Any] = {}
+) -> JsonDict:
+    updates: JsonDict = {}
 
     # The URL policy applies to the EFFECTIVE combination (new/existing
     # url, new/existing insecure flag), so a PATCH that flips only one
@@ -256,20 +257,20 @@ async def delete_webhook(
     request: Request,
     current_user: User = require_user_with_permission("clients.manage"),
     repo: WebhookRepository = Depends(get_webhook_repository),
-):
+) -> None:
     async with _LOCKS("webhooks"):
         deleted = await repo.delete(webhook_id)
     if not deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Webhook not found")
 
 
-@router.post("/webhooks/{webhook_id}/rotate-secret")
+@router.post("/webhooks/{webhook_id}/rotate-secret", response_model=None)
 async def rotate_webhook_secret(
     webhook_id: str,
     request: Request,
     current_user: User = require_user_with_permission("clients.manage"),
     repo: WebhookRepository = Depends(get_webhook_repository),
-):
+) -> JsonDict:
     """Replace the Signing Secret immediately (ADR 0002 — no grace period).
 
     Returns the new secret ONCE; the caller must update its verification
@@ -289,14 +290,14 @@ async def rotate_webhook_secret(
     }
 
 
-@router.post("/webhooks/{webhook_id}/test")
+@router.post("/webhooks/{webhook_id}/test", response_model=None)
 async def test_webhook(
     webhook_id: str,
     request: Request,
     current_user: User = require_user_with_permission("clients.manage"),
     repo: WebhookRepository = Depends(get_webhook_repository),
     dispatcher: WebhookDispatcher = Depends(get_dispatcher),
-):
+) -> JsonDict:
     """Send a signed ``webhook.test`` event to this endpoint NOW.
 
     Runs synchronously (including retries) so the admin sees the delivery
@@ -311,7 +312,7 @@ async def test_webhook(
     return summary
 
 
-@router.get("/webhooks/{webhook_id}/deliveries")
+@router.get("/webhooks/{webhook_id}/deliveries", response_model=None)
 async def list_webhook_deliveries(
     webhook_id: str,
     request: Request,
@@ -319,7 +320,7 @@ async def list_webhook_deliveries(
     current_user: User = require_user_with_permission(["clients.manage", "admin.read"]),
     repo: WebhookRepository = Depends(get_webhook_repository),
     delivery_repo: "WebhookDeliveryRepository" = Depends(get_webhook_delivery_repository),
-):
+) -> List[JsonDict]:
     """Most recent delivery attempts for the endpoint (newest first)."""
     if await repo.get_by_id(webhook_id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Webhook not found")

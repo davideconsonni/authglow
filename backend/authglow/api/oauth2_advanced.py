@@ -5,9 +5,18 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from authglow.api.auth import _extract_basic_auth, get_current_user
+from authglow.api.dependencies import (
+    UserStorage,
+    get_audit_service,
+    get_oauth2_service,
+    get_refresh_token_service,
+    get_settings_dep,
+    get_user_storage,
+)
 from authglow.api.oauth_errors import INVALID_CLIENT, INVALID_REQUEST, OAuth2Error
-from authglow.core.config import get_settings
+from authglow.api.oauth_helpers import _extract_basic_auth
+from authglow.api.oauth_shared import get_current_user
+from authglow.core.config import Settings
 from authglow.core.datetime import utcnow
 from authglow.core.jwt_singleton import get_jwt_service
 from authglow.core.rate_limit import limiter
@@ -19,35 +28,11 @@ from authglow.services.auth.token_blacklist import token_blacklist
 from authglow.services.jwt import JWTService
 from authglow.services.oauth2 import OAuth2Service
 from authglow.services.refresh_token import RefreshTokenService
-from authglow.services.user import UserService
-
-# Back-compat alias for Fase 21 transition window
-UserStorage = UserService
 
 router = APIRouter(tags=["OAuth2 Advanced"])
 
 
-def get_refresh_token_service():
-    """Get refresh token service instance."""
-    return RefreshTokenService()
-
-
-def get_oauth2_service():
-    """Get OAuth2 service instance."""
-    return OAuth2Service()
-
-
-def get_audit_service():
-    """Get audit service instance."""
-    return AuditService()
-
-
-def get_user_storage():
-    """Get user storage instance."""
-    return UserStorage()
-
-
-def _audience_allowed(token_aud: Optional[str], caller_client_id: str, settings) -> bool:
+def _audience_allowed(token_aud: Optional[str], caller_client_id: str, settings: Settings) -> bool:
     """Audience binding rule shared by revocation and introspection.
 
     A client may only act on a token that was issued to it:
@@ -76,7 +61,8 @@ async def revoke_token(
     jwt_service: JWTService = Depends(get_jwt_service),
     oauth2_service: OAuth2Service = Depends(get_oauth2_service),
     audit_service: AuditService = Depends(get_audit_service),
-):
+    settings: Settings = Depends(get_settings_dep),
+) -> JSONResponse:
     """RFC 7009: Token Revocation Endpoint.
 
     Allows clients to revoke access or refresh tokens.
@@ -157,7 +143,6 @@ async def revoke_token(
             #     first-party client may revoke them.
             # Disallowed combinations are silently ignored and the
             # endpoint still answers 200 per RFC 7009 §2.2.
-            settings = get_settings()
             if not _audience_allowed(token_data.aud, resolved_client_id, settings):
                 return JSONResponse(status_code=200, content={})
             # Actually revoke: add jti to in-process blacklist
@@ -182,7 +167,7 @@ async def revoke_token(
     return JSONResponse(status_code=200, content={})
 
 
-@router.post("/oauth2/introspect")
+@router.post("/oauth2/introspect", response_model=None)
 @limiter.limit("120/minute")
 async def introspect_token(
     request: Request,
@@ -195,7 +180,8 @@ async def introspect_token(
     user_storage: UserStorage = Depends(get_user_storage),
     oauth2_service: OAuth2Service = Depends(get_oauth2_service),
     audit_service: AuditService = Depends(get_audit_service),
-):
+    settings: Settings = Depends(get_settings_dep),
+) -> dict:
     """RFC 7662: Token Introspection Endpoint.
 
     Allows resource servers to query token metadata.
@@ -287,7 +273,7 @@ async def introspect_token(
             # tokens are only introspectable by their audience, and
             # aud-less tokens only by the configured first-party
             # client.
-            if not _audience_allowed(token_data.aud, resolved_client_id, get_settings()):
+            if not _audience_allowed(token_data.aud, resolved_client_id, settings):
                 return {"active": False}
 
             active = utcnow() < token_data.exp
@@ -334,11 +320,11 @@ async def introspect_token(
     return {"active": False}
 
 
-@router.get("/api/tokens/refresh/list")
+@router.get("/api/tokens/refresh/list", response_model=None)
 async def list_user_refresh_tokens(
     current_user: User = Depends(get_current_user),
     refresh_token_service: RefreshTokenService = Depends(get_refresh_token_service),
-):
+) -> dict:
     """List all active refresh tokens for current user.
 
     Useful for "active sessions" or "logged in devices" feature.
@@ -363,14 +349,14 @@ async def list_user_refresh_tokens(
     }
 
 
-@router.post("/api/tokens/refresh/revoke-all")
+@router.post("/api/tokens/refresh/revoke-all", response_model=None)
 @limiter.limit("20/minute")
 async def revoke_all_user_refresh_tokens(
     request: Request,
     current_user: User = Depends(get_current_user),
     refresh_token_service: RefreshTokenService = Depends(get_refresh_token_service),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> dict:
     """Revoke all refresh tokens for the current user.
 
     Useful for "log out from all devices" functionality.
@@ -398,7 +384,7 @@ async def revoke_user_refresh_token(
     current_user: User = Depends(get_current_user),
     refresh_token_service: RefreshTokenService = Depends(get_refresh_token_service),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> JSONResponse:
     """Revoke a single refresh token (current user only)."""
     rt = await refresh_token_service.get_refresh_token_by_id(token_id)
     if not rt:

@@ -4,6 +4,8 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict, EmailStr
 
+from authglow.core.json_types import JsonDict
+
 
 class IDTokenClaims(BaseModel):
     """ID Token claims following OpenID Connect specification.
@@ -61,7 +63,7 @@ class UserInfoResponse(BaseModel):
     phone_number_verified: Optional[bool] = None
 
     # Address scope claims
-    address: Optional[Dict[str, Any]] = None
+    address: Optional[JsonDict] = None
 
     model_config = ConfigDict()
 
@@ -134,7 +136,7 @@ class OpenIDConfiguration(BaseModel):
 class JWKSResponse(BaseModel):
     """JSON Web Key Set response."""
 
-    keys: List[Dict[str, Any]]  # List of JWK objects
+    keys: List[JsonDict]  # List of JWK objects
 
 
 # Scope to claims mapping

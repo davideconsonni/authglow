@@ -3,17 +3,13 @@ import { Link } from 'react-router-dom'
 import { Loader2, Plus } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useApiQuery } from '../../hooks/useApi'
+import { queryKeys } from '../../lib/queryKeys'
 import { PageHeader } from '../../components/layout/PageHeader'
 import { CopyButton } from '../../components/shared/CopyButton'
 import { ROUTES } from '../../lib/constants'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 import { notify } from '../../stores/toastStore'
-
-interface OAuthClient {
-  client_id: string
-  client_name?: string
-  name?: string
-}
+import type { OAuthClient } from '../../types/oauthClient'
 
 interface DeviceAuthResult {
   device_code: string
@@ -33,7 +29,7 @@ export function DeviceAuthNewTool() {
   const [error, setError] = useState('')
 
   const { data: clientsData, isLoading: clientsLoading } = useApiQuery<OAuthClient[]>(
-    ['admin-oauth-clients'],
+    queryKeys.oauthClients.list,
     '/api/oauth-clients',
   )
   const clients: OAuthClient[] = Array.isArray(clientsData) ? clientsData : []

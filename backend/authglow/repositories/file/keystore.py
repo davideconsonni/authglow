@@ -50,6 +50,7 @@ from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, cast
 
 from authglow.core.concurrency import ConcurrentWriteError
+from authglow.core.json_types import JsonDict
 from authglow.repositories.file.base import BaseFileRepository
 
 if TYPE_CHECKING:
@@ -155,7 +156,7 @@ class FileKeyStoreRepository(BaseFileRepository):
 
     def __init__(self, settings: Optional["Settings"] = None) -> None:
         super().__init__(settings=settings, root_dir=self._resolve_root_dir(settings))
-        self._keyring: Optional[Dict[str, Any]] = None
+        self._keyring: Optional[JsonDict] = None
         self._active_kid: Optional[str] = None
 
     @staticmethod
@@ -221,7 +222,7 @@ class FileKeyStoreRepository(BaseFileRepository):
     # Keyring I/O
     # ------------------------------------------------------------------
 
-    async def _load_keyring(self) -> Optional[Dict[str, Any]]:
+    async def _load_keyring(self) -> Optional[JsonDict]:
         """Load keyring.json via fsspec. Returns None if missing/corrupt.
 
         The repository caches the loaded keyring in
@@ -238,7 +239,7 @@ class FileKeyStoreRepository(BaseFileRepository):
             data["_version"] = version
         return cast(Optional[Dict[str, Any]], data)
 
-    async def _save_keyring(self, keyring: Dict[str, Any]) -> None:
+    async def _save_keyring(self, keyring: JsonDict) -> None:
         """Atomically save keyring.json with CAS.
 
         The ``_version`` field is stripped from the input dict,
@@ -253,7 +254,7 @@ class FileKeyStoreRepository(BaseFileRepository):
         # right expected value.
         keyring["_version"] = expected_version + 1
 
-    async def read_keyring_fresh(self) -> Optional[Dict[str, Any]]:
+    async def read_keyring_fresh(self) -> Optional[JsonDict]:
         """Read keyring.json from disk, bypassing the in-memory cache.
 
         Used by the JWT singleton TTL probe to detect keyring
@@ -265,7 +266,7 @@ class FileKeyStoreRepository(BaseFileRepository):
         """
         return await self._load_keyring()
 
-    async def _write_active_copies(self, keyring: Dict[str, Any]) -> None:
+    async def _write_active_copies(self, keyring: JsonDict) -> None:
         """Copy the active key to the legacy flat paths for
         backward compatibility with code that still reads
         ``<keys_dir>/private_key.pem`` / ``public_key.pem``.
@@ -366,7 +367,7 @@ class FileKeyStoreRepository(BaseFileRepository):
             return None
         return await self._build_keypair(kid, self._keyring)
 
-    async def _build_keypair(self, kid: str, keyring: Dict[str, Any]) -> Optional["KeyPair"]:
+    async def _build_keypair(self, kid: str, keyring: JsonDict) -> Optional["KeyPair"]:
         """Build a ``KeyPair`` from the in-memory keyring +
         on-disk PEMs. Returns ``None`` if the on-disk PEMs
         are missing (corrupt / partial state)."""
@@ -567,7 +568,7 @@ class FileKeyStoreRepository(BaseFileRepository):
         repo = cls(settings=_KeysDirSettings(keys_dir))  # type: ignore[arg-type]
         return repo
 
-    async def get_keyring_dict(self) -> Optional[Dict[str, Any]]:
+    async def get_keyring_dict(self) -> Optional[JsonDict]:
         """Return the in-memory keyring dict (for admin
         introspection). The pre-refactor ``JWTService.
         get_keyring_info`` returned a similar shape."""

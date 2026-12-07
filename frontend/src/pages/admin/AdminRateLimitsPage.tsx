@@ -51,12 +51,12 @@ export function AdminRateLimitsPage() {
   const [showResetAllConfirm, setShowResetAllConfirm] = useState(false)
 
   const { data, isLoading, refetch } = useApiQuery<RateLimitsData>(
-    ['admin-rate-limits'],
+    queryKeys.admin.rateLimits,
     '/api/admin/rate-limits',
   )
 
   const { data: statusData, refetch: refetchStatus } = useApiQuery<RateLimitsStatus>(
-    ['admin-rate-limits-status'],
+    queryKeys.admin.rateLimitsStatus,
     '/api/admin/rate-limits/status',
   )
 
@@ -343,3 +343,5 @@ export function AdminRateLimitsPage() {
     </div>
   )
 }
+
+import { queryKeys } from '../../lib/queryKeys'

@@ -144,19 +144,11 @@ def _mfa_enroll_app(test_settings, jwt_service, storage):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from authglow.api.auth import (
-        get_api_key_service,
-        get_audit_service,
-        get_oauth2_service,
-    )
-    from authglow.api.auth import (
-        get_jwt_service as auth_get_jwt_service,
-    )
-    from authglow.api.auth import (
-        get_user_storage as auth_get_user_storage,
-    )
     from authglow.api.mfa import get_mfa_service, router
     from authglow.api.mfa import get_user_storage as mfa_get_user_storage
+    from authglow.api.oauth_shared import get_api_key_service, get_audit_service, get_oauth2_service
+    from authglow.api.oauth_shared import get_user_storage as auth_get_user_storage
+    from authglow.core.jwt_singleton import get_jwt_service as auth_get_jwt_service
     from authglow.services.mfa import MFAService
 
     app = FastAPI()
@@ -454,23 +446,11 @@ def _mfa_disable_app(test_settings, jwt_service, test_user):
     """Isolated app for the ``disable_mfa`` security-trail tests
     (VAPT-056): exposes the audit mock and patches the (previously
     dead) ``SecurityNotificationService`` wiring."""
-    from unittest.mock import patch
 
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from authglow.api.auth import (
-        get_api_key_service,
-        get_audit_service,
-        get_current_user,
-        get_oauth2_service,
-    )
-    from authglow.api.auth import (
-        get_jwt_service as auth_get_jwt_service,
-    )
-    from authglow.api.auth import (
-        get_user_storage as auth_get_user_storage,
-    )
+    from authglow.api.dependencies import get_security_notification_service
     from authglow.api.mfa import (
         get_audit_service as mfa_get_audit_service,
     )
@@ -481,6 +461,14 @@ def _mfa_disable_app(test_settings, jwt_service, test_user):
     from authglow.api.mfa import (
         get_user_storage as mfa_get_user_storage,
     )
+    from authglow.api.oauth_shared import (
+        get_api_key_service,
+        get_audit_service,
+        get_current_user,
+        get_oauth2_service,
+    )
+    from authglow.api.oauth_shared import get_user_storage as auth_get_user_storage
+    from authglow.core.jwt_singleton import get_jwt_service as auth_get_jwt_service
 
     app = FastAPI()
     app.include_router(router)
@@ -506,11 +494,10 @@ def _mfa_disable_app(test_settings, jwt_service, test_user):
     app.dependency_overrides[mfa_get_audit_service] = lambda: mock_audit
     app.dependency_overrides[get_audit_service] = lambda: mock_audit
 
-    with patch("authglow.api.mfa.SecurityNotificationService") as notif_class:
-        notif_instance = MagicMock()
-        notif_instance.send_mfa_disabled_alert = AsyncMock(return_value=True)
-        notif_class.return_value = notif_instance
-        yield TestClient(app), user, mock_audit, notif_instance
+    notif_instance = MagicMock()
+    notif_instance.send_mfa_disabled_alert = AsyncMock(return_value=True)
+    app.dependency_overrides[get_security_notification_service] = lambda: notif_instance
+    yield TestClient(app), user, mock_audit, notif_instance
 
 
 class TestDisableMfaSecurityTrail:

@@ -17,12 +17,13 @@ applying.
 import secrets
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Dict, Optional
+from typing import Dict, Optional
 
 import jwt as pyjwt
 
 from authglow.core.config import Settings
 from authglow.core.datetime import utcnow
+from authglow.core.json_types import JsonDict
 from authglow.models.audit_events import AuditEventType
 from authglow.models.audit_metadata import FederatedLoginMetadata
 from authglow.models.federation import ExternalIdpConfig
@@ -325,8 +326,8 @@ async def _resolve_user(
     user_storage: UserService,
     provider: ExternalIdpConfig,
     mapped: Dict[str, str],
-    claims: Dict[str, Any],
-    token_response: Dict[str, Any],
+    claims: JsonDict,
+    token_response: JsonDict,
     external_id: str,
     email: str,
 ) -> User:

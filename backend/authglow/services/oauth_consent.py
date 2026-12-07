@@ -17,17 +17,17 @@ Protocol. The service owns:
 The repository is responsible for the file layout, JSON
 serialisation, O(1) direct lookup, and bulk cleanup / list
 operations. A default ``FileOAuth2ConsentRepository`` is
-constructed when no repository is injected — FastAPI's
-``Depends(lambda: OAuth2ConsentService())`` factory uses the
-default.
+constructed when no repository is injected. FastAPI's
+``Depends(get_oauth2_consent_service)`` factory uses the default.
 """
 
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import List, Optional, Tuple
 
 from authglow.core.concurrency import named_lock
 from authglow.core.config import Settings, get_settings
 from authglow.core.datetime import utcnow
+from authglow.core.json_types import JsonDict
 from authglow.models.oauth_consent import OAuth2Consent
 from authglow.repositories.protocols import OAuth2ConsentRepository
 from authglow.services.oauth_client import OAuth2ClientStorage
@@ -180,7 +180,7 @@ class OAuth2ConsentService:
         limit: int = 50,
         offset: int = 0,
         email: Optional[str] = None,
-    ) -> Tuple[List[Dict[str, Any]], int]:
+    ) -> Tuple[List[JsonDict], int]:
         """List all consents with user + client details for the admin
         view. Filters by *email* substring (case-insensitive) if
         provided. Returns ``(paginated_items, total_count)``.
@@ -196,7 +196,7 @@ class OAuth2ConsentService:
         # pre-filter pagination.
         all_consents = await self._repository.list_all(limit=10_000, offset=0)
 
-        items: List[Dict[str, Any]] = []
+        items: List[JsonDict] = []
         for consent in all_consents:
             user = await self.user_storage.get_user(consent.user_id)
             if not user:

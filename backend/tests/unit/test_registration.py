@@ -1,4 +1,4 @@
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from starlette.requests import Request
@@ -78,7 +78,7 @@ class TestRegisterEndpointLogic:
     async def test_register_disabled_setting(self):
         from fastapi import HTTPException
 
-        from authglow.api.auth import register_user
+        from authglow.api.account import register_user
 
         self.mock_settings.allow_public_registration = False
         self.mock_validator.validate.return_value = (True, [])
@@ -90,24 +90,22 @@ class TestRegisterEndpointLogic:
             password="SecurePass1!",
         )
 
-        with (
-            patch("authglow.api.auth.get_settings", return_value=self.mock_settings),
-        ):
-            with pytest.raises(HTTPException) as exc_info:
-                await register_user(
-                    request=request,
-                    user_data=user_data,
-                    storage=self.mock_storage,
-                    password_validator=self.mock_validator,
-                    audit_service=self.mock_audit,
-                )
-            assert exc_info.value.status_code == 403
+        with pytest.raises(HTTPException) as exc_info:
+            await register_user(
+                request=request,
+                user_data=user_data,
+                storage=self.mock_storage,
+                password_validator=self.mock_validator,
+                audit_service=self.mock_audit,
+                settings=self.mock_settings,
+            )
+        assert exc_info.value.status_code == 403
 
     @pytest.mark.asyncio
     async def test_register_duplicate_email(self):
         from fastapi import HTTPException
 
-        from authglow.api.auth import register_user
+        from authglow.api.account import register_user
 
         self.mock_validator.validate.return_value = (True, [])
 
@@ -121,25 +119,23 @@ class TestRegisterEndpointLogic:
             password="SecurePass1!",
         )
 
-        with (
-            patch("authglow.api.auth.get_settings", return_value=self.mock_settings),
-        ):
-            with pytest.raises(HTTPException) as exc_info:
-                await register_user(
-                    request=request,
-                    user_data=user_data,
-                    storage=self.mock_storage,
-                    password_validator=self.mock_validator,
-                    audit_service=self.mock_audit,
-                )
-            assert exc_info.value.status_code == 400
-            assert "already exists" in exc_info.value.detail
+        with pytest.raises(HTTPException) as exc_info:
+            await register_user(
+                request=request,
+                user_data=user_data,
+                storage=self.mock_storage,
+                password_validator=self.mock_validator,
+                audit_service=self.mock_audit,
+                settings=self.mock_settings,
+            )
+        assert exc_info.value.status_code == 400
+        assert "already exists" in exc_info.value.detail
 
     @pytest.mark.asyncio
     async def test_register_weak_password(self):
         from fastapi import HTTPException
 
-        from authglow.api.auth import register_user
+        from authglow.api.account import register_user
 
         self.mock_validator.validate.return_value = (
             False,
@@ -153,23 +149,21 @@ class TestRegisterEndpointLogic:
             password="SecurePass1!",
         )
 
-        with (
-            patch("authglow.api.auth.get_settings", return_value=self.mock_settings),
-        ):
-            with pytest.raises(HTTPException) as exc_info:
-                await register_user(
-                    request=request,
-                    user_data=user_data,
-                    storage=self.mock_storage,
-                    password_validator=self.mock_validator,
-                    audit_service=self.mock_audit,
-                )
-            assert exc_info.value.status_code == 400
-            assert "Password validation failed" in exc_info.value.detail
+        with pytest.raises(HTTPException) as exc_info:
+            await register_user(
+                request=request,
+                user_data=user_data,
+                storage=self.mock_storage,
+                password_validator=self.mock_validator,
+                audit_service=self.mock_audit,
+                settings=self.mock_settings,
+            )
+        assert exc_info.value.status_code == 400
+        assert "Password validation failed" in exc_info.value.detail
 
     @pytest.mark.asyncio
     async def test_register_creates_user_with_correct_defaults(self):
-        from authglow.api.auth import register_user
+        from authglow.api.account import register_user
         from authglow.models.user import User
 
         self.mock_validator.validate.return_value = (True, [])
@@ -195,41 +189,37 @@ class TestRegisterEndpointLogic:
             last_name="User",
         )
 
-        with (
-            patch("authglow.api.auth.get_settings", return_value=self.mock_settings),
-            patch("authglow.api.auth.EmailVerificationService") as mock_ev_cls,
-            patch("authglow.api.auth.get_email_service") as mock_email_factory,
-        ):
-            mock_ev = AsyncMock()
-            mock_ev.create_verification_token.return_value = MagicMock(
-                verification_code="ABCD-EFGH-JKMN"
-            )
-            mock_ev_cls.return_value = mock_ev
-            mock_email_svc = AsyncMock()
-            mock_email_factory.return_value = mock_email_svc
+        mock_ev = AsyncMock()
+        mock_ev.create_verification_token.return_value = MagicMock(
+            verification_code="ABCD-EFGH-JKMN"
+        )
+        mock_email_svc = AsyncMock()
 
-            result = await register_user(
-                request=request,
-                user_data=user_data,
-                storage=self.mock_storage,
-                password_validator=self.mock_validator,
-                audit_service=self.mock_audit,
-            )
+        result = await register_user(
+            request=request,
+            user_data=user_data,
+            storage=self.mock_storage,
+            password_validator=self.mock_validator,
+            audit_service=self.mock_audit,
+            settings=self.mock_settings,
+            verification_service=mock_ev,
+            email_service=mock_email_svc,
+        )
 
-            call_args = self.mock_storage.create_user.call_args[0][0]
-            assert call_args.email == "new@example.com"
-            assert call_args.is_invited is False
-            assert call_args.email_verified is False
-            assert call_args.scopes == ["read"]
-            assert call_args.is_active is True
-            assert call_args.first_name == "New"
-            assert call_args.last_name == "User"
+        call_args = self.mock_storage.create_user.call_args[0][0]
+        assert call_args.email == "new@example.com"
+        assert call_args.is_invited is False
+        assert call_args.email_verified is False
+        assert call_args.scopes == ["read"]
+        assert call_args.is_active is True
+        assert call_args.first_name == "New"
+        assert call_args.last_name == "User"
 
-            assert result.email == "new@example.com"
+        assert result.email == "new@example.com"
 
     @pytest.mark.asyncio
     async def test_register_logs_audit_event(self):
-        from authglow.api.auth import register_user
+        from authglow.api.account import register_user
         from authglow.models.user import User
 
         self.mock_validator.validate.return_value = (True, [])
@@ -253,30 +243,26 @@ class TestRegisterEndpointLogic:
             password="SecurePass1!",
         )
 
-        with (
-            patch("authglow.api.auth.get_settings", return_value=self.mock_settings),
-            patch("authglow.api.auth.EmailVerificationService") as mock_ev_cls,
-            patch("authglow.api.auth.get_email_service") as mock_email_factory,
-        ):
-            mock_ev = AsyncMock()
-            mock_ev.create_verification_token.return_value = MagicMock(
-                verification_code="WXYZ-QRST-2345"
-            )
-            mock_ev_cls.return_value = mock_ev
-            mock_email_svc = AsyncMock()
-            mock_email_factory.return_value = mock_email_svc
+        mock_ev = AsyncMock()
+        mock_ev.create_verification_token.return_value = MagicMock(
+            verification_code="WXYZ-QRST-2345"
+        )
+        mock_email_svc = AsyncMock()
 
-            await register_user(
-                request=request,
-                user_data=user_data,
-                storage=self.mock_storage,
-                password_validator=self.mock_validator,
-                audit_service=self.mock_audit,
-            )
+        await register_user(
+            request=request,
+            user_data=user_data,
+            storage=self.mock_storage,
+            password_validator=self.mock_validator,
+            audit_service=self.mock_audit,
+            settings=self.mock_settings,
+            verification_service=mock_ev,
+            email_service=mock_email_svc,
+        )
 
-            self.mock_audit.log_event.assert_awaited_once()
-            call_kwargs = self.mock_audit.log_event.call_args[1]
-            assert call_kwargs["event_type"] == "user_registered"
+        self.mock_audit.log_event.assert_awaited_once()
+        call_kwargs = self.mock_audit.log_event.call_args[1]
+        assert call_kwargs["event_type"] == "user_registered"
 
 
 class TestVapt039RegistrationRejectsLongPassword:
@@ -288,11 +274,11 @@ class TestVapt039RegistrationRejectsLongPassword:
     def _build_app(self):
         from fastapi import FastAPI
 
-        from authglow.api.auth import (
+        from authglow.api.auth import router
+        from authglow.api.oauth_shared import (
             get_audit_service,
             get_password_validator,
             get_user_storage,
-            router,
         )
 
         app = FastAPI()

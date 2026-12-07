@@ -8,11 +8,13 @@ branch is covered in ``test_device_flow.py``.
 
 import base64
 import hashlib
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from authglow.api.admin_services import get_refresh_token_service
+from authglow.api.dependencies import get_claim_policy_service
 from authglow.models.token import Token
 
 _VERIFIER = "a" * 43
@@ -26,13 +28,10 @@ def _build_code_app(code_scope: str):
     path is stubbed up to the refresh-token issuance point. The granted
     scopes are what ``auth_code.scope`` carries (``process_scopes`` is
     a passthrough mock)."""
-    from authglow.api.auth import (
-        get_jwt_service,
-        get_oauth2_service,
-        get_user_storage,
-    )
     from authglow.api.auth import router as auth_router
     from authglow.api.oauth_errors import register_oauth2_error_handler
+    from authglow.api.oauth_shared import get_oauth2_service, get_user_storage
+    from authglow.core.jwt_singleton import get_jwt_service
 
     client = MagicMock()
     client.is_confidential = False
@@ -64,9 +63,7 @@ def _build_code_app(code_scope: str):
     oauth2_service.verify_client = AsyncMock(return_value=True)
     oauth2_service.get_authorization_code = AsyncMock(return_value=auth_code)
     oauth2_service.mark_code_as_used = AsyncMock()
-    oauth2_service.process_scopes = AsyncMock(
-        side_effect=lambda cid, scopes: list(scopes)
-    )
+    oauth2_service.process_scopes = AsyncMock(side_effect=lambda cid, scopes: list(scopes))
     oauth2_service.client_storage.get_client = AsyncMock(return_value=client)
 
     storage = MagicMock()
@@ -124,11 +121,9 @@ def _post_token(app, *, with_refresh_svc=True):
     claim_policy = MagicMock()
     claim_policy.build_claims = AsyncMock(return_value={})
 
-    with (
-        patch("authglow.api.auth.RefreshTokenService", return_value=rt_svc),
-        patch("authglow.api.auth.ClaimPolicyService", return_value=claim_policy),
-    ):
-        res = TestClient(app).post("/oauth2/token", data=_code_request())
+    app.dependency_overrides[get_refresh_token_service] = lambda: rt_svc
+    app.dependency_overrides[get_claim_policy_service] = lambda: claim_policy
+    res = TestClient(app).post("/oauth2/token", data=_code_request())
 
     return res, rt_svc
 

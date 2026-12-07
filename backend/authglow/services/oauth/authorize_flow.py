@@ -6,9 +6,10 @@ work; these helpers only build values or report a rejection reason.
 """
 
 from dataclasses import dataclass
-from typing import Any, Dict, List, Literal, Optional
+from typing import List, Literal, Optional
 
 from authglow.core.config import Settings
+from authglow.core.json_types import JsonDict
 from authglow.models.audit_events import AuditEventType
 from authglow.models.audit_metadata import AuthorizationCodeMetadata
 from authglow.models.oauth_client import OAuth2Client
@@ -104,7 +105,7 @@ async def build_authorization_result(
     state: Optional[str],
     acr: Optional[str],
     amr: List[str],
-    claims: Optional[Dict[str, Any]],
+    claims: Optional[JsonDict],
     client_ip: Optional[str],
     user_agent: Optional[str],
 ) -> str:
@@ -148,7 +149,7 @@ async def build_authorization_result(
     return auth_code.code
 
 
-def build_consent_payload(client: OAuth2Client, scope: str) -> Dict[str, Any]:
+def build_consent_payload(client: OAuth2Client, scope: str) -> JsonDict:
     """The client/scopes part of the consent-screen response."""
     scope_items = [
         {"name": s, "description": _SCOPE_LABELS.get(s, f"Access to {s}")}

@@ -11,14 +11,20 @@ from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, Form, Request, status
 
-from authglow.api.auth import _extract_basic_auth
+from authglow.api.dependencies import (
+    get_audit_service,
+    get_oauth2_service,
+    get_par_service,
+    get_settings_dep,
+)
 from authglow.api.oauth_errors import (
     INVALID_CLIENT,
     INVALID_REQUEST,
     INVALID_SCOPE,
     OAuth2Error,
 )
-from authglow.core.config import get_settings
+from authglow.api.oauth_helpers import _extract_basic_auth
+from authglow.core.config import Settings
 from authglow.core.rate_limit import limiter
 from authglow.models.par import PushedAuthorizationResponse
 from authglow.services.audit import AuditService
@@ -27,21 +33,6 @@ from authglow.services.oauth2 import OAuth2Service
 from authglow.services.par import PushedAuthorizationService
 
 router = APIRouter(tags=["Pushed Authorization"])
-
-
-def get_oauth2_service() -> OAuth2Service:
-    """Get OAuth2 service instance (overridable in tests)."""
-    return OAuth2Service()
-
-
-def get_par_service() -> PushedAuthorizationService:
-    """Get PAR service instance (overridable in tests)."""
-    return PushedAuthorizationService()
-
-
-def get_audit_service() -> AuditService:
-    """Get audit service instance (overridable in tests)."""
-    return AuditService()
 
 
 @router.post(
@@ -67,14 +58,14 @@ async def pushed_authorization_request(
     oauth2_service: OAuth2Service = Depends(get_oauth2_service),
     par_service: PushedAuthorizationService = Depends(get_par_service),
     audit_service: AuditService = Depends(get_audit_service),
-):
+    settings: Settings = Depends(get_settings_dep),
+) -> PushedAuthorizationResponse:
     """Push authorization parameters (RFC 9126 §2).
 
     Errors are direct RFC 6749 §5.2 bodies (no redirect — the client
     has not been sent anywhere yet). The response carries the
     single-use ``request_uri`` plus its lifetime in seconds.
     """
-    settings = get_settings()
 
     basic_client_id, basic_client_secret = _extract_basic_auth(request)
     resolved_client_id = client_id or basic_client_id

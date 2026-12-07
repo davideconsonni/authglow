@@ -28,11 +28,11 @@ from authglow.services.audit import AuditService
 router = APIRouter(prefix="/api/admin")
 
 
-@router.get("/device-authorizations")
+@router.get("/device-authorizations", response_model=None)
 async def list_device_authorizations(
     status: Optional[str] = Query(None),
     current_user: User = require_user_with_permission(["sessions.manage", "admin.read"]),
-):
+) -> dict:
     """List all device authorizations, optionally filtered by status."""
     from authglow.services.device_auth import DeviceAuthorizationService
 
@@ -58,13 +58,13 @@ async def list_device_authorizations(
     }
 
 
-@router.post("/device-authorizations/{device_code}/revoke")
+@router.post("/device-authorizations/{device_code}/revoke", response_model=None)
 async def revoke_device_authorization(
     device_code: str,
     request: Request,
     current_user: User = require_user_with_permission("sessions.manage"),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> dict:
     """Revoke a device authorization (admin)."""
     from authglow.services.device_auth import DeviceAuthorizationService
 

@@ -48,6 +48,7 @@ from typing import Any, Dict
 from fastapi import HTTPException, status
 
 from authglow.core.datetime import utcnow
+from authglow.core.json_types import JsonDict
 from authglow.core.safeword import generate_safeword
 
 CHALLENGE_TTL_SECONDS: int = 60
@@ -102,7 +103,7 @@ def _find_id_for_entry(entry: _ChallengeEntry) -> str:
     raise RuntimeError("challenge entry not found in store")
 
 
-def issue_challenge(target_id: str, purpose: SafewordPurpose) -> dict[str, Any]:
+def issue_challenge(target_id: str, purpose: SafewordPurpose) -> JsonDict:
     """Mint a new safeword challenge for ``target_id``.
 
     Returns a dict with ``challenge_id``, ``word`` and

@@ -2,6 +2,7 @@
 and admin CRUD authentication."""
 
 import secrets
+from contextlib import contextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import jwt as pyjwt
@@ -9,7 +10,16 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from authglow.api.federation import router as federation_router
+from authglow.api.federation import (
+    get_audit_service,
+    get_federation_service,
+    get_federation_storage,
+    get_login_history_service,
+    get_user_storage,
+)
+from authglow.api.federation import (
+    router as federation_router,
+)
 from authglow.core.crypto import derive_federation_state_key
 
 
@@ -64,6 +74,24 @@ def admin_app(test_settings, jwt_service, rbac_service, storage):
     return TestClient(app, headers={"Authorization": f"Bearer {token}"})
 
 
+@contextmanager
+def _override(client, factory, *, return_value=None):
+    """Swap a federation dependency for the duration of a test.
+
+    Mirrors ``patch(...)`` on the router namespace, but installs an
+    ``app.dependency_overrides`` entry (CLEAN-23/D6) so the override keeps
+    working when the factory moves.
+    """
+    holder = MagicMock()
+    if return_value is not None:
+        holder.return_value = return_value
+    client.app.dependency_overrides[factory] = lambda: holder.return_value
+    try:
+        yield holder
+    finally:
+        client.app.dependency_overrides.pop(factory, None)
+
+
 def _sign_state(test_settings, provider_id="google", redirect_uri=None, **overrides):
     """Build a valid state JWT for callback tests."""
     import time
@@ -82,7 +110,9 @@ def _sign_state(test_settings, provider_id="google", redirect_uri=None, **overri
         "exp": now + 600,
     }
     claims.update(overrides)
-    return pyjwt.encode(claims, derive_federation_state_key(test_settings.secret_key), algorithm="HS256")
+    return pyjwt.encode(
+        claims, derive_federation_state_key(test_settings.secret_key), algorithm="HS256"
+    )
 
 
 def _make_provider(provider_id="google", label="Google"):
@@ -113,9 +143,9 @@ class TestFederationLoginGeneratesState:
             qs = urlencode({"state": state, "nonce": nonce, "redirect_uri": redirect_uri})
             return f"https://idp.example.com/auth?{qs}", state, nonce
 
-        with patch("authglow.api.federation.FederationStorage") as MockStorage:
+        with _override(federation_app, get_federation_storage) as MockStorage:
             MockStorage.return_value.get_provider = AsyncMock(return_value=provider)
-            with patch("authglow.api.federation.FederationService") as MockService:
+            with _override(federation_app, get_federation_service) as MockService:
                 service = MockService.return_value
                 service.get_authorization_url = AsyncMock(side_effect=fake_get_auth_url)
 
@@ -200,7 +230,9 @@ class TestFederationCallbackRejectsBadState:
             "iat": now,
             "exp": now + EXPIRY_SECONDS,
         }
-        token = pyjwt.encode(claims, derive_federation_state_key(test_settings.secret_key), algorithm="HS256")
+        token = pyjwt.encode(
+            claims, derive_federation_state_key(test_settings.secret_key), algorithm="HS256"
+        )
         resp = federation_app.get(
             "/api/federation/callback",
             params={"code": "abc", "state": token, "provider_id": "google"},
@@ -234,9 +266,9 @@ class TestFederationCallbackIdTokenNonce:
         }
         id_token = pyjwt.encode(id_token_claims, secrets.token_bytes(32), algorithm="HS256")
 
-        with patch("authglow.api.federation.FederationStorage") as MockStorage:
+        with _override(federation_app, get_federation_storage) as MockStorage:
             MockStorage.return_value.get_provider = AsyncMock(return_value=provider)
-            with patch("authglow.api.federation.FederationService") as MockService:
+            with _override(federation_app, get_federation_service) as MockService:
                 service = MockService.return_value
                 service.exchange_code = AsyncMock(
                     return_value={"access_token": "at-123", "id_token": id_token}
@@ -244,7 +276,7 @@ class TestFederationCallbackIdTokenNonce:
                 service.verify_id_token = AsyncMock(
                     side_effect=JWKSVerificationError("nonce mismatch")
                 )
-                with patch("authglow.api.federation.AuditService") as MockAudit:
+                with _override(federation_app, get_audit_service) as MockAudit:
                     MockAudit.return_value.log_event = AsyncMock()
                     resp = federation_app.get(
                         "/api/federation/callback",
@@ -305,7 +337,7 @@ class TestFederationAdminAuth:
 
     def test_create_provider_with_admin_auth(self, admin_app):
         provider = _make_provider()
-        with patch("authglow.api.federation.FederationStorage") as MockStorage:
+        with _override(admin_app, get_federation_storage) as MockStorage:
             MockStorage.return_value.create_provider = AsyncMock(return_value=provider)
             resp = admin_app.post(
                 "/api/federation/providers",
@@ -322,21 +354,21 @@ class TestFederationAdminAuth:
         assert resp.status_code == 200, resp.text
 
     def test_list_all_providers_with_admin_auth(self, admin_app):
-        with patch("authglow.api.federation.FederationStorage") as MockStorage:
+        with _override(admin_app, get_federation_storage) as MockStorage:
             MockStorage.return_value.list_providers = AsyncMock(return_value=[])
             resp = admin_app.get("/api/federation/admin/providers")
         assert resp.status_code == 200
 
     def test_get_provider_with_admin_auth(self, admin_app):
         provider = _make_provider()
-        with patch("authglow.api.federation.FederationStorage") as MockStorage:
+        with _override(admin_app, get_federation_storage) as MockStorage:
             MockStorage.return_value.get_provider = AsyncMock(return_value=provider)
             resp = admin_app.get("/api/federation/admin/providers/google")
         assert resp.status_code == 200
 
     def test_update_provider_with_admin_auth(self, admin_app):
         provider = _make_provider()
-        with patch("authglow.api.federation.FederationStorage") as MockStorage:
+        with _override(admin_app, get_federation_storage) as MockStorage:
             MockStorage.return_value.update_provider = AsyncMock(return_value=provider)
             resp = admin_app.put(
                 "/api/federation/admin/providers/google",
@@ -345,7 +377,7 @@ class TestFederationAdminAuth:
         assert resp.status_code == 200
 
     def test_delete_provider_with_admin_auth(self, admin_app):
-        with patch("authglow.api.federation.FederationStorage") as MockStorage:
+        with _override(admin_app, get_federation_storage) as MockStorage:
             MockStorage.return_value.delete_provider = AsyncMock(return_value=True)
             resp = admin_app.delete("/api/federation/admin/providers/google")
         assert resp.status_code == 200
@@ -355,7 +387,7 @@ class TestFederationAdminAuth:
         provider.enabled = False
         toggled = _make_provider()
         toggled.enabled = True
-        with patch("authglow.api.federation.FederationStorage") as MockStorage:
+        with _override(admin_app, get_federation_storage) as MockStorage:
             MockStorage.return_value.get_provider = AsyncMock(return_value=provider)
             MockStorage.return_value.update_provider = AsyncMock(return_value=toggled)
             resp = admin_app.patch("/api/federation/admin/providers/google/toggle")
@@ -379,9 +411,9 @@ class TestFederationCallbackIdTokenSignature:
             algorithm="HS256",
         )
 
-        with patch("authglow.api.federation.FederationStorage") as MockStorage:
+        with _override(federation_app, get_federation_storage) as MockStorage:
             MockStorage.return_value.get_provider = AsyncMock(return_value=provider)
-            with patch("authglow.api.federation.FederationService") as MockService:
+            with _override(federation_app, get_federation_service) as MockService:
                 service = MockService.return_value
                 service.exchange_code = AsyncMock(
                     return_value={"access_token": "at-123", "id_token": id_token}
@@ -389,7 +421,7 @@ class TestFederationCallbackIdTokenSignature:
                 service.verify_id_token = AsyncMock(
                     side_effect=JWKSVerificationError("signature verification failed")
                 )
-                with patch("authglow.api.federation.AuditService") as MockAudit:
+                with _override(federation_app, get_audit_service) as MockAudit:
                     MockAudit.return_value.log_event = AsyncMock()
                     resp = federation_app.get(
                         "/api/federation/callback",
@@ -572,12 +604,12 @@ class TestVapt026FederationRateLimits:
         return TestClient(app)
 
     def test_providers_returns_429_after_limit(self):
-        with patch("authglow.api.federation.FederationStorage") as MockStorage:
+        client = self._make_limited_app()
+        with _override(client, get_federation_storage) as MockStorage:
             MockStorage.return_value.get_provider = AsyncMock(return_value=_make_provider())
             mock_service = MagicMock()
             mock_service.get_providers_for_ui = AsyncMock(return_value=[])
-            with patch("authglow.api.federation.FederationService", return_value=mock_service):
-                client = self._make_limited_app()
+            with _override(client, get_federation_service, return_value=mock_service):
                 for _ in range(120):
                     resp = client.get("/api/federation/providers")
                     assert resp.status_code == 200
@@ -585,14 +617,14 @@ class TestVapt026FederationRateLimits:
                 assert resp.status_code == 429
 
     def test_login_returns_429_after_limit(self):
-        with patch("authglow.api.federation.FederationStorage") as MockStorage:
+        client = self._make_limited_app()
+        with _override(client, get_federation_storage) as MockStorage:
             MockStorage.return_value.get_provider = AsyncMock(return_value=_make_provider())
             mock_service = MagicMock()
             mock_service.get_authorization_url = AsyncMock(
                 return_value=("https://idp.example.com/auth?state=s", "s", "n")
             )
-            with patch("authglow.api.federation.FederationService", return_value=mock_service):
-                client = self._make_limited_app()
+            with _override(client, get_federation_service, return_value=mock_service):
                 for _ in range(20):
                     resp = client.get("/api/federation/login/google", follow_redirects=False)
                     assert resp.status_code == 302
@@ -601,9 +633,10 @@ class TestVapt026FederationRateLimits:
 
     def test_callback_returns_429_after_limit(self, test_settings):
         """VAPT-026: callback rate-limited — 429 after 30 requests/minute."""
+        client = self._make_limited_app()
         valid_state = _sign_state(test_settings)
 
-        with patch("authglow.api.federation.FederationStorage") as MockStorage:
+        with _override(client, get_federation_storage) as MockStorage:
             MockStorage.return_value.get_provider = AsyncMock(return_value=_make_provider())
             mock_service = MagicMock()
             mock_service.exchange_code = AsyncMock(return_value={"access_token": "fake-at"})
@@ -618,13 +651,13 @@ class TestVapt026FederationRateLimits:
                     "family_name": "User",
                 }
             )
-            with patch("authglow.api.federation.FederationService", return_value=mock_service):
-                with patch("authglow.api.federation.UserStorage") as MockUserStorage:
+            with _override(client, get_federation_service, return_value=mock_service):
+                with _override(client, get_user_storage) as MockUserStorage:
                     MockUserStorage.return_value.get_user_by_email = AsyncMock(return_value=None)
                     MockUserStorage.return_value.create_user = AsyncMock()
                     MockUserStorage.return_value.update_user = AsyncMock()
                     MockUserStorage.return_value.update_last_login = AsyncMock()
-                    with patch("authglow.api.federation.LoginHistoryService") as MockLoginSvc:
+                    with _override(client, get_login_history_service) as MockLoginSvc:
                         MockLoginSvc.return_value.record_login = AsyncMock()
                         with patch(
                             "authglow.api.federation.get_jwt_service",
@@ -648,7 +681,6 @@ class TestVapt026FederationRateLimits:
                                     "authglow.services.claim_policy.ClaimPolicyService.build_claims",
                                     AsyncMock(return_value={}),
                                 ):
-                                    client = self._make_limited_app()
                                     for _ in range(30):
                                         resp = client.get(
                                             "/api/federation/callback",
@@ -664,14 +696,14 @@ class TestVapt026FederationRateLimits:
                                     assert resp.status_code == 429
 
     def test_login_under_limit_works(self):
-        with patch("authglow.api.federation.FederationStorage") as MockStorage:
+        client = self._make_limited_app()
+        with _override(client, get_federation_storage) as MockStorage:
             MockStorage.return_value.get_provider = AsyncMock(return_value=_make_provider())
             mock_service = MagicMock()
             mock_service.get_authorization_url = AsyncMock(
                 return_value=("https://idp.example.com/auth?state=s", "s", "n")
             )
-            with patch("authglow.api.federation.FederationService", return_value=mock_service):
-                client = self._make_limited_app()
+            with _override(client, get_federation_service, return_value=mock_service):
                 for _ in range(4):
                     resp = client.get("/api/federation/login/google", follow_redirects=False)
                     assert resp.status_code == 302

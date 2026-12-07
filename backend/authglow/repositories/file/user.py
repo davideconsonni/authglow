@@ -44,10 +44,11 @@ required. The service layer can still wrap them in
 """
 
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 
 from authglow.core.crypto import decrypt_field, encrypt_field
 from authglow.core.datetime import utcnow
+from authglow.core.json_types import JsonDict
 from authglow.models.user import User
 from authglow.repositories.file.base import BaseFileRepository
 from authglow.repositories.protocols import UserRepository
@@ -104,7 +105,7 @@ class FileUserRepository(BaseFileRepository, UserRepository):
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _encrypt_user_for_storage(user: User) -> Dict[str, Any]:
+    def _encrypt_user_for_storage(user: User) -> JsonDict:
         """Encrypt the PII fields of a User for at-rest storage."""
         data = user.model_dump(mode="json")
         for field in _PII_FIELDS:
@@ -113,7 +114,7 @@ class FileUserRepository(BaseFileRepository, UserRepository):
         return data
 
     @staticmethod
-    def _decrypt_user_from_storage(data: Dict[str, Any]) -> Dict[str, Any]:
+    def _decrypt_user_from_storage(data: JsonDict) -> JsonDict:
         """Decrypt the PII fields of a User dict read from disk."""
         for field in _PII_FIELDS:
             if data.get(field):

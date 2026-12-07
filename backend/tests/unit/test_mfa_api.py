@@ -125,26 +125,32 @@ class _LoginHarness:
 
 class TestDependencyFactories:
     def test_get_mfa_service_constructs_service(self):
+        from authglow.api import dependencies
         from authglow.api import mfa as mfa_api
 
-        with patch.object(mfa_api, "MFAService") as cls:
-            result = mfa_api.get_mfa_service()
+        assert mfa_api.get_mfa_service is dependencies.get_mfa_service
+        with patch.object(dependencies, "MFAService") as cls:
+            result = dependencies.get_mfa_service()
         cls.assert_called_once_with()
         assert result is cls.return_value
 
     def test_get_user_storage_constructs_service(self):
+        from authglow.api import dependencies
         from authglow.api import mfa as mfa_api
 
-        with patch.object(mfa_api, "UserStorage") as cls:
-            result = mfa_api.get_user_storage()
+        assert mfa_api.get_user_storage is dependencies.get_user_storage
+        with patch.object(dependencies, "UserStorage") as cls:
+            result = dependencies.get_user_storage()
         cls.assert_called_once_with()
         assert result is cls.return_value
 
     def test_get_audit_service_constructs_service(self):
+        from authglow.api import dependencies
         from authglow.api import mfa as mfa_api
 
-        with patch.object(mfa_api, "AuditService") as cls:
-            result = mfa_api.get_audit_service()
+        assert mfa_api.get_audit_service is dependencies.get_audit_service
+        with patch.object(dependencies, "AuditService") as cls:
+            result = dependencies.get_audit_service()
         cls.assert_called_once_with()
         assert result is cls.return_value
 

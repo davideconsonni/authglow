@@ -103,7 +103,9 @@ def _authorize(
         stack.enter_context(patch.object(api, "AuditService", return_value=audit))
         if first_party is not None:
             stack.enter_context(
-                patch("authglow.api.auth._first_party_oauth_client", return_value=first_party)
+                patch(
+                    "authglow.api.oauth_helpers._first_party_oauth_client", return_value=first_party
+                )
             )
         return _run(
             api.device_authorize(
@@ -158,13 +160,13 @@ class TestDeviceAuthorizeGuards:
             patch.object(api, "OAuth2Service", return_value=oauth2),
             patch.object(api, "DeviceAuthorizationService", return_value=device),
             patch.object(api, "AuditService", return_value=audit),
+            pytest.raises(OAuth2Error) as exc,
         ):
-            with pytest.raises(OAuth2Error) as exc:
-                _run(
-                    api.device_authorize(
-                        _request(), client_id="test-client-id", scope="read", client_secret="wrong"
-                    )
+            _run(
+                api.device_authorize(
+                    _request(), client_id="test-client-id", scope="read", client_secret="wrong"
                 )
+            )
         assert exc.value.status_code == 401
 
     def test_confidential_client_valid_secret_succeeds(self):

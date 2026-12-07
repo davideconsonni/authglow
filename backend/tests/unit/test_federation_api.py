@@ -73,7 +73,7 @@ class TestListProviders:
         svc = MagicMock()
         svc.get_providers_for_ui = AsyncMock(return_value=[{"id": "google"}])
         with patch.object(fed_api, "FederationService", return_value=svc):
-            out = _run(fed_api.list_public_providers(_request(), None, MagicMock()))
+            out = _run(fed_api.list_public_providers(_request(), None, MagicMock(), svc))
         assert out == [{"id": "google"}]
         svc.get_providers_for_ui.assert_awaited_once_with(context=None)
 
@@ -83,7 +83,7 @@ class TestListProviders:
         svc = MagicMock()
         svc.get_providers_for_ui = AsyncMock(return_value=[])
         with patch.object(fed_api, "FederationService", return_value=svc):
-            _run(fed_api.list_public_providers(_request(), "oauth2", MagicMock()))
+            _run(fed_api.list_public_providers(_request(), "oauth2", MagicMock(), svc))
         svc.get_providers_for_ui.assert_awaited_once_with(context="oauth2")
 
 
@@ -115,8 +115,6 @@ class TestFederationLogin:
         }
         params.update(query)
         with (
-            patch.object(fed_api, "FederationService", return_value=svc),
-            patch.object(fed_api, "AuditService", return_value=audit),
             patch.object(fed_api, "FederationStateToken", state_cls),
             patch.object(
                 fed_api,
@@ -125,7 +123,14 @@ class TestFederationLogin:
             ),
         ):
             return _run(
-                fed_api.federation_login(_request(), "google", storage=storage, **params)
+                fed_api.federation_login(
+                    _request(),
+                    "google",
+                    storage=storage,
+                    audit_service=audit,
+                    service=svc,
+                    **params,
+                )
             ), audit
 
     def test_unknown_provider_404(self):
@@ -184,33 +189,33 @@ class TestFederationLogin:
         audit = MagicMock()
         audit.log_event = AsyncMock()
         with (
-            patch.object(fed_api, "FederationService", return_value=svc),
-            patch.object(fed_api, "AuditService", return_value=audit),
             patch.object(fed_api, "FederationStateToken", state_cls),
             patch.object(
                 fed_api,
                 "get_settings",
                 return_value=SimpleNamespace(base_url="https://app.example.com"),
             ),
+            pytest.raises(HTTPException) as exc,
         ):
-            with pytest.raises(HTTPException) as exc:
-                _run(
-                    fed_api.federation_login(
-                        _request(),
-                        "google",
-                        redirect_uri="/auth/callback",
-                        acr_values=None,
-                        client_id=None,
-                        oauth_redirect_uri=None,
-                        scope=None,
-                        app_state=None,
-                        code_challenge=None,
-                        code_challenge_method=None,
-                        response_type=None,
-                        oidc_nonce=None,
-                        storage=storage,
-                    )
+            _run(
+                fed_api.federation_login(
+                    _request(),
+                    "google",
+                    redirect_uri="/auth/callback",
+                    acr_values=None,
+                    client_id=None,
+                    oauth_redirect_uri=None,
+                    scope=None,
+                    app_state=None,
+                    code_challenge=None,
+                    code_challenge_method=None,
+                    response_type=None,
+                    oidc_nonce=None,
+                    storage=storage,
+                    audit_service=audit,
+                    service=svc,
                 )
+            )
         assert exc.value.status_code == 502
 
 
@@ -296,14 +301,17 @@ def _callback_mocks(*, claims=None, provider=None, existing=None, by_email=None)
         "user_storage": user_storage,
         "audit": audit,
         "jwt_svc": jwt_svc,
+        "login_svc": login_svc,
+        "session_svc": MagicMock(),
         "claims": state_claims,
     }
     return patches, mocks
 
 
 def _run_callback(patches, mocks, **kwargs):
-    from authglow.api import federation as fed_api
     from contextlib import ExitStack
+
+    from authglow.api import federation as fed_api
 
     # provider_id's Query()/Depends() defaults are not resolved on
     # direct calls — pass every dependency explicitly.
@@ -315,6 +323,9 @@ def _run_callback(patches, mocks, **kwargs):
         "storage": mocks["storage"],
         "audit_service": mocks["audit"],
         "user_storage": mocks["user_storage"],
+        "federation_service": mocks["fed_svc"],
+        "login_history_service": mocks["login_svc"],
+        "session_service": mocks["session_svc"],
     }
     params.update(kwargs)
     with ExitStack() as stack:
@@ -460,9 +471,7 @@ class TestFederationCallbackLogin:
         # which the email validator rejects — the flow fails closed
         # with the generic 400 (behavior pinned, not changed here).
         patches, mocks = _callback_mocks()
-        mocks["fed_svc"].map_claims_to_user = AsyncMock(
-            return_value={"external_id": "ext-1"}
-        )
+        mocks["fed_svc"].map_claims_to_user = AsyncMock(return_value={"external_id": "ext-1"})
         with pytest.raises(HTTPException) as exc:
             _run_callback(patches, mocks)
         assert exc.value.status_code == 400
@@ -524,9 +533,7 @@ class TestFederationCallbackLogin:
         assert updated.last_name == "Name"
 
     def test_email_link_no_update_needed(self):
-        patches, mocks = _callback_mocks(
-            by_email=_user(is_federated=True, email_verified=True)
-        )
+        patches, mocks = _callback_mocks(by_email=_user(is_federated=True, email_verified=True))
         mocks["fed_svc"].fetch_userinfo = AsyncMock(
             return_value={"sub": "ext-9", "email_verified": True}
         )
@@ -553,8 +560,6 @@ class TestFederationCallbackOAuth2Bridge:
         patches, mocks = _callback_mocks(claims={"oauth2_context": ctx})
         mocks["state_cls"].get_oauth2_context.return_value = ctx
 
-        from authglow.api import federation as fed_api
-
         oauth2_svc = MagicMock()
         oauth2_svc.verify_redirect_uri = AsyncMock(return_value=True)
         oauth2_svc.process_scopes = AsyncMock(return_value=["openid", "read"])
@@ -564,9 +569,8 @@ class TestFederationCallbackOAuth2Bridge:
         consent_svc = MagicMock()
         consent_svc.check_consent = AsyncMock(return_value=(consent, None))
         session_svc = MagicMock()
-        session_svc.create_consent_session = AsyncMock(
-            return_value={"session_token": "consent-1"}
-        )
+        session_svc.create_consent_session = AsyncMock(return_value={"session_token": "consent-1"})
+        mocks["session_svc"] = session_svc
         resolved = _oauth_client() if client == "default" else client
         patches += [
             # OAuth2Service / storages are imported lazily inside the
@@ -581,7 +585,6 @@ class TestFederationCallbackOAuth2Bridge:
                 "authglow.services.oauth_consent.OAuth2ConsentService",
                 return_value=consent_svc,
             ),
-            patch.object(fed_api, "SessionService", return_value=session_svc),
         ]
         mocks["oauth2_svc"] = oauth2_svc
         return patches, mocks
@@ -679,9 +682,7 @@ class TestFederatedConsentCheck:
         svc = MagicMock()
         svc.get_consent_session = AsyncMock(return_value={"session_token": "abc", "client_id": "c"})
         svc.delete_consent_session = AsyncMock()
-        with patch(
-            "authglow.services.oauth_client.OAuth2ClientStorage"
-        ) as storage_cls:
+        with patch("authglow.services.oauth_client.OAuth2ClientStorage") as storage_cls:
             storage_cls().get_client = AsyncMock(return_value=None)
             # The handler constructs OAuth2ClientStorage() directly;
             # patch at the source module instead.
@@ -719,9 +720,7 @@ class TestFederatedConsentCheck:
             privacy_uri=None,
             branding=None,
         )
-        with patch(
-            "authglow.services.oauth_client.OAuth2ClientStorage"
-        ) as storage_cls:
+        with patch("authglow.services.oauth_client.OAuth2ClientStorage") as storage_cls:
             storage_cls().get_client = AsyncMock(return_value=client)
             out = _run(fed_api.federated_consent_check(request, svc))
         assert out["consent_required"] is True
@@ -799,7 +798,10 @@ class TestAdminProviderCrud:
 
         out = _run(
             fed_api.update_provider(
-                _request(), "google", ExternalIdpConfigUpdate(label="G2"), _admin(),
+                _request(),
+                "google",
+                ExternalIdpConfigUpdate(label="G2"),
+                _admin(),
                 self._storage(_provider()),
             )
         )

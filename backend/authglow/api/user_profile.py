@@ -3,8 +3,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel
 
-from authglow.api.auth import _clear_auth_cookies, get_current_user
-from authglow.core.config import get_settings
+from authglow.api.dependencies import get_settings_dep
+from authglow.api.oauth_helpers import _clear_auth_cookies
+from authglow.api.oauth_shared import get_current_user
+from authglow.core.config import Settings
 from authglow.core.jwt_singleton import get_jwt_service
 from authglow.core.rate_limit import limiter
 from authglow.core.safeword_store import (
@@ -39,7 +41,7 @@ class DeactivateConfirm(BaseModel):
 
 
 @router.get("/me", response_model=UserProfileResponse)
-async def get_my_profile(current_user: User = Depends(get_current_user)):
+async def get_my_profile(current_user: User = Depends(get_current_user)) -> UserProfileResponse:
     """Get current user's profile."""
     profile_service = UserProfileService()
     profile = await profile_service.get_user_profile(current_user.id)
@@ -55,7 +57,7 @@ async def get_my_profile(current_user: User = Depends(get_current_user)):
 @router.patch("/me", response_model=UserProfileResponse)
 async def update_my_profile(
     profile_update: UserProfileUpdate, current_user: User = Depends(get_current_user)
-):
+) -> UserProfileResponse:
     """Update current user's profile."""
     profile_service = UserProfileService()
     profile = await profile_service.update_user_profile(current_user.id, profile_update)
@@ -66,13 +68,14 @@ async def update_my_profile(
     return profile
 
 
-@router.post("/me/change-password")
+@router.post("/me/change-password", response_model=None)
 async def change_my_password(
     password_request: ChangePasswordRequest,
     request: Request,
     response: Response,
     current_user: User = Depends(get_current_user),
-):
+    settings: Settings = Depends(get_settings_dep),
+) -> dict:
     """Change current user's password.
 
     Session revocation (ported from the removed POST /api/password/change):
@@ -94,7 +97,6 @@ async def change_my_password(
     if not success:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=message)
 
-    settings = get_settings()
     access_token = request.cookies.get(settings.auth_cookie_access_name)
     if access_token:
         jwt_service = await get_jwt_service()
@@ -106,12 +108,12 @@ async def change_my_password(
     return {"message": "Password changed. Please sign in again with your new password."}
 
 
-@router.post("/me/change-email")
+@router.post("/me/change-email", response_model=None)
 async def change_my_email(
     email_request: ChangeEmailRequest,
     request: Request,
     current_user: User = Depends(get_current_user),
-):
+) -> dict:
     """Change current user's email (requires verification)."""
     profile_service = UserProfileService()
 
@@ -127,11 +129,11 @@ async def change_my_email(
     return {"message": message}
 
 
-@router.delete("/me", status_code=status.HTTP_200_OK)
+@router.delete("/me", status_code=status.HTTP_200_OK, response_model=None)
 async def delete_my_account(
     delete_request: DeleteAccountRequest,
     current_user: User = Depends(get_current_user),
-):
+) -> dict:
     """Delete current user's account (permanent)."""
     profile_service = UserProfileService()
 
@@ -150,7 +152,7 @@ async def delete_my_account(
 async def request_deactivate_challenge(
     request: Request,
     current_user: User = Depends(get_current_user),
-):
+) -> RotateSecretChallenge:
     """Issue a single-use safeword challenge for self-deactivation.
 
     The destructive ``POST /api/profile/me/deactivate`` call only
@@ -164,14 +166,15 @@ async def request_deactivate_challenge(
     )
 
 
-@router.post("/me/deactivate")
+@router.post("/me/deactivate", response_model=None)
 @limiter.limit("20/hour")
 async def deactivate_my_account(
     confirm: DeactivateConfirm,
     request: Request,
     response: Response,
     current_user: User = Depends(get_current_user),
-):
+    settings: Settings = Depends(get_settings_dep),
+) -> dict:
     """Deactivate current user's account (can be reactivated).
 
     Requires a valid safeword challenge from
@@ -197,13 +200,13 @@ async def deactivate_my_account(
     # and drop the auth cookies, otherwise the just-deactivated account
     # keeps working until the access token expires.
     await RefreshTokenService().revoke_user_tokens(current_user.id)
-    _clear_auth_cookies(response, get_settings())
+    _clear_auth_cookies(response, settings)
 
     return {"message": message}
 
 
-@router.post("/me/reactivate")
-async def reactivate_my_account(current_user: User = Depends(get_current_user)):
+@router.post("/me/reactivate", response_model=None)
+async def reactivate_my_account(current_user: User = Depends(get_current_user)) -> dict:
     """Reactivate current user's account."""
     profile_service = UserProfileService()
 
@@ -216,7 +219,7 @@ async def reactivate_my_account(current_user: User = Depends(get_current_user)):
 
 
 @router.get("/me/preferences", response_model=UserPreferences)
-async def get_my_preferences(current_user: User = Depends(get_current_user)):
+async def get_my_preferences(current_user: User = Depends(get_current_user)) -> UserPreferences:
     """Get current user's preferences."""
     profile_service = UserProfileService()
     preferences = await profile_service.get_user_preferences(current_user.id)
@@ -228,7 +231,7 @@ async def get_my_preferences(current_user: User = Depends(get_current_user)):
 async def update_my_preferences(
     preferences_update: UserPreferencesUpdate,
     current_user: User = Depends(get_current_user),
-):
+) -> UserPreferences:
     """Update current user's preferences."""
     profile_service = UserProfileService()
     preferences = await profile_service.update_user_preferences(current_user.id, preferences_update)

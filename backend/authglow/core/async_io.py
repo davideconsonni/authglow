@@ -21,9 +21,13 @@ import asyncio
 import contextlib
 import json
 import os
-from typing import Any, Callable, List, Optional, Tuple, cast
+from typing import TYPE_CHECKING, Callable, List, Optional, Tuple, Union, cast
 
 from authglow.core.concurrency import ConcurrentWriteError, thread_named_lock
+from authglow.core.json_types import JsonDict
+
+if TYPE_CHECKING:
+    from fsspec.spec import AbstractFileSystem
 
 # Per-path lock serializing read-modify-write critical sections (the CAS
 # check+write and the plain-text index updates). A ``ThreadNamedLock`` (not
@@ -52,22 +56,22 @@ class AsyncFileSystem:
                 return Item(**data)
     """
 
-    def __init__(self, fs: Any) -> None:
+    def __init__(self, fs: "AbstractFileSystem") -> None:
         self._fs = fs
 
-    async def read_json(self, path: str) -> Any:
-        def _op() -> Any:
+    async def read_json(self, path: str) -> JsonDict:
+        def _op() -> JsonDict:
             with self._fs.open(path, "r") as f:
-                return json.load(f)
+                return cast(JsonDict, json.load(f))
 
         return await asyncio.to_thread(_op)
 
     async def write_json(
         self,
         path: str,
-        data: Any,
+        data: JsonDict,
         indent: int = 2,
-        default: Optional[Callable[[Any], Any]] = None,
+        default: Optional[Callable[[object], object]] = None,
     ) -> None:
         _default = default if default is not None else str
 
@@ -77,7 +81,7 @@ class AsyncFileSystem:
 
         await asyncio.to_thread(_op)
 
-    async def read_json_versioned(self, path: str) -> Tuple[Any, int]:
+    async def read_json_versioned(self, path: str) -> Tuple[JsonDict, int]:
         """Read a JSON record and return ``(data, version)``.
 
         If the record does not contain a ``_version`` key, version defaults to 0.
@@ -89,10 +93,10 @@ class AsyncFileSystem:
     async def write_json_versioned(
         self,
         path: str,
-        data: Any,
+        data: JsonDict,
         expected_version: int,
         indent: int = 2,
-        default: Optional[Callable[[Any], Any]] = None,
+        default: Optional[Callable[[object], object]] = None,
     ) -> None:
         """Write a JSON record with optimistic-concurrency check.
 
@@ -198,7 +202,7 @@ class AsyncFileSystem:
     async def glob(self, pattern: str) -> List[str]:
         return await asyncio.to_thread(self._fs.glob, pattern)
 
-    async def ls(self, path: str, detail: bool = False) -> Any:
+    async def ls(self, path: str, detail: bool = False) -> Union[List[str], List[JsonDict]]:
         return await asyncio.to_thread(self._fs.ls, path, detail)
 
     async def exists(self, path: str) -> bool:
@@ -210,8 +214,8 @@ class AsyncFileSystem:
     async def makedirs(self, path: str, exist_ok: bool = True) -> None:
         await asyncio.to_thread(self._fs.makedirs, path, exist_ok=exist_ok)
 
-    async def info(self, path: str) -> dict[str, Any]:
-        return await asyncio.to_thread(self._fs.info, path)
+    async def info(self, path: str) -> JsonDict:
+        return cast(JsonDict, await asyncio.to_thread(self._fs.info, path))
 
     async def mkdirs(self, path: str, exist_ok: bool = True) -> None:
         await asyncio.to_thread(self._fs.mkdirs, path, exist_ok=exist_ok)

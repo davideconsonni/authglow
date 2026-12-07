@@ -32,7 +32,9 @@ authority for non-standard claims per OIDC §5.1.2).
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Tuple
+from typing import List, Optional, Tuple
+
+from authglow.core.json_types import JsonDict
 
 
 class ClaimsParameterError(ValueError):
@@ -52,7 +54,7 @@ class ClaimsEssentialMissingError(ValueError):
 _ALLOWED_TOP_KEYS = frozenset({"userinfo", "id_token"})
 
 
-def parse_claims_parameter(raw: Optional[str]) -> Optional[Dict[str, Any]]:
+def parse_claims_parameter(raw: Optional[str]) -> Optional[JsonDict]:
     """Parse the raw ``claims`` form value into the structured
     dict the rest of the code consumes.
 
@@ -107,9 +109,9 @@ def parse_claims_parameter(raw: Optional[str]) -> Optional[Dict[str, Any]]:
 
 def apply_claims_request(
     target: str,
-    requested: Optional[Dict[str, Any]],
-    available_claims: Dict[str, Any],
-) -> Tuple[Dict[str, Any], List[str]]:
+    requested: Optional[JsonDict],
+    available_claims: JsonDict,
+) -> Tuple[JsonDict, List[str]]:
     """Apply the ``target`` portion of the parsed claims
     request to the available claims dict.
 
@@ -151,7 +153,7 @@ def apply_claims_request(
     if not sub:
         return dict(available_claims), []
 
-    filtered: Dict[str, Any] = {}
+    filtered: JsonDict = {}
     missing_essential: List[str] = []
     for claim_name, request in sub.items():
         if claim_name in available_claims:

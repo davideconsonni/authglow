@@ -6,7 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel
 
 from authglow.api.admin import user_has_any_permission, user_has_permission
-from authglow.api.auth import get_api_key_service, get_audit_service, get_current_user
+from authglow.api.dependencies import UserStorage
+from authglow.api.oauth_shared import get_api_key_service, get_audit_service, get_current_user
 from authglow.core.rate_limit import limiter
 from authglow.core.safeword_store import (
     SafewordPurpose,
@@ -28,10 +29,6 @@ from authglow.models.audit_metadata import (
 from authglow.models.user import User
 from authglow.services.api_key import APIKeyService
 from authglow.services.audit import AuditService
-from authglow.services.user import UserService
-
-# Back-compat alias for Fase 21 transition window
-UserStorage = UserService
 
 router = APIRouter(tags=["API Keys"])
 
@@ -55,7 +52,7 @@ async def create_api_key(
     current_user: User = Depends(get_current_user),
     api_key_service: APIKeyService = Depends(get_api_key_service),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> APIKeyCreateResponse:
     """Create a new API key.
 
     Admins may pass ``user_email`` to create a key for another user.
@@ -121,7 +118,7 @@ async def create_api_key(
 async def list_my_api_keys(
     current_user: User = Depends(get_current_user),
     api_key_service: APIKeyService = Depends(get_api_key_service),
-):
+) -> List[APIKeyResponse]:
     """List all API keys for the current user."""
     keys = await api_key_service.get_user_keys(current_user.id)
     return [APIKeyResponse(**key.model_dump()) for key in keys]
@@ -132,7 +129,7 @@ async def get_api_key(
     key_id: str,
     current_user: User = Depends(get_current_user),
     api_key_service: APIKeyService = Depends(get_api_key_service),
-):
+) -> APIKeyResponse:
     """Get details of a specific API key."""
     api_key = await api_key_service.get_key(key_id)
 
@@ -163,7 +160,7 @@ async def update_api_key(
     current_user: User = Depends(get_current_user),
     api_key_service: APIKeyService = Depends(get_api_key_service),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> APIKeyResponse:
     """Update an API key."""
     api_key = await api_key_service.get_key(key_id)
 
@@ -211,7 +208,7 @@ async def revoke_api_key(
     current_user: User = Depends(get_current_user),
     api_key_service: APIKeyService = Depends(get_api_key_service),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> dict:
     """Revoke an API key (makes it inactive but keeps it in the system)."""
     api_key = await api_key_service.get_key(key_id)
 
@@ -256,7 +253,7 @@ async def request_delete_api_key_challenge(
     key_id: str,
     current_user: User = Depends(get_current_user),
     api_key_service: APIKeyService = Depends(get_api_key_service),
-):
+) -> RotateSecretChallenge:
     """Issue a single-use safeword challenge for the destructive
     ``DELETE /api/keys/{key_id}`` call."""
     api_key = await api_key_service.get_key(key_id)
@@ -275,7 +272,7 @@ async def request_delete_api_key_challenge(
     )
 
 
-@router.delete("/api/keys/{key_id}")
+@router.delete("/api/keys/{key_id}", response_model=None)
 @limiter.limit("60/hour")
 async def delete_api_key(
     request: Request,
@@ -284,7 +281,7 @@ async def delete_api_key(
     current_user: User = Depends(get_current_user),
     api_key_service: APIKeyService = Depends(get_api_key_service),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> dict:
     """Permanently delete an API key. Requires a valid safeword
     challenge from ``/api/keys/{key_id}/delete/challenge``."""
     consume_challenge(body.challenge_id, key_id, body.word, SafewordPurpose.API_KEY_DELETE)
@@ -332,7 +329,7 @@ async def request_rotate_api_key_challenge(
     key_id: str,
     current_user: User = Depends(get_current_user),
     api_key_service: APIKeyService = Depends(get_api_key_service),
-):
+) -> RotateSecretChallenge:
     """Issue a single-use safeword challenge for the destructive
     ``POST /api/keys/{key_id}/rotate`` call.
 
@@ -366,7 +363,7 @@ async def rotate_api_key(
     current_user: User = Depends(get_current_user),
     api_key_service: APIKeyService = Depends(get_api_key_service),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> APIKeyWithSecret:
     """Regenerate the plaintext secret for an existing API key.
 
     Requires a valid safeword challenge from
@@ -421,7 +418,7 @@ async def list_all_api_keys(
     active_only: bool = Query(False),
     current_user: User = Depends(get_current_user),
     api_key_service: APIKeyService = Depends(get_api_key_service),
-):
+) -> List[APIKeyResponse]:
     """List all API keys (requires keys.manage or view-only admin.read)."""
     if not await user_has_any_permission(current_user.id, ["keys.manage", "admin.read"]):
         raise HTTPException(status_code=403, detail="Admin access required")
@@ -445,7 +442,7 @@ async def get_single_api_key(
     key_id: str,
     current_user: User = Depends(get_current_user),
     api_key_service: APIKeyService = Depends(get_api_key_service),
-):
+) -> APIKeyResponse:
     """Get a single API key by ID (requires keys.manage or view-only admin.read)."""
     if not await user_has_any_permission(current_user.id, ["keys.manage", "admin.read"]):
         raise HTTPException(status_code=403, detail="Admin access required")
@@ -466,7 +463,7 @@ async def list_user_api_keys(
     user_id: str,
     current_user: User = Depends(get_current_user),
     api_key_service: APIKeyService = Depends(get_api_key_service),
-):
+) -> List[APIKeyResponse]:
     """List all API keys for a specific user (requires keys.manage or view-only admin.read)."""
     if not await user_has_any_permission(current_user.id, ["keys.manage", "admin.read"]):
         raise HTTPException(status_code=403, detail="Admin access required")
@@ -475,12 +472,12 @@ async def list_user_api_keys(
     return [APIKeyResponse(**key.model_dump()) for key in keys]
 
 
-@router.post("/api/admin/keys/cleanup")
+@router.post("/api/admin/keys/cleanup", response_model=None)
 async def cleanup_expired_keys(
     current_user: User = Depends(get_current_user),
     api_key_service: APIKeyService = Depends(get_api_key_service),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> dict:
     """Delete all expired and inactive API keys (requires keys.manage)."""
     if not await user_has_permission(current_user.id, "keys.manage"):
         raise HTTPException(status_code=403, detail="Admin access required")

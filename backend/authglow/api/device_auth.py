@@ -9,13 +9,13 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from pydantic import BaseModel
 
-from authglow.api.auth import get_current_user
 from authglow.api.oauth_errors import (
     INVALID_CLIENT,
     INVALID_SCOPE,
     UNAUTHORIZED_CLIENT,
     OAuth2Error,
 )
+from authglow.api.oauth_shared import get_current_user
 from authglow.core.config import get_settings
 from authglow.core.rate_limit import limiter
 from authglow.models.audit_events import AuditEventType
@@ -65,7 +65,7 @@ async def device_authorize(
     # the secret also lets the server bind the authorization to a
     # verified client instead of an arbitrary ``client_id`` string.
     client_secret: Optional[str] = Form(None),
-):
+) -> DeviceAuthorizationResponse:
     """Device Authorization endpoint (RFC 8628 §3.1).
 
     Called by the device (CLI, IoT, TV) to initiate the flow.
@@ -86,7 +86,7 @@ async def device_authorize(
     oauth2_service = OAuth2Service()
     client = await oauth2_service.client_storage.get_client(client_id)
     if client is None and client_id == settings.oauth2_client_id:
-        from authglow.api.auth import _first_party_oauth_client
+        from authglow.api.oauth_helpers import _first_party_oauth_client
 
         client = _first_party_oauth_client(settings)
     if not client or not getattr(client, "is_active", True):
@@ -160,7 +160,7 @@ async def device_verify(
     request: Request,
     body: DeviceVerifyRequest,
     current_user: User = Depends(get_current_user),
-):
+) -> DeviceVerifyResponse:
     """User-facing endpoint: lookup a user_code.
 
     Requires authentication. Returns the client info and
@@ -184,13 +184,13 @@ async def device_verify(
     )
 
 
-@router.post("/api/oauth2/device/approve")
+@router.post("/api/oauth2/device/approve", response_model=None)
 @limiter.limit("30/minute")
 async def device_approve(
     request: Request,
     body: DeviceVerifyRequest,
     current_user: User = Depends(get_current_user),
-):
+) -> dict:
     """User-facing endpoint: approve a device authorization."""
     service = DeviceAuthorizationService()
 
@@ -224,13 +224,13 @@ async def device_approve(
     return {"status": "approved"}
 
 
-@router.post("/api/oauth2/device/deny")
+@router.post("/api/oauth2/device/deny", response_model=None)
 @limiter.limit("30/minute")
 async def device_deny(
     request: Request,
     body: DeviceVerifyRequest,
     current_user: User = Depends(get_current_user),
-):
+) -> dict:
     """User-facing endpoint: deny a device authorization."""
     service = DeviceAuthorizationService()
 
@@ -263,12 +263,12 @@ async def device_deny(
     return {"status": "denied"}
 
 
-@router.get("/api/oauth2/device/authorizations")
+@router.get("/api/oauth2/device/authorizations", response_model=None)
 @limiter.limit("60/minute")
 async def my_device_authorizations(
     request: Request,
     current_user: User = Depends(get_current_user),
-):
+) -> dict:
     """User-facing endpoint: list own device authorizations."""
     service = DeviceAuthorizationService()
     auths = await service.list_by_user(current_user.id)
@@ -290,13 +290,13 @@ async def my_device_authorizations(
     }
 
 
-@router.post("/api/oauth2/device/authorizations/{user_code}/revoke")
+@router.post("/api/oauth2/device/authorizations/{user_code}/revoke", response_model=None)
 @limiter.limit("30/minute")
 async def revoke_my_device_authorization(
     user_code: str,
     request: Request,
     current_user: User = Depends(get_current_user),
-):
+) -> dict:
     """User-facing endpoint: revoke own device authorization by user_code."""
     service = DeviceAuthorizationService()
     auth = await service.verify_user_code(user_code)

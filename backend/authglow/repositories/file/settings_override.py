@@ -10,9 +10,10 @@ File layout::
     <storage_path>/settings_override/overrides.json
 """
 
-from typing import Any, Dict, Optional
+from typing import Optional
 
 from authglow.core.config import Settings
+from authglow.core.json_types import JsonDict
 from authglow.repositories.file.base import BaseFileRepository
 from authglow.repositories.protocols import SettingsOverrideRepository
 
@@ -25,7 +26,7 @@ class FileSettingsOverrideRepository(BaseFileRepository, SettingsOverrideReposit
     def __init__(self, settings: Optional[Settings] = None) -> None:
         super().__init__(settings)
 
-    async def load(self) -> Optional[Dict[str, Any]]:
+    async def load(self) -> Optional[JsonDict]:
         """Return the persisted overrides map, or ``None`` if absent/corrupt."""
         path = self._path("overrides.json")
         data = await self._read_json(path)
@@ -33,7 +34,7 @@ class FileSettingsOverrideRepository(BaseFileRepository, SettingsOverrideReposit
             return None
         return dict(data)
 
-    async def save(self, overrides: Dict[str, Any]) -> None:
+    async def save(self, overrides: JsonDict) -> None:
         """Persist the overrides map (atomic full replace)."""
         path = self._path("overrides.json")
         await self._write_json_atomic(path, overrides)

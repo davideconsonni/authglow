@@ -1,11 +1,12 @@
 """Admin portal data models."""
 
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, Dict, Generic, List, Optional, TypeVar
+from typing import TYPE_CHECKING, Any, Generic, List, Optional, TypeVar
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from authglow.core.datetime import utcnow
+from authglow.core.json_types import JsonDict
 from authglow.core.password import check_password_byte_length
 from authglow.core.scopes import validate_scope_tokens
 
@@ -149,7 +150,7 @@ class AuditLogEntry(BaseModel):
     ip_address: Optional[str] = None
     user_agent: Optional[str] = None
     timestamp: datetime = Field(default_factory=utcnow)
-    metadata: Dict[str, Any] = Field(default_factory=dict)
+    metadata: JsonDict = Field(default_factory=dict)
     severity: str = "info"  # info, warning, error, critical
     request_id: Optional[str] = None  # correlation ID propagated by middleware (VAPT-042)
     # Extended fields for enhanced audit logging

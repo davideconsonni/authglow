@@ -1,11 +1,12 @@
 """SendGrid email provider."""
 
 import base64
-from typing import Any, Optional
+from typing import Optional
 from uuid import uuid4
 
 import httpx
 
+from authglow.core.json_types import JsonDict
 from authglow.models.email import EmailMessage, EmailSendResult
 from authglow.services.email.base import EmailProvider
 
@@ -49,10 +50,10 @@ class SendGridEmailProvider(EmailProvider):
         except Exception as exc:
             return EmailSendResult(success=False, error=str(exc), provider="sendgrid")
 
-    def _payload(self, message: EmailMessage) -> dict[str, Any]:
+    def _payload(self, message: EmailMessage) -> JsonDict:
         sender = message.from_email or self.from_email
         sender_name = message.from_name or self.from_name
-        personalization: dict[str, Any] = {
+        personalization: JsonDict = {
             "to": [{"email": str(address)} for address in message.to],
         }
         if message.cc:
@@ -70,7 +71,7 @@ class SendGridEmailProvider(EmailProvider):
         if not content:
             content.append({"type": "text/plain", "value": ""})
 
-        payload: dict[str, Any] = {
+        payload: JsonDict = {
             "personalizations": [personalization],
             "from": {"email": str(sender), "name": sender_name},
             "subject": message.subject,

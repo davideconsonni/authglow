@@ -46,6 +46,7 @@ module = [
     "bcrypt.*",
     "jinja2.*",
     "qrcode.*",
+    "redis.*",
 ]
 ignore_missing_imports = true
 
@@ -72,6 +73,13 @@ extra_checks = true
 module = [
     "authglow.repositories.*",
     "authglow.services.*",
+]
+disallow_untyped_defs = true
+
+# CLEAN-18 tappa 4: same floor for the API layer.
+[[tool.mypy.overrides]]
+module = [
+    "authglow.api.*",
 ]
 disallow_untyped_defs = true
 

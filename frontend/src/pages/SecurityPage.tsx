@@ -12,6 +12,7 @@ import { ConfirmDialog } from '../components/shared/ConfirmDialog'
 import { api } from '../lib/api'
 import { useAuth } from '../hooks/useAuth'
 import { useApiQuery } from '../hooks/useApi'
+import { queryKeys } from '../lib/queryKeys'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { notify } from '../stores/toastStore'
 
@@ -22,7 +23,7 @@ export function SecurityPage() {
   const [showMfaSetup, setShowMfaSetup] = useState(true)
   const [disableMfa, setDisableMfa] = useState(false)
 
-  const { data: mfaStatus } = useApiQuery<{ enabled: boolean; backup_codes_remaining?: number }>(['mfa-status'], '/api/mfa/status')
+  const { data: mfaStatus } = useApiQuery<{ enabled: boolean; backup_codes_remaining?: number }>(queryKeys.security.mfaStatus, '/api/mfa/status')
   const isFederated = user?.is_federated ?? false
 
   const handleCodesRegenerated = async () => {

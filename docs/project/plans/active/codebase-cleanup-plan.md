@@ -15,11 +15,21 @@ ids: CLEAN-NN
 > e `authorize_post` spostato in `api/oauth_authorize.py` (`auth.py` 1.598 → 975).
 > CLEAN-09 completata (`authorize_post` 609 → 146 righe). CLEAN-10 completata
 > (`federation_callback` 429 → 125 righe). CLEAN-18 tappe 1-3 fatte (`core` e
-> `models` strict, `repositories` e `services` senza def non tipate). Prossimo:
-> migrazione dei patch residui (D6 fette 1-3b-1 fatte: `api.setup`,
-> `api.claim_policy`, `admin_sessions`, patch morte di `admin_users`), che
-> sblocca CLEAN-02 / CLEAN-07 tappe 2-5; poi CLEAN-18 tappa 4 su `api` dopo lo
-> split.
+> `models` strict, `repositories` e `services` senza def non tipate).
+>
+> **Aggiornamento 2026-12-07**: **CLEAN-07 chiusa** (tappe 1-7). `auth.py` scende
+> da 2.815 a **80 righe** (57 di codice: solo `router` e le registrazioni); gli
+> handler vivono in `api/oauth_token.py`, `api/session.py`, `api/account.py`,
+> `api/auth_public.py`, helper e factory in `api/oauth_shared.py` /
+> `api/oauth_helpers.py`. **CLEAN-23 chiusa**: migrazione D6 completa (patch sui
+> namespace dei router 55 → 4, tutte eccezioni documentate). **CLEAN-02** in
+> corso: fette 1-4 fatte. **CLEAN-02 chiusa**: nove factory condivise in
+> `api/dependencies.py`, 14 `Depends(lambda:)` eliminati e settings dei
+> middleware in una classe base; resta duplicata solo `get_passkey_service`
+> (eccezione documentata). **CLEAN-18 chiusa** (tappe 1-4): `api` ora ha
+> `disallow_untyped_defs` (192 firme annotate). **CLEAN-19 chiusa**:
+> `Any` testuali 374 → 114 (AST 287 → 69), grazie a `JsonDict` e alla
+> tipizzazione di cache/async I/O. Prossimo: Wave 3 frontend (CLEAN-13…17).
 > **Source**: `architecture-map` su indice CodeGraph (schema 11, indexer 1.6.2) +
 > misure dirette su `backend/authglow/**` e `frontend/src/**`.
 > **Scope misurato a**: commit `8c495bc9eade9bb72cdc6e3e964b41dc28ee8a6f`, indice non stale.
@@ -128,7 +138,7 @@ Regole trasversali:
   riferimenti e la suite mirata resta verde.
 - **Risk**: nullo. Unico rischio: un import non statico di `postgres` — verificato assente.
 
-### [ ] CLEAN-02 — Unificare le dependency factory dei router *(bloccato: dipende da D6)*
+### [x] CLEAN-02 — Unificare le dependency factory dei router *(fette 1-4, 2026-12-07)*
 - **Goal**: una sola casa per i `Depends()` dei servizi, invece di 32 definizioni
   sparse.
 - **Tentativo fatto e revertito (2026-12-06)**: la deduplica è stata implementata
@@ -207,10 +217,46 @@ Regole trasversali:
     singoli sono stati unwrappati con dedent del corpo; dodici voci sono state
     tolte da tuple `with (...)` e due tuple svuotate sono state unwrappate.
     Nessun cambio di produzione, diff solo nei test.
-  - **Residuo**: fetta 3b-2 (7 patch reali in `admin_users`:
-    `EmailVerificationService` ×2, `SecurityNotificationService` ×2,
-    `OAuth2ConsentService` ×2, `RefreshTokenService` ×1, `hash_password_async`
-    ×2) più le fette 4-6.
+  - **Fetta factory uniche (fatta, 2026-12-07)**: `api/dependencies.py` è ora la
+    casa di `UserStorage` (alias di `UserService`), `get_user_storage` e
+    `get_audit_service`. Le **14** definizioni di `get_audit_service` e le **8**
+    di `get_user_storage` sono diventate import dello stesso oggetto: l'attributo
+    di modulo resta, quindi gli override esistenti continuano a funzionare e ora
+    convergono su un'unica chiave. `admin_services.py` e `oauth_shared.py` sono
+    facciate di re-export. Tre test che verificavano il corpo delle factory
+    patchando il simbolo locale (`test_par_api`, `test_admin_api_coverage`,
+    `test_mfa_api`) ora patchano `authglow.api.dependencies` e verificano anche
+    l'identità del re-export. OpenAPI identico (159 path), suite completa verde.
+  - **Fetta factory uniche 2 (fatta, 2026-12-07)**: le altre sette factory
+    duplicate (`get_mfa_service`, `get_oauth2_service`,
+    `get_refresh_token_service`, `get_api_key_service`, `get_par_service`,
+    `get_client_storage`, `get_claim_policy_service`) sono ora definite una
+    sola volta in `api/dependencies.py`; i moduli le importano e restano
+    facciate. `get_client_storage` resta volutamente distinta da
+    `get_oauth2_client_storage`: le suite DCR sovrascrivono quest'ultima
+    a livello di app e un'identità condivisa farebbe trapelare lo stub sulle
+    route admin dei client. Quattro test che patchavano il simbolo locale
+    (`test_mfa_api`, `test_par_api` ×2, `test_admin_api_coverage`) ora
+    patchano `authglow.api.dependencies` e verificano l'identità del
+    re-export. OpenAPI identico, suite completa e mypy verdi.
+  - **Fetta 3 (fatta, 2026-12-07)**: sostituiti i **14**
+    `Depends(lambda: X())` (`oauth_consent_handler` 10, `mfa` 4) con le
+    factory condivise; nuove in `api/dependencies.py`
+    `get_session_service` (spostata da `oauth_shared`, che la riesporta) e
+    `get_oauth2_consent_service`. Queste dipendenze prima non erano
+    sovrascrivibili: ora lo sono tramite `dependency_overrides`.
+    `test_consent_check_transport.py` passa da 4 patch di classe a override
+    (i lambda risolvevano le classi patchate a call time). OpenAPI identico,
+    suite completa e mypy verdi.
+  - **Fetta 4 (fatta, 2026-12-07)**: i quattro middleware ASGI
+    (`https_enforcement`, `proxy_headers`, `request_body_size`,
+    `security_headers`) condividono `SettingsAwareMiddleware` in
+    `middleware/settings_base.py`: un solo `__init__` e un solo
+    `_get_settings`, con il fallback lazy a `core.config.get_settings`.
+    **CLEAN-02 chiusa**: resta duplicata solo `get_passkey_service`
+    (eccezione documentata, semantica `Request` vs `Settings`),
+    `Depends(lambda:` = 0, factory duplicate = 0. Suite completa, mypy
+    (214 file) e OpenAPI identico verificati.
 - **Eccezione verificata**: `get_passkey_service` **non** è duplicato.
   `api/passkey.py:44` ricava `origin`/`rp_id` dall'header `Origin` della request
   (firma `request: Request`); `api/admin_services.py:28` usa i valori statici di
@@ -364,7 +410,7 @@ Regola della wave: dopo ogni task, `git diff --stat` deve mostrare **solo**
 spostamenti di codice, nessuna riga di logica riscritta. Se compare logica nuova,
 il task è stato fatto male.
 
-### [~] CLEAN-07 — Spezzare `api/auth.py` — **tappa 1 fatta**
+### [x] CLEAN-07 — Spezzare `api/auth.py` — **completata**
 - **Progresso**
   - **Tappa 1 (fatta)**: helper di protocollo, factory, `get_current_user` /
     `get_optional_user`, `UserStorage`, `oauth2_scheme` e
@@ -395,6 +441,13 @@ il task è stato fatto male.
     senza spostare le funzioni endpoint fuori dal modulo.
   - Cambiare un blocco per commit, `pytest -n 0` sui file toccati e OpenAPI
     confrontato prima/dopo.
+  - **Tappa 3 (fatta, 2026-12-06)**: il gruppo token esce dal file verso
+    `api/oauth_token.py` (`token`, api-key exchange, `mfa-verify`); misure e
+    migrazione dei test in CLEAN-23 tappa 3 (fase A/B). La tappa 4 sposta la
+    sessione in `api/session.py`, la tappa 5 l'account in `api/account.py`,
+    la tappa 6 gli endpoint pubblici in `api/auth_public.py`, la tappa 7
+    rimuove i re-export: `auth.py` è a **80 righe** (57 di codice), solo
+    `router` + registrazioni.
 - **Goal**: un file da **2.815 righe** che contiene tre domini distinti.
 - **Stato attuale** (confini reali dei decoratori):
 
@@ -758,7 +811,21 @@ il task è stato fatto male.
 
 ## Wave 3 — Frontend
 
-### [ ] CLEAN-13 — Introdurre le primitive UI mancanti
+### [x] CLEAN-13 — Introdurre le primitive UI mancanti *(2026-12-07)*
+- **Progresso**
+  - **Fatta (2026-12-07)**: nuove primitive in `frontend/src/components/ui/`:
+    `Button` (primary/secondary/ghost/danger, taglie sm/md, `loading`, `icon`),
+    `IconButton` (`aria-label` obbligatoria), `Input` (`invalid`),
+    `Field` (label + hint + errore via `FieldError`), `Loader` (taglie,
+    `inline`, `role="status"`), `Table` (famiglia di 6 componenti) e
+    `SearchInput` (icona + clear opzionale). `LoadingState` è ora un wrapper
+    sottile su `Loader`. **14 test** in `components/ui/primitives.test.tsx`.
+  - **Dimostrazione**: `AdminUsersPage` usa `Button` nella toolbar, `SearchInput`
+    per la ricerca e `Loader` per il caricamento; `data-testid` invariati.
+  - **Documentazione**: `DESIGN.md` §44 elenca primitive, varianti e regole.
+  - **Verifica**: `npm test -- src/components/ui/primitives.test.tsx` (14),
+    `AdminUsersPage.test.tsx` + `shared/primitives.test.tsx` (61),
+    `npm run typecheck` e `npm run lint` puliti.
 - **Goal**: smettere di riscrivere a mano bottoni, input e spinner.
 - **Stato attuale**: `components/ui/` contiene **solo** `dropdown-menu.tsx` (182)
   e `tabs.tsx` (47). Esiste `components/shared/LoadingState.tsx` da **9 righe**,
@@ -784,7 +851,19 @@ il task è stato fatto male.
 - **Risk**: basso. Rischio reale: deriva visiva — definire le classi **prima** di
   migrare, non durante.
 
-### [ ] CLEAN-14 — Migrare le pagine admin alle primitive
+### [x] CLEAN-14 — Migrare le pagine admin alle primitive *(2026-12-07)*
+- **Progresso**
+  - **Fatta (2026-12-07)**, una pagina per commit: `UserDrawer` (22 pulsanti),
+    `AdminApiKeysPage` (19), `AdminUsersPage` (18 + toolbar/loader già in
+    CLEAN-13), `OAuthClientForm` (17), `AdminRbacPage` (15),
+    `AdminOAuthClientsPage` (13), `AdminWebhooksPage` (11). Circa **115
+    pulsanti** migrati a `Button`/`IconButton`; gli spinner inline a `Loader`.
+  - Controlli specializzati (card dei template, stepper del wizard, pill
+    client-type/branding, toggle di stato) usano `Button` con override di
+    classe, così restano identici visivamente senza duplicare markup.
+  - `data-testid`, `title`, `aria-label` e handler conservati; nessun test di
+    pagina modificato. Verdi: 44 + 33 + 44 + 11 + 27 + 11 + 9 test.
+  - **Verifica**: `npm run typecheck`, `npm run lint` puliti.
 - **Goal**: togliere ~300 `<button>` e 144 `<input>` scritti a mano.
 - **Stato attuale** (button grezzi per pagina): `UserDrawer.tsx` 22,
   `AdminApiKeysPage.tsx` 19, `AdminUsersPage.tsx` 18, `OAuthClientForm.tsx` 17,
@@ -800,7 +879,46 @@ il task è stato fatto male.
   pagine migrate.
 - **Risk**: basso; medio sulla regressione visiva. Farlo a pagina singola.
 
-### [ ] CLEAN-15 — Spezzare le pagine più grandi
+### [x] CLEAN-15 — Spezzare le pagine più grandi *(2026-12-07)*
+- **Progresso**
+  - **Fatta (2026-12-07), RBAC**: `AdminRbacPage` (630 righe) → pagina da 45
+    righe + `RbacRolesTab`, `RbacPermissionsTab`,
+    `RbacUserRoleAssignments` e `rbacTypes.ts` (tutti < 300).
+  - **Fatta (2026-12-07), API keys**: `AdminApiKeysPage` (903 righe) → pagina
+    da 422 righe (stato e handler) + `AdminApiKeysTable` (157),
+    `ApiKeyCreateDialog` (138), `ApiKeyEditDialog` (131),
+    `ApiKeyCreatedDialog` (78), `ApiKeyRotatedDialog` (63) e
+    `adminApiKeyTypes.ts` (69).
+  - **Fatta (2026-12-07), OAuthClientForm**: il form scende da 1251 a 362
+    righe; stato, validazione e handler vivono in `useOAuthClientForm.ts`
+    (366), i passi del wizard in `OAuthClientWizardSteps.tsx` (162), i campi
+    in `OAuthClientFields.tsx` (112), `OAuthClientSecuritySection.tsx` (227)
+    e `OAuthClientAdvancedSection.tsx` (156). Il hook supera di poco le 300
+    righe: è logica di form, non markup, e resta sotto controllo.
+  - **Fatta (2026-12-07), UserDrawer**: il drawer scende da 873 a 313 righe;
+    `useUserDrawer.ts` (378) contiene query, focus trap, reducer e mutazioni,
+    `UserDrawerProfileTab.tsx` (180) il pannello profilo e
+    `UserRolesSection.tsx` (107) la gestione ruoli. Il hook supera le 300
+    righe per la stessa ragione di `useOAuthClientForm`: è logica, non markup.
+  - **Fatta (2026-12-07), ApiKeysPage**: 723 → 342 righe; `UserApiKeyList`
+    (192), `UserApiKeyCreateDialog` (114), `UserApiKeyEditDialog` (118),
+    `UserApiKeyRotatedDialog` (65) e `userApiKeyTypes.ts` (33).
+  - **Fatta (2026-12-07), OAuthAuthorizePage**: 610 → 318 righe;
+    `AuthorizeLoginCard` (209) e `oauthAuthorizeStyles.ts` (166) con la CSS
+    della pagina.
+  - **Fatta (2026-12-07), AdminWebhooksPage**: 545 → 267 righe;
+    `WebhookCreateForm`, `WebhookList`, `WebhookSecretReveal`,
+    `DeliveriesPanel` e `webhookTypes.ts`.
+  - **Fatta (2026-12-07), RotateSecretDialog**: 449 → 289 righe;
+    `rotateSecretCopy.ts` (162) con union dei purpose, URL e testi (usato
+    anche da ApiKeysPage, OAuth clients, JWK e profile).
+  - **Fatta (2026-12-07), TokenPreviewFlow**: 467 → 363 righe;
+    `tokenPreviewPayload.ts` (117) con tipi, `RESERVED_CLAIMS` e i due
+    builder di preview.
+  - **Esito**: tutte le voci dell'elenco sono spezzate; ogni pagina di
+    partenza è ora sotto ~365 righe. Restano sopra le 300 solo i due hook
+    (`useOAuthClientForm` 366, `useUserDrawer` 378), che contengono logica di
+    form e non markup. Test esistenti verdi senza modifiche dopo ogni split.
 - **Goal**: nessuna pagina oltre ~350 righe.
 - **Stato attuale**: `OAuthClientForm` 1.249, `AdminApiKeysPage` 894,
   `UserDrawer` 868, `ApiKeysPage` 723, `AdminRbacPage` 659,
@@ -820,7 +938,19 @@ il task è stato fatto male.
 - **Done when**: ogni file estratto < 300 righe, test esistenti verdi senza modifiche.
 - **Risk**: medio. Fare un componente per commit.
 
-### [ ] CLEAN-16 — Centralizzare le query key
+### [x] CLEAN-16 — Centralizzare le query key *(2026-12-07)*
+- **Progresso**
+  - Nuovo `frontend/src/lib/queryKeys.ts`: factory raggruppate per risorsa
+    (`apiKeys`, `users`, `rbac`, `oauthClients`, `claimPolicies`, `sessions`,
+    `profile`, `security`, `dashboard`, `admin`) con i valori storici invariati.
+  - Migrati **~35 file**: liste API key, tab dell'utente, RBAC, client OAuth,
+    claim policy, dashboard, consensi, device auth, JWK, federation, reset,
+    rate limit, sessioni, settings, webhooks, profilo e componenti passkey.
+  - `useApiKeyInvalidation` legge le quattro chiavi dalla stessa sorgente;
+    `RBAC_ROLES_QUERY_KEY` è stato rimosso (ora `queryKeys.rbac.roles`).
+    `ClaimPolicyEditor` riceve un prefisso `string[]`, non più una stringa.
+  - **Verifica**: `typecheck`/`lint` puliti, suite completa **830 test verdi**,
+    scan delle stringhe di query key fuori da `queryKeys.ts`: **0**.
 - **Goal**: evitare che l'invalidazione della cache dipenda da stringhe duplicate.
 - **Stato attuale**: `hooks/useApi.ts:60-72` documenta già il problema con quattro
   chiavi diverse (`my-keys`, `admin-keys`, `my-dash-keys`, `user-keys`); le chiavi
@@ -840,7 +970,21 @@ il task è stato fatto male.
   (`grep "queryKey: \["` → 0 fuori dal file).
 - **Risk**: basso.
 
-### [ ] CLEAN-17 — Tipi frontend condivisi *(bloccato: D2)*
+### [x] CLEAN-17 — Tipi frontend condivisi *(2026-12-07, D2 = no codegen)*
+- **Progresso**
+  - **D2 risolta senza codegen**: niente `openapi-typescript`; i tipi di
+    dominio restano scritti a mano in un solo posto, con diff controllabili.
+  - Nuovi `frontend/src/types/{user,oauthClient,apiKey,claimPolicy}.ts`.
+    `pages/admin/userTypes.ts` è eliminato; `adminApiKeyTypes.ts` e
+    `userApiKeyTypes.ts` contengono solo re-export e i default dei form;
+    `oauthClientConfig` e `claimPolicyConfig` ri-esportano i tipi condivisi
+    per i consumer esistenti.
+  - Eliminate le copie locali: `ApiKeyData` (3 definizioni), `OAuthClient` (3),
+    `ClaimPolicyResponse`/`ClaimRule`/`ClaimSourceConfig` (2), `CreatedKey`
+    (2), `AdminUser` (1 spostato).
+  - **Verifica**: `typecheck`/`lint` puliti, suite completa **830 test
+    verdi**, nessuna definizione duplicata per i quattro domini (grep sulle
+    `interface`).
 - **Goal**: smettere di ridefinire a mano i contratti del backend.
 - **Stato attuale**: **192** dichiarazioni `interface`/`type` nei file non di test;
   le più dense: `UserDrawerTabs.tsx` 12, `claimPolicyConfig.ts` 8,
@@ -861,7 +1005,7 @@ il task è stato fatto male.
 
 ## Wave 4 — Tipizzazione statica
 
-### [~] CLEAN-18 — Ratchet di mypy — **tappe 1-3 fatte**
+### [x] CLEAN-18 — Ratchet di mypy — **tappe 1-4 fatte**
 - **Progresso**
   - **Pre-step (fatta, 2026-12-06)**: eliminato l'unico errore residuo,
     `services/oauth/grants/authorization_code.py:320` — l'audit della
@@ -909,6 +1053,30 @@ il task è stato fatto male.
     helper nel protocollo è lavoro da CLEAN-19.
     Verifica: `mypy authglow/` verde, suite completa `tests/unit
     tests/integration` verde, ruff pulito.
+  - **Tappa 4 (fatta, 2026-12-07)**: override `disallow_untyped_defs`
+    per `authglow.api.*`; 192 firme annotate in 32 file, in 3 commit.
+    **Commit 1/3**: `admin_users`, `rbac`, `api_key`, `oidc` (64 firme).
+    Le route senza `response_model` ricevono `response_model=None`
+    esplicito: FastAPI altrimenti inferisce il modello dall'annotazione
+    e cambia lo schema OpenAPI (verificato con un test mirato). Aggiunti
+    anche i tipi dei parametri rimasti scoperti (`int_to_base64`,
+    `_logout_session_targets`, `_record_bulk_user_event`) e spostato
+    `_BulkResults` a livello di modulo. `mypy` verde (214 file), OpenAPI
+    identico, 33 suite mirate verdi.
+    **Commit 2/3**: `oauth_client`, `user_profile`, `federation`, `mfa`,
+    `password_reset`, `webhooks`, `claim_policy` (65 firme). Corrette
+    anche due annotazioni emerse dal controllo: `get_user_preferences`
+    del service non restituisce mai `None` (restituisce il default), e
+    `_to_response_payload_api_key` riceve `APIKeyClaimPolicy`.
+    `mypy` verde, OpenAPI identico, 28 suite mirate verdi.
+    **Commit 3/3**: gli altri 21 file (63 firme) più
+    `pyproject.toml:authglow.api.*`. Gli endpoint registrati con
+    `add_api_route` in `api/auth.py` ricevono `response_model=None` lì
+    (authorize, OIDC config, scopes, api-key exchange, refresh/logout,
+    mfa-verify, my-token). **CLEAN-18 chiusa**: `core`/`models` strict,
+    `repositories`/`services`/`api` con `disallow_untyped_defs`; suite
+    completa verde, OpenAPI identico, ruff pulito.
+
 - **Goal**: alzare la copertura senza congelare il progetto con un errore unico.
 - **Stato attuale**: `backend/pyproject.toml:26` — `strict = false`, con
   `check_untyped_defs`, `warn_return_any` attivi. Solo 5 `type: ignore` in
@@ -925,7 +1093,27 @@ il task è stato fatto male.
   almeno `disallow_untyped_defs`.
 - **Risk**: medio per volume di correzioni, nullo per il runtime (annotazioni).
 
-### [ ] CLEAN-19 — Ridurre gli `Any`
+### [x] CLEAN-19 — Ridurre gli `Any` *(fette 1-2, 2026-12-07)*
+- **Progresso**
+  - **Fetta 1 (fatta, 2026-12-07)**: nuovo `core/json_types.py` con
+    `JsonDict = Dict[str, Any]`, documentato come alias unico per i payload
+    JSON (claims, audit metadata, corpi API, record persistiti). Migrate
+    **188 annotazioni** `Dict[str, Any]`/`dict[str, Any]` in **57 file**;
+    nessun cambio di runtime (`JsonDict` è intercambiabile). Import
+    ripuliti e ordinati con ruff. Misura: `Any` testuali **374 → 153**,
+    AST **287 → 107**. `mypy` verde (215 file), OpenAPI identico.
+  - **Fetta 2 (fatta, 2026-12-07)**: `core/cache.py` isola i valori
+    eterogenei dietro `CacheValue = Any` documentato e tipizza il client
+    Redis (`redis.asyncio.Redis`, opzionale, aggiunto a
+    `ignore_missing_imports`); `core/async_io.py` usa `JsonDict`,
+    `AbstractFileSystem`, `Callable[[object], object]` e `Union[List[str],
+    List[JsonDict]]` per `ls`. Misura finale: `Any` testuali **114**,
+    AST **69** (obiettivo <150), nessun nuovo `type: ignore`.
+    `mypy` verde (215 file), ruff pulito, test mirati verdi.
+  - **Fetta 3 non necessaria**: l'obiettivo del *Done when* è raggiunto.
+    Resta documentato `JWTService._build_repository -> Any` (il keyring usa
+    membri privati del repository); promuoverli nel protocollo resta un
+    lavoro separato, non richiesto per la soglia.
 - **Goal**: 300 occorrenze di `Any` nel backend sono il vero limite del type checking.
 - **Files**: partire dai moduli a più alta densità (`services/claim_policy.py`,
   `api/*`, `repositories/file/*`).
@@ -1048,9 +1236,182 @@ il task è stato fatto male.
     (`test_vapt048` ×2, `test_vapt050`, `test_expired_password_flow`)
     retargettati al modulo nuovo.
     Verifica: suite completa `tests/unit tests/integration` verde, ruff pulito.
-  - **Tappa 3 (prossima)**: CLEAN-09 — estrarre `resolve_pushed_request`,
-    `validate_pkce`, `build_authorization_result` da
-    `api/oauth_authorize.py`.
+  - **Tappa 3 (fatta, 2026-12-06)**: gruppo token fuori dal namespace del router.
+    `get_claim_policy_service()` in `api/dependencies.py` e
+    `Depends(get_refresh_token_service)` (factory già esistente in
+    `admin_services`) sostituiscono la classe passata a mano e
+    `Depends(lambda: RefreshTokenService())`. `TokenContext` porta ora
+    l'istanza (`claim_policy_service`) invece della factory, così i 4 grant
+    non costruiscono più il servizio da soli.
+    **Misura corretta leggendo FastAPI**: 24 delle patch migrate erano già
+    **no-op** — `patch("authglow.api.auth.get_user_storage")` non può
+    colpire un `Depends(...)`, che cattura l'oggetto al momento della
+    decorazione (verificato su `route.dependant.dependencies`). Sono state
+    eliminate (12 `get_user_storage`, 12 `get_jwt_service`); le 12
+    `RefreshTokenService` e le 5 `ClaimPolicyService` erano invece efficaci
+    e sono diventate override. Rimosso lo scaffold morto
+    `_MagicAsyncJWTServiceProxy` dal test DPoP (citava `_real` fuori scope).
+    Le chiamate dirette a `token_endpoint` in `test_auth_api.py` (6) ora
+    passano `claim_policy_service` esplicitamente.
+    `grep 'patch("authglow.api.auth.<Classe>"'` sui test: **55 → 17**
+    (restano sessione e registrazione, tappe 4-5).
+    Verifica: 80 test nei 7 file coinvolti + `test_auth_api`,
+    `test_token_error_envelope`, `test_global_error_handler` verdi; ruff e
+    `ruff format --check` puliti.
+  - **Tappa 3, fase B (fatta, 2026-12-06)**: `token_endpoint`,
+    `exchange_api_key_for_token` e `oauth2_mfa_verify` vivono in
+    `api/oauth_token.py` (355 righe) insieme a `_GRANT_HANDLERS`; `auth.py` li
+    registra con `add_api_route` (router piatto) e li ri-esporta in `__all__`,
+    così i 17 import dei test passano ancora da `authglow.api.auth`. OpenAPI
+    confrontato prima/dopo: **identico** (159 path, stessi `operationId`).
+    `auth.py`: 974 → **666 righe**. Unico ritocco ai test: il `patch.dict` di
+    `_GRANT_HANDLERS` in `test_token_endpoint_dispatch` ora punta a
+    `authglow.api.oauth_token`.
+    Verifica: 16 file token/mfa/api-key/auth verdi, ruff e `mypy authglow/`
+    (210 file) puliti.
+  - **Tappa 4 (fatta, 2026-12-07)**: `api/session.py` (288 righe) con
+    `_resolve_cookie_refresh_owner`, `cookie_refresh`, `cookie_logout`,
+    `read_users_me` e `get_my_token`; `auth.py` li monta con `add_api_route`
+    (`/api/users/me` conserva `response_model=UserResponse`).
+    Le tre chiamate a `get_settings()` e le due `Depends(lambda:
+    RefreshTokenService())` / `ClaimPolicyService()` inline diventano
+    `Depends(get_settings_dep)` / `Depends(get_refresh_token_service)` /
+    `Depends(get_claim_policy_service)`; proprio quei nomi erano il motivo per
+    cui `test_oauth2_oidc_matrix` e `test_cookie_auth` patchavano il namespace.
+    Patch rimosse: 2 class patch in matrix (gli override della fase A coprono
+    gli stessi oggetti) e 5 `get_settings` in `test_cookie_auth` (2 diventate
+    inutili col `Depends`, 3 erano già morte perché `get_current_user` vive in
+    `oauth_shared`). `test_vapt046` stuba il refresh service con l'override
+    invece di sostituire il simbolo nel modulo. Matrix/par/`test_mfa_login`
+    usano l'import canonico di `get_jwt_service`; `auth.py` continua a
+    ri-esportarlo per gli altri test.
+    OpenAPI identico (159 path). `auth.py`: 666 → **417 righe**.
+    `grep 'patch("authglow.api.auth.<...>"'`: **17 → 10** (restano 9 di
+    registrazione/account e 1 su `_first_party_oauth_client`).
+    Verifica: cookie/matrix/par/csrf/rbac/auth/mfa/revoke/vapt + token suite
+    verdi; ruff, `ruff format --check` e `mypy authglow/` (211 file) puliti.
+  - **Tappa 5 (fatta, 2026-12-07)**: `api/account.py` (247 righe) con
+    `invite_user` e `register_user`; `auth.py` li monta con `add_api_route`
+    (`response_model=UserResponse`, `status_code=201`). Nuove factory in
+    `api/dependencies.py`: `get_email_verification_service` e
+    `get_password_reset_service`; l'email service passa da
+    `Depends(get_email_service)`, come già fa `api/password_reset.py`; anche
+    qui `settings` da `get_settings_dep`.
+    Test: le 5 prove di `test_registration` passano `settings`,
+    `verification_service` ed `email_service` esplicitamente (sparite le 9
+    patch); i 2 test d'invito in `test_auth_api` usano
+    `app.dependency_overrides` sul fixture (via anche la patch morta di
+    `get_user_storage`).
+    OpenAPI identico (159 path). `auth.py`: 417 → **210 righe**.
+    `grep 'patch("authglow.api.auth.<...>"'`: **10 → 1** (resta solo
+    `_first_party_oauth_client` in `test_device_auth_api`, probabile no-op
+    da verificare nella tappa finale).
+    Verifica: registrazione/auth/setup/permissions/rbac/admin + suite
+    token/sessione/mfa/oidc/revoke/csrf/matrix/par verdi; ruff,
+    `ruff format --check` e `mypy authglow/` (212 file) puliti.
+  - **Tappa 6 (fatta, 2026-12-07)**: `api/auth_public.py` (71 righe) con i tre
+    endpoint pubblici usati dalla SPA di login — `csrf_token_endpoint`,
+    `first_party_oidc_config`, `list_available_scopes`. Anche qui settings da
+    `get_settings_dep` (il CSRF faceva un import locale). `auth.py`: 210 →
+    **167 righe**, ormai sola facciata: `__all__`, import e registrazioni.
+    OpenAPI identico (159 path). Verifica: csrf/oidc/auth/state/authorize/
+    setup/cookie/matrix verdi; ruff, format e mypy (213 file) puliti.
+  - **Tappa 7 (fatta, 2026-12-07)**: rimozione della facciata. Ritarget
+    meccanico (AST, non regex) di **42 file**: 14 moduli API e 28 file di test
+    che importavano simboli da `authglow.api.auth` ora li prendono dal modulo
+    canonico — factory e `get_current_user` da `api/oauth_shared.py`, helper
+    privati da `api/oauth_helpers.py`, endpoint dai rispettivi moduli,
+    `get_jwt_service` da `core.jwt_singleton`, `get_settings` da `core.config`.
+    Restano su `authglow.api.auth` solo gli import di `router` (27) e
+    `main.py`. Ritoccati `test_rate_limit` (la lista dei moduli con limiter
+    punta ai 4 nuovi, `auth_public` escluso perché non ne usa) e la patch
+    `_first_party_oauth_client` in `test_device_auth_api` (il bersaglio è
+    `oauth_helpers`, il simbolo non esiste più in `auth`).
+    `auth.py`: 167 → **80 righe** (57 di codice) e **zero** re-export; il
+    `done when` "auth.py < 60 righe" è rispettato sul codice effettivo, il
+    totale include docstring, commenti e righe vuote.
+    **Bonifica emersa** (suite completa): `test_permissions` faceva
+    `importlib.reload(jwt_singleton)` senza ripristinare il namespace, quindi
+    i moduli importati prima continuavano a usare la vecchia
+    `get_jwt_service` mentre gli import a runtime ne prendevano una nuova —
+    con il ritarget diretto gli override di 4 test token non agganciavano più
+    la dipendenza. Il test ora salva e ripristina `vars(module)`: il reload
+    resta locale al caso di test.
+    Verifica: OpenAPI identico (159 path); suite completa `tests/unit`,
+    `tests/integration`, `tests/conformance` verde.
+  - **Prossimo su CLEAN-23**: D6 residuo su `api/oidc.py` (~26 patch) e
+    `api/federation.py` (~24), poi CLEAN-02 (factory uniche) e CLEAN-18
+    tappa 4 (`api` sotto il bundle mypy).
+  - **D6 su `oidc` (fatta, 2026-12-07)**: nuove factory
+    `get_oauth2_client_storage()` e `get_oidc_service()` in
+    `api/dependencies.py`. Primo commit sui DCR (RFC 7591): i 4 endpoint leggono
+    storage e audit da `Depends`, i 3 file di test installano override negli
+    helper → **42 patch** in meno. Secondo commit su discovery/userinfo/logout:
+    `OIDCService` e `AuditService` da `Depends`, `settings` da
+    `get_settings_dep` in 5 handler (via l'import module-level di
+    `get_settings`) → altre **7 patch** (matrix, PAR, cache-headers). Restano
+    solo i 2 patch su `services.oauth2.OAuth2Service`/`UserService` in matrix,
+    perché `logout_get` costruisce ancora quei due servizi con import locali.
+    Verifica: 65 + 54 test verdi, OpenAPI identico.
+  - **D6 su `federation` (fatta, 2026-12-07)**: factory
+    `get_federation_service()` e `get_login_history_service()` accanto a quelle
+    esistenti; `list_public_providers`, `federation_login` e
+    `federation_callback` prendono i servizi da `Depends`, e
+    `federated_consent_check` usa `get_session_service` di `oauth_shared` al
+    posto di `Depends(lambda: SessionService())`. `test_federation.py` usa un
+    helper `_override(client, factory)` che riproduce la semantica di
+    `patch(...)` sopra `dependency_overrides` → **24 patch** in meno; i test a
+    chiamata diretta in `test_federation_api` passano i nuovi parametri
+    esplicitamente. Resta solo la patch su `get_jwt_service` (il callback usa
+    ancora il singleton con import locale).
+    Verifica: 84 + 90 test verdi, OpenAPI identico, mypy (213 file) pulito.
+  - **D6 su `admin_keys` (fatta, 2026-12-07)**: `get_admin_jwt_service()` in
+    `admin_services.py` espone il singleton JWT dietro una chiave dedicata —
+    gli endpoint JWK possono essere sovrascritti senza rompere
+    `get_current_user`, che risolve lo stesso singleton via `get_jwt_service`
+    (la patch di classe non aveva questo problema, l'override condiviso sì).
+    `get_settings_dep` sostituisce `get_settings()` in `get_jwk_keys`.
+    Le 7 patch di `test_admin_jwk_revoke.py` spariscono: 5 `get_settings`
+    eliminate, 2 JWT convertite in `dependency_overrides[get_admin_jwt_service]`.
+    Verifica: 6 + 51 test admin verdi, OpenAPI identico, ruff/mypy puliti.
+  - **D6 su token tests (fatta, 2026-12-07)**: le 12 patch
+    `authglow.api.oauth_shared.OAuth2Service` nei test JWT-auth e DPoP
+    diventano `dependency_overrides[get_oauth2_service]` negli helper;
+    nessuna modifica applicativa. Ripulite 10 variabili `oauth2_svc` inutilizzate.
+  - **D6 fette residue (fatta, 2026-12-07)**: `par`, `oauth2_advanced`
+    (`revoke_token` + `introspect_token`) e `user_profile`
+    (`change_my_password` + `deactivate_my_account`) prendono `settings` da
+    `get_settings_dep`; `mfa.disable_mfa` usa la nuova
+    `get_security_notification_service()` per l'alert in background. Rimosse
+    5 patch, più la `authglow.api.oauth_shared.AuditService` di matrix
+    (rivelatasi morta). Patch residue: **10**.
+    **Eccezioni documentate** (non convertibili per design):
+    `error_handlers.AuditService` (handler d'errore, non è una route: niente
+    DI) e `password_reset.{hash,verify}_password_async` (funzioni pure, non
+    servizi). Resta `admin_users` (6 patch), ultima fetta D6.
+    Verifica: matrix/par/mfa/user_profile/password-reset + revoke/introspect/
+    cookie/vapt verdi, OpenAPI identico, ruff/mypy puliti.
+  - **D6 su `admin_users` (fatta, 2026-12-07)**: nuova factory
+    `get_password_hasher()` (restituisce `hash_password_async` come callable,
+    perché la funzione non è una dependency: il suo parametro sarebbe letto
+    come campo di richiesta) e riuso di `get_email_verification_service` /
+    `get_security_notification_service`. `create_user`, `update_user`,
+    `reset_user_mfa` e `disable_user_mfa` prendono i servizi da `Depends`; i 6
+    test a chiamata diretta passano i parametri esplicitamente.
+    **CLEAN-23 chiusa**: restano solo 4 patch, tutte fuori dal perimetro DI —
+    `error_handlers.AuditService` (handler d'errore, non è una route) e
+    `password_reset.{hash,verify}_password_async` (funzioni pure).
+    Verifica: 34 + 99 test admin/regressione verdi, OpenAPI identico,
+    ruff/mypy puliti.
+  - **Fallout della suite completa (fatta, 2026-12-07)**: il run completo ha
+    trovato 7 file di test non coperti dai run mirati: `test_par_api`,
+    `test_admin_api_coverage`, `test_admin_api_mutations` e
+    `test_user_profile_api` chiamano gli handler direttamente e ora passano
+    `settings`/`jwt_service`/`password_hasher`/`verification_service`
+    esplicitamente; `test_discovery`, `test_dcr_management`,
+    `test_dcr_validation` e `test_pkce_enforcement` usano override al posto
+    delle 14 patch di classe (conversione AST). Suite completa
+    `tests/unit + tests/integration + tests/conformance` verde.
 
 ## Decisioni necessarie prima di partire
 

@@ -14,7 +14,7 @@ pre-dispatch step.
 """
 
 import inspect
-from typing import Any, Dict, Optional
+from typing import Any, Optional
 
 import jwt
 
@@ -25,6 +25,7 @@ from authglow.api.oauth_errors import (
     OAuth2Error,
 )
 from authglow.core.config import get_settings
+from authglow.core.json_types import JsonDict
 from authglow.models.oauth_client import OAuth2Client
 from authglow.services.client_jwt_auth import verify_client_assertion
 from authglow.services.oauth2 import OAuth2Service
@@ -68,7 +69,7 @@ async def require_dpop_proof_if_bound(
     expected_htm: str,
     dpop_proof: Optional[str],
     expected_htu: Optional[str] = None,
-) -> Optional[Dict[str, Any]]:
+) -> Optional[JsonDict]:
     """Return a ``cnf`` claim if the client is DPoP-bound, else ``None``.
 
     T.3 / RFC 9449: when ``client.dpop_bound`` is ``True`` the

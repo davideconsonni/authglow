@@ -7,13 +7,14 @@ correlation via structlog contextvars, VAPT-131) in the audit stream.
 Wired once per application in ``backend/main.py``.
 """
 
-from typing import Any, Dict, Optional
+from typing import Dict, Optional
 
 import structlog
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from structlog.contextvars import get_contextvars
 
+from authglow.core.json_types import JsonDict
 from authglow.middleware.request_id import REQUEST_ID_SCOPE_KEY
 from authglow.services.audit import AuditService
 
@@ -44,7 +45,7 @@ def register_global_error_handler(app: FastAPI) -> None:
                 request_id = get_contextvars().get("request_id")
             except Exception:
                 request_id = None
-        body: Dict[str, Any] = {"detail": "Internal server error"}
+        body: JsonDict = {"detail": "Internal server error"}
         headers: Optional[Dict[str, str]] = None
         if request_id:
             body["request_id"] = request_id

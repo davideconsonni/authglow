@@ -2,7 +2,16 @@
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 
-from authglow.api.auth import _build_oauth_redirect, _first_party_oauth_client
+from authglow.api.dependencies import (
+    UserStorage,
+    get_audit_service,
+    get_client_storage,
+    get_oauth2_consent_service,
+    get_oauth2_service,
+    get_session_service,
+    get_user_storage,
+)
+from authglow.api.oauth_helpers import _build_oauth_redirect, _first_party_oauth_client
 from authglow.core.config import get_settings
 from authglow.core.rate_limit import limiter
 from authglow.models.audit_events import AuditEventType
@@ -12,10 +21,6 @@ from authglow.services.oauth2 import OAuth2Service
 from authglow.services.oauth_client import OAuth2ClientStorage
 from authglow.services.oauth_consent import OAuth2ConsentService
 from authglow.services.session import SessionService
-from authglow.services.user import UserService
-
-# Back-compat alias for Fase 21 transition window
-UserStorage = UserService
 
 router = APIRouter(tags=["OAuth2 Consent"])
 
@@ -29,11 +34,11 @@ SCOPE_DESCRIPTIONS = {
 }
 
 
-@router.get("/api/oauth2/authorize-info")
+@router.get("/api/oauth2/authorize-info", response_model=None)
 async def get_authorize_info(
     client_id: str,
-    client_storage: OAuth2ClientStorage = Depends(lambda: OAuth2ClientStorage()),
-):
+    client_storage: OAuth2ClientStorage = Depends(get_client_storage),
+) -> dict:
     """Return public client info for the OAuth authorize page."""
     client = await client_storage.get_client(client_id)
     if client is None and client_id == get_settings().oauth2_client_id:
@@ -52,16 +57,16 @@ async def get_authorize_info(
     }
 
 
-@router.post("/api/oauth2/consent/check")
+@router.post("/api/oauth2/consent/check", response_model=None)
 @limiter.limit("30/minute")
 async def check_consent_auto(
     request: Request,
     session_token: str = Form(...),
-    session_service: SessionService = Depends(lambda: SessionService()),
-    consent_service: OAuth2ConsentService = Depends(lambda: OAuth2ConsentService()),
-    user_storage: UserStorage = Depends(lambda: UserStorage()),
-    client_storage: OAuth2ClientStorage = Depends(lambda: OAuth2ClientStorage()),
-):
+    session_service: SessionService = Depends(get_session_service),
+    consent_service: OAuth2ConsentService = Depends(get_oauth2_consent_service),
+    user_storage: UserStorage = Depends(get_user_storage),
+    client_storage: OAuth2ClientStorage = Depends(get_client_storage),
+) -> dict:
     """Check if user has already consented and auto-create auth code if so.
 
     ZAP-006: the session token travels in the POST body, never in the
@@ -135,18 +140,18 @@ async def check_consent_auto(
     }
 
 
-@router.post("/oauth2/consent")
+@router.post("/oauth2/consent", response_model=None)
 @limiter.limit("30/minute")
 async def process_consent(
     request: Request,
     session_token: str = Form(...),
     approved: str = Form(...),
     remember: str = Form("false"),
-    session_service: SessionService = Depends(lambda: SessionService()),
-    consent_service: OAuth2ConsentService = Depends(lambda: OAuth2ConsentService()),
-    oauth2_service: OAuth2Service = Depends(lambda: OAuth2Service()),
-    audit_service: AuditService = Depends(lambda: AuditService()),
-):
+    session_service: SessionService = Depends(get_session_service),
+    consent_service: OAuth2ConsentService = Depends(get_oauth2_consent_service),
+    oauth2_service: OAuth2Service = Depends(get_oauth2_service),
+    audit_service: AuditService = Depends(get_audit_service),
+) -> dict:
     """Process user's consent decision."""
     session = await session_service.get_consent_session(session_token)
     if not session:

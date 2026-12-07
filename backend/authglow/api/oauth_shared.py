@@ -1,9 +1,10 @@
 """Shared dependencies and helpers for the OAuth endpoints.
 
-Extracted from ``api/auth.py`` so the authorize, token, session and account
-routers can share them without importing each other. ``api/auth.py``
-re-exports everything defined here, which keeps the historical
-``from authglow.api.auth import get_current_user`` working.
+Extracted from the old ``api/auth.py`` monolith so the authorize, token,
+session and account routers can share them without importing each other.
+This module is now their canonical home for ``get_current_user`` and the
+request-scoped service factories; the stateless ones live in
+``authglow.api.dependencies``.
 """
 
 from typing import Optional
@@ -11,6 +12,30 @@ from typing import Optional
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 
+from authglow.api.dependencies import (
+    UserStorage as UserStorage,
+)
+from authglow.api.dependencies import (
+    get_api_key_service as get_api_key_service,
+)
+from authglow.api.dependencies import (
+    get_audit_service as get_audit_service,
+)
+from authglow.api.dependencies import (
+    get_mfa_service as get_mfa_service,
+)
+from authglow.api.dependencies import (
+    get_oauth2_service as get_oauth2_service,
+)
+from authglow.api.dependencies import (
+    get_par_service as get_par_service,
+)
+from authglow.api.dependencies import (
+    get_session_service as get_session_service,
+)
+from authglow.api.dependencies import (
+    get_user_storage as get_user_storage,
+)
 from authglow.api.oauth_helpers import (
     _MAX_STATE_LEN as _MAX_STATE_LEN,
 )
@@ -62,60 +87,18 @@ from authglow.models.user import (
 from authglow.services.api_key import APIKeyService
 from authglow.services.audit import AuditService
 from authglow.services.jwt import JWTService
-from authglow.services.mfa import MFAService
 from authglow.services.oauth2 import OAuth2Service
-from authglow.services.par import PushedAuthorizationService
 from authglow.services.password import (
     PasswordValidator,
 )
-from authglow.services.session import SessionService
-from authglow.services.user import UserService
-
-# Back-compat alias for Fase 21 transition window
-UserStorage = UserService
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/oauth2/token", auto_error=False)
 FIRST_PARTY_BROWSER_CLIENT_ID = "password_grant"
 
 
-def get_user_storage():
-    """Get user storage instance."""
-    return UserStorage()
-
-
-def get_oauth2_service():
-    """Get OAuth2 service instance."""
-    return OAuth2Service()
-
-
-def get_password_validator():
+def get_password_validator() -> PasswordValidator:
     """Get password validator instance."""
     return PasswordValidator()
-
-
-def get_mfa_service():
-    """Get MFA service instance."""
-    return MFAService()
-
-
-def get_session_service():
-    """Get session service instance."""
-    return SessionService()
-
-
-def get_par_service():
-    """Get PAR service instance (RFC 9126, OA-501)."""
-    return PushedAuthorizationService()
-
-
-def get_audit_service():
-    """Get audit service instance."""
-    return AuditService()
-
-
-def get_api_key_service():
-    """Get API key service instance."""
-    return APIKeyService()
 
 
 async def get_current_user(

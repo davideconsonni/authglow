@@ -30,11 +30,12 @@ Security properties:
 
 import secrets
 import time
-from typing import Any, Dict, Optional, cast
+from typing import Dict, Optional, cast
 
 import jwt
 
 from authglow.core.config import get_settings
+from authglow.core.json_types import JsonDict
 
 ALGORITHM = "HS256"
 AUDIENCE = "federation"
@@ -80,7 +81,7 @@ class FederationStateToken:
         """
         issued_at = int(time.time())
         nonce = nonce or secrets.token_urlsafe(32)
-        claims: Dict[str, Any] = {
+        claims: JsonDict = {
             "iss": ISSUER,
             "aud": AUDIENCE,
             "sub": provider_id,
@@ -97,7 +98,7 @@ class FederationStateToken:
         token = jwt.encode(claims, self._signing_key, algorithm=ALGORITHM)
         return {"state": token, "nonce": nonce}
 
-    def verify(self, token: str) -> Dict[str, Any]:
+    def verify(self, token: str) -> JsonDict:
         """Verify a state token's signature and claims.
 
         Returns the decoded claims on success.
@@ -140,7 +141,7 @@ class FederationStateToken:
         return claims
 
     @staticmethod
-    def get_oauth2_context(claims: Dict[str, Any]) -> Optional[Dict[str, str]]:
+    def get_oauth2_context(claims: JsonDict) -> Optional[Dict[str, str]]:
         """Extract OAuth2 authorization context from verified state claims.
 
         Returns None if the federation flow was not initiated from an

@@ -4,7 +4,19 @@ from typing import List
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 
-from authglow.api.auth import _build_oauth_redirect, _set_auth_cookies, get_current_user
+from authglow.api.dependencies import (
+    UserStorage,
+    get_audit_service,
+    get_client_storage,
+    get_mfa_service,
+    get_oauth2_consent_service,
+    get_oauth2_service,
+    get_security_notification_service,
+    get_session_service,
+    get_user_storage,
+)
+from authglow.api.oauth_helpers import _build_oauth_redirect, _set_auth_cookies
+from authglow.api.oauth_shared import get_current_user
 from authglow.core.concurrency import named_lock
 from authglow.core.config import get_settings
 from authglow.core.crypto import decrypt_totp_secret, encrypt_totp_secret
@@ -27,6 +39,7 @@ from authglow.models.mfa import (
     MFAVerifyRequest,
     TrustedDevice,
 )
+from authglow.models.token import Token
 from authglow.models.user import User, UserResponse
 from authglow.services.audit import AuditService
 from authglow.services.jwt import JWTService
@@ -36,27 +49,8 @@ from authglow.services.oauth_client import OAuth2ClientStorage
 from authglow.services.oauth_consent import OAuth2ConsentService
 from authglow.services.security_notifications import SecurityNotificationService
 from authglow.services.session import SessionService
-from authglow.services.user import UserService
-
-# Back-compat alias for Fase 21 transition window
-UserStorage = UserService
 
 router = APIRouter(prefix="/api/mfa", tags=["MFA"])
-
-
-def get_mfa_service():
-    """Get MFA service instance."""
-    return MFAService()
-
-
-def get_user_storage():
-    """Get user storage instance."""
-    return UserStorage()
-
-
-def get_audit_service():
-    """Get audit service instance."""
-    return AuditService()
 
 
 async def _self_heal_mfa_secret(user: User, storage: UserStorage, plain_secret: str) -> None:
@@ -96,7 +90,7 @@ async def enroll_mfa(
     current_user: User = Depends(get_current_user),
     mfa_service: MFAService = Depends(get_mfa_service),
     storage: UserStorage = Depends(get_user_storage),
-):
+) -> MFAEnrollResponse:
     """
     Start MFA enrollment process.
 
@@ -152,7 +146,7 @@ async def verify_mfa_enrollment(
     mfa_service: MFAService = Depends(get_mfa_service),
     storage: UserStorage = Depends(get_user_storage),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> UserResponse:
     """
     Verify MFA enrollment with first TOTP code.
 
@@ -205,7 +199,7 @@ async def verify_mfa_enrollment(
     return UserResponse(**current_user.model_dump())
 
 
-@router.delete("/disable")
+@router.delete("/disable", response_model=None)
 async def disable_mfa(
     request: Request,
     background_tasks: BackgroundTasks,
@@ -213,7 +207,10 @@ async def disable_mfa(
     mfa_service: MFAService = Depends(get_mfa_service),
     storage: UserStorage = Depends(get_user_storage),
     audit_service: AuditService = Depends(get_audit_service),
-):
+    security_notifications: SecurityNotificationService = Depends(
+        get_security_notification_service
+    ),
+) -> dict:
     """Disable MFA for current user.
 
     Accepts both fully-enrolled (``mfa_enabled=True``) and orphaned
@@ -254,7 +251,7 @@ async def disable_mfa(
     )
 
     background_tasks.add_task(
-        SecurityNotificationService().send_mfa_disabled_alert,
+        security_notifications.send_mfa_disabled_alert,
         current_user,
         ip_address=client_ip,
     )
@@ -266,7 +263,7 @@ async def disable_mfa(
 async def get_mfa_status(
     current_user: User = Depends(get_current_user),
     mfa_service: MFAService = Depends(get_mfa_service),
-):
+) -> MFAStatus:
     """Get MFA status for current user."""
     backup_codes = await mfa_service.get_backup_codes(current_user.id)
     trusted_devices = await mfa_service.list_trusted_devices(current_user.id)
@@ -283,18 +280,18 @@ async def get_mfa_status(
 async def list_trusted_devices(
     current_user: User = Depends(get_current_user),
     mfa_service: MFAService = Depends(get_mfa_service),
-):
+) -> List[TrustedDevice]:
     """List all trusted devices for current user."""
     return await mfa_service.list_trusted_devices(current_user.id)
 
 
-@router.delete("/trusted-devices/{device_id}")
+@router.delete("/trusted-devices/{device_id}", response_model=None)
 async def remove_trusted_device(
     device_id: str,
     current_user: User = Depends(get_current_user),
     mfa_service: MFAService = Depends(get_mfa_service),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> dict:
     """Remove a trusted device."""
     # Verify device belongs to current user
     devices = await mfa_service.list_trusted_devices(current_user.id)
@@ -325,7 +322,7 @@ async def regenerate_backup_codes(
     current_user: User = Depends(get_current_user),
     mfa_service: MFAService = Depends(get_mfa_service),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> dict:
     """Regenerate backup codes (requires MFA to be enabled)."""
     if not current_user.mfa_enabled or not current_user.mfa_verified:
         raise HTTPException(
@@ -356,7 +353,7 @@ async def regenerate_backup_codes(
     }
 
 
-@router.post("/verify-login")
+@router.post("/verify-login", response_model=None)
 @limiter.limit("10/minute")
 async def verify_mfa_login(
     response: Response,
@@ -366,7 +363,7 @@ async def verify_mfa_login(
     jwt_service: JWTService = Depends(get_jwt_service),
     audit_service: AuditService = Depends(get_audit_service),
     request: Request = None,  # type: ignore[assignment]
-):
+) -> Token:
     """Verify MFA code during login and return access token. Sets httpOnly auth cookies."""
     settings = get_settings()
 
@@ -389,7 +386,7 @@ async def verify_mfa_login(
 
     # Check if account is suspended
     if user.suspended_until and utcnow() < user.suspended_until:
-        from authglow.api.auth import _suspension_detail
+        from authglow.api.oauth_helpers import _suspension_detail
 
         raise HTTPException(
             status_code=status.HTTP_423_LOCKED,
@@ -519,18 +516,18 @@ async def verify_mfa_login(
     return token_response
 
 
-@router.post("/verify-oauth-login")
+@router.post("/verify-oauth-login", response_model=None)
 @limiter.limit("10/minute")
 async def verify_oauth_mfa_login(
     request: Request,
     login_request: MFALoginRequest,
     storage: UserStorage = Depends(get_user_storage),
     mfa_service: MFAService = Depends(get_mfa_service),
-    session_service: SessionService = Depends(lambda: SessionService()),
-    oauth2_service: OAuth2Service = Depends(lambda: OAuth2Service()),
-    consent_service: OAuth2ConsentService = Depends(lambda: OAuth2ConsentService()),
-    client_storage: OAuth2ClientStorage = Depends(lambda: OAuth2ClientStorage()),
-):
+    session_service: SessionService = Depends(get_session_service),
+    oauth2_service: OAuth2Service = Depends(get_oauth2_service),
+    consent_service: OAuth2ConsentService = Depends(get_oauth2_consent_service),
+    client_storage: OAuth2ClientStorage = Depends(get_client_storage),
+) -> dict:
     """Complete MFA for an OAuth authorization transaction."""
     session = await session_service.get_mfa_session(login_request.session_token)
     if not session:

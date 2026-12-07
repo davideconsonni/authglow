@@ -8,7 +8,7 @@ tells the router what to send back.
 """
 
 from dataclasses import dataclass
-from typing import Callable, Optional
+from typing import Optional
 
 from authglow.core.config import Settings
 from authglow.models.token import Token
@@ -52,7 +52,7 @@ class TokenContext:
     audit_service: AuditService
     storage: UserService
     settings: Settings
-    claim_policy_factory: Callable[[], ClaimPolicyService]
+    claim_policy_service: ClaimPolicyService
 
 
 @dataclass(frozen=True)

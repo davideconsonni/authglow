@@ -2,13 +2,14 @@
 
 import re
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import List, Optional
 from urllib.parse import urlparse
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from authglow.core.datetime import utcnow
+from authglow.core.json_types import JsonDict
 
 _COLOR_HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 _BORDER_RADIUS_RE = re.compile(r"^[0-9.]+(px|em|rem|%)$")
@@ -51,7 +52,7 @@ def _validate_token_endpoint_auth_method(v: Optional[str]) -> Optional[str]:
     return v
 
 
-def _validate_public_jwk(v: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+def _validate_public_jwk(v: Optional[JsonDict]) -> Optional[JsonDict]:
     """Light JWK shape check. The cryptographic verification happens later."""
     if v is None:
         return v
@@ -191,7 +192,7 @@ class OAuth2Client(BaseModel):
     # Public JWK used to verify RS256 client_assertion JWTs when
     # ``token_endpoint_auth_method == "private_key_jwt"``. Embedded to
     # avoid the round-trip of a JWKS URI fetch.
-    public_jwk: Optional[Dict[str, Any]] = None
+    public_jwk: Optional[JsonDict] = None
     # T.3: opt-in DPoP-bound tokens (RFC 9449 / FAPI 2.0 §5.2.2). When
     # ``True``, the token endpoint requires a DPoP proof JWT on every
     # request and the access token is issued with a ``cnf`` claim
@@ -218,9 +219,7 @@ class OAuth2Client(BaseModel):
 
     @field_validator("public_jwk")
     @classmethod
-    def _validate_public_jwk_on_client(
-        cls, v: Optional[Dict[str, Any]]
-    ) -> Optional[Dict[str, Any]]:
+    def _validate_public_jwk_on_client(cls, v: Optional[JsonDict]) -> Optional[JsonDict]:
         return _validate_public_jwk(v)
 
     model_config = ConfigDict(
@@ -270,7 +269,7 @@ class OAuth2ClientCreate(BaseModel):
     # ``token_endpoint_auth_method == "private_key_jwt"``. The server-side
     # ``client_secret_jwt_key`` is server-generated on creation and never
     # accepted from the wire.
-    public_jwk: Optional[Dict[str, Any]] = None
+    public_jwk: Optional[JsonDict] = None
     # T.3: opt-in DPoP binding. When ``True`` the token endpoint
     # requires a DPoP proof JWT on every request.
     dpop_bound: bool = False
@@ -287,9 +286,7 @@ class OAuth2ClientCreate(BaseModel):
 
     @field_validator("public_jwk")
     @classmethod
-    def _validate_public_jwk_on_create(
-        cls, v: Optional[Dict[str, Any]]
-    ) -> Optional[Dict[str, Any]]:
+    def _validate_public_jwk_on_create(cls, v: Optional[JsonDict]) -> Optional[JsonDict]:
         return _validate_public_jwk(v)
 
     @field_validator("logo_uri", "homepage_uri", "terms_uri", "privacy_uri")
@@ -355,7 +352,7 @@ class OAuth2ClientUpdate(BaseModel):
     # ``client_secret_jwt_key`` is server-managed and never accepted on
     # the wire (use the rotate-JWT-key admin flow for that).
     token_endpoint_auth_method: Optional[str] = None
-    public_jwk: Optional[Dict[str, Any]] = None
+    public_jwk: Optional[JsonDict] = None
     # T.3: opt-in DPoP binding. Admins can flip it on/off after
     # creation. Toggling off does NOT invalidate already-issued
     # tokens; they remain valid until expiry.
@@ -384,9 +381,7 @@ class OAuth2ClientUpdate(BaseModel):
 
     @field_validator("public_jwk")
     @classmethod
-    def _validate_public_jwk_on_update(
-        cls, v: Optional[Dict[str, Any]]
-    ) -> Optional[Dict[str, Any]]:
+    def _validate_public_jwk_on_update(cls, v: Optional[JsonDict]) -> Optional[JsonDict]:
         return _validate_public_jwk(v)
 
     @field_validator("logo_uri", "homepage_uri", "terms_uri", "privacy_uri")
@@ -461,7 +456,7 @@ class OAuth2ClientResponse(BaseModel):
     # never returned — the boolean is the only signal the admin UI needs.
     token_endpoint_auth_method: str = "client_secret_basic"
     has_client_secret_jwt_key: bool = False
-    public_jwk: Optional[Dict[str, Any]] = None
+    public_jwk: Optional[JsonDict] = None
     # T.3: DPoP binding flag.
     dpop_bound: bool = False
     # OA-501: PAR requirement flag (FAPI).

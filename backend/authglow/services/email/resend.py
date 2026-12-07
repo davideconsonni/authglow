@@ -1,11 +1,12 @@
 """Resend email provider."""
 
 import base64
-from typing import Any, Optional
+from typing import Optional
 from uuid import uuid4
 
 import httpx
 
+from authglow.core.json_types import JsonDict
 from authglow.models.email import EmailMessage, EmailSendResult
 from authglow.services.email.base import EmailProvider
 
@@ -56,11 +57,11 @@ class ResendEmailProvider(EmailProvider):
         except Exception as exc:
             return EmailSendResult(success=False, error=str(exc), provider="resend")
 
-    def _payload(self, message: EmailMessage) -> dict[str, Any]:
+    def _payload(self, message: EmailMessage) -> JsonDict:
         """Build the JSON payload expected by Resend."""
         sender = message.from_email or self.from_email
         sender_name = message.from_name or self.from_name
-        payload: dict[str, Any] = {
+        payload: JsonDict = {
             "from": f"{sender_name} <{sender}>" if sender_name else str(sender),
             "to": [str(address) for address in message.to],
             "subject": message.subject,

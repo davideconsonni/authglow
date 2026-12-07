@@ -6,20 +6,18 @@ issue a token for a DPoP-bound client without a valid DPoP proof.
 """
 
 import base64
-import hashlib
 import json
 import time
-from contextlib import ExitStack
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import jwt
-import pytest
 from cryptography.hazmat.backends import default_backend
-from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from authglow.api.admin_services import get_refresh_token_service
+from authglow.api.oauth_shared import get_oauth2_service
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -40,7 +38,9 @@ def _jwk(private_key) -> dict:
     return json.loads(jwt.algorithms.ECAlgorithm.to_jwk(private_key.public_key()))
 
 
-def _dpop_proof(*, private_key, htm: str = "POST", htu: str = None, jti: str = None, iat_offset: int = 0) -> str:
+def _dpop_proof(
+    *, private_key, htm: str = "POST", htu: str = None, jti: str = None, iat_offset: int = 0
+) -> str:
     from authglow.core.config import get_settings
 
     if htu is None:
@@ -66,7 +66,6 @@ def _build_app_and_client(*, dpop_bound: bool, jwt_key_ciphertext: str = None):
     scaffold)."""
     from authglow.api.auth import router as auth_router
     from authglow.models.oauth_client import OAuth2Client
-
     from authglow.services.password import hash_password
 
     client = OAuth2Client(
@@ -119,22 +118,8 @@ def _build_app_and_client(*, dpop_bound: bool, jwt_key_ciphertext: str = None):
     oauth2_service.process_scopes = AsyncMock(return_value=["openid", "read"])
     oauth2_service.verify_client = AsyncMock(return_value=True)
 
-    # Real-ish JWT service: it must produce a real JWT so we can
-    # inspect the ``cnf`` claim downstream.
-    from authglow.services.jwt import JWTService
-    import asyncio
-
-    async def _get_jwt():
-        from authglow.core.jwt_singleton import get_jwt_service
-
-        return await get_jwt_service()
-
-    jwt_service = _build_jwt_service_sync()
-
     refresh_token_service = MagicMock()
-    refresh_token_service.create_refresh_token = AsyncMock(
-        return_value=MagicMock(token="rt-fake")
-    )
+    refresh_token_service.create_refresh_token = AsyncMock(return_value=MagicMock(token="rt-fake"))
 
     audit_service = MagicMock()
     audit_service.log_event = AsyncMock()
@@ -144,48 +129,11 @@ def _build_app_and_client(*, dpop_bound: bool, jwt_key_ciphertext: str = None):
     from authglow.api.oauth_errors import register_oauth2_error_handler
 
     register_oauth2_error_handler(app)
-    return app, storage, jwt_service, oauth2_service, refresh_token_service, audit_service, client
-
-
-def _build_jwt_service_sync():
-    """Build a real JWTService that emits a real (signed) access token.
-
-    This lets the test inspect the ``cnf`` claim on the issued
-    access token. We patch ``get_jwt_service`` to return this.
-    """
-    from authglow.core.jwt_singleton import get_jwt_service as _real
-    from authglow.services.jwt import JWTService
-
-    # Use the cached singleton — it has the keyring loaded with the
-    # test keys (see conftest._override_settings + test_keys_dir).
-    return _MagicAsyncJWTServiceProxy()
-
-
-class _MagicAsyncJWTServiceProxy:
-    """Async-compatible proxy to the real JWTService singleton.
-
-    The token endpoint calls ``jwt_service.create_token_response``
-    and ``jwt_service.create_id_token`` as plain (non-awaitable)
-    methods. We fetch the singleton lazily so the autouse
-    ``_override_settings`` fixture has run.
-    """
-
-    def __getattr__(self, name):
-        import asyncio
-
-        async def _resolve():
-            return await _real()
-
-        async def _sync(*args, **kwargs):
-            svc = await _resolve()
-            method = getattr(svc, name)
-            return method(*args, **kwargs)
-
-        # Make it awaitable and result-returning.
-        return _sync
-
-    def __call__(self, *args, **kwargs):  # pragma: no cover
-        raise RuntimeError("use methods directly")
+    # CLEAN-23/D6: the refresh-token service comes from the stable
+    # dependency key, not from patching ``authglow.api.auth``.
+    app.dependency_overrides[get_refresh_token_service] = lambda: refresh_token_service
+    app.dependency_overrides[get_oauth2_service] = lambda: oauth2_service
+    return app, storage, oauth2_service, refresh_token_service, audit_service, client
 
 
 # ---------------------------------------------------------------------------
@@ -195,15 +143,9 @@ class _MagicAsyncJWTServiceProxy:
 
 class TestDpopBoundAuthorizationCode:
     def test_missing_proof_rejected(self, test_settings):
-        app, storage, jwt_svc, oauth2_svc, rt_svc, audit, client = _build_app_and_client(
-            dpop_bound=True
-        )
+        app, _storage, _oauth2_svc, _rt_svc, audit, client = _build_app_and_client(dpop_bound=True)
         http = TestClient(app)
         with (
-            patch("authglow.api.auth.get_user_storage", return_value=storage),
-            patch("authglow.api.auth.get_jwt_service", return_value=jwt_svc),
-            patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
-            patch("authglow.api.auth.RefreshTokenService", return_value=rt_svc),
             patch("authglow.services.audit.AuditService", return_value=audit),
         ):
             res = http.post(
@@ -222,17 +164,11 @@ class TestDpopBoundAuthorizationCode:
         assert body["error_code"] == "missing_dpop_proof"
 
     def test_valid_proof_returns_dpop_token_type(self, test_settings):
-        app, storage, jwt_svc, oauth2_svc, rt_svc, audit, client = _build_app_and_client(
-            dpop_bound=True
-        )
+        app, _storage, oauth2_svc, _rt_svc, audit, client = _build_app_and_client(dpop_bound=True)
         priv = _ec_keypair()
         proof = _dpop_proof(private_key=priv, htm="POST")
         http = TestClient(app)
         with (
-            patch("authglow.api.auth.get_user_storage", return_value=storage),
-            patch("authglow.api.auth.get_jwt_service", return_value=jwt_svc),
-            patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
-            patch("authglow.api.auth.RefreshTokenService", return_value=rt_svc),
             patch("authglow.services.audit.AuditService", return_value=audit),
         ):
             res = http.post(
@@ -257,17 +193,11 @@ class TestDpopBoundAuthorizationCode:
         oauth2_svc.verify_client.assert_called()
 
     def test_htm_mismatch_rejected(self, test_settings):
-        app, storage, jwt_svc, oauth2_svc, rt_svc, audit, client = _build_app_and_client(
-            dpop_bound=True
-        )
+        app, _storage, _oauth2_svc, _rt_svc, audit, client = _build_app_and_client(dpop_bound=True)
         priv = _ec_keypair()
         proof = _dpop_proof(private_key=priv, htm="GET")  # wrong — token endpoint is POST
         http = TestClient(app)
         with (
-            patch("authglow.api.auth.get_user_storage", return_value=storage),
-            patch("authglow.api.auth.get_jwt_service", return_value=jwt_svc),
-            patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
-            patch("authglow.api.auth.RefreshTokenService", return_value=rt_svc),
             patch("authglow.services.audit.AuditService", return_value=audit),
         ):
             res = http.post(
@@ -292,15 +222,9 @@ class TestDpopBoundAuthorizationCode:
 
 class TestNonDpopBoundAuthorizationCode:
     def test_no_dpop_header_required(self, test_settings):
-        app, storage, jwt_svc, oauth2_svc, rt_svc, audit, client = _build_app_and_client(
-            dpop_bound=False
-        )
+        app, _storage, _oauth2_svc, _rt_svc, audit, client = _build_app_and_client(dpop_bound=False)
         http = TestClient(app)
         with (
-            patch("authglow.api.auth.get_user_storage", return_value=storage),
-            patch("authglow.api.auth.get_jwt_service", return_value=jwt_svc),
-            patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
-            patch("authglow.api.auth.RefreshTokenService", return_value=rt_svc),
             patch("authglow.services.audit.AuditService", return_value=audit),
         ):
             res = http.post(
