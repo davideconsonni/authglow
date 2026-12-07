@@ -746,3 +746,28 @@ Focus ring:
 - 2px offset from the element
 - Visible in both dark and light modes
 - Never remove focus rings (`outline: none` without replacement)
+
+---
+
+# 44. UI PRIMITIVES
+
+Shared atoms live in `frontend/src/components/ui/`. Import them directly (no
+barrel files) and do not re-implement their classes in pages.
+
+| Primitive | File | Variants / props |
+|---|---|---|
+| `Button` | `Button.tsx` | `primary` (gradient CTA), `secondary` (outlined surface), `ghost` (text), `danger` (error red); sizes `sm` (36px) and `md` (44px); `loading` renders the spinner and disables the button; optional `icon` |
+| `IconButton` | `IconButton.tsx` | Same variants plus `warning`; sizes `sm` (28px) and `md` (36px); **`aria-label` is required** |
+| `Input` | `Input.tsx` | `invalid` switches the border to `semantic-error` and sets `aria-invalid` |
+| `Field` | `Field.tsx` | `label` + `htmlFor` + `hint` + `error`; renders `FieldError` and derives `${htmlFor}-error` |
+| `Loader` | `Loader.tsx` | `size` `sm`/`md`/`lg`, `message`, `inline`; exposes `role="status"` and replaces the inline `Loader2 + animate-spin` snippets |
+| `Table` | `Table.tsx` | `Table`, `TableHeader`, `TableBody`, `TableRow`, `TableHead`, `TableCell`; rounded card container with horizontal scroll |
+| `SearchInput` | `SearchInput.tsx` | Search icon, optional clear button through `onClear`, forwards every input prop |
+
+Rules:
+- Use `cn()` for overrides; never fork a primitive to change one class.
+- Preserve existing `data-testid` attributes when migrating a page.
+- Buttons that trigger gradient/error surfaces keep the `btn-cta` class (owned
+  by the variants) so the disabled state stays neutral instead of faded red.
+- `LoadingState` is kept as a thin wrapper over `Loader` for backward
+  compatibility; new code should use `Loader` directly.
