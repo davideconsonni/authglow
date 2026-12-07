@@ -3,7 +3,6 @@ import { useQueryClient } from '@tanstack/react-query'
 import {
   Webhook as WebhookIcon,
   Plus,
-  Loader2,
   Trash2,
   RotateCcw,
   ScrollText,
@@ -13,6 +12,9 @@ import {
 } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useApiQuery } from '../../hooks/useApi'
+import { Button } from '../../components/ui/Button'
+import { IconButton } from '../../components/ui/IconButton'
+import { Loader } from '../../components/ui/Loader'
 import { ConfirmDialog } from '../../components/shared/ConfirmDialog'
 import { PageHeader } from '../../components/layout/PageHeader'
 import { CopyButton } from '../../components/shared/CopyButton'
@@ -246,13 +248,9 @@ export function AdminWebhooksPage() {
         title="Webhooks"
         description="Receive signed IdP events on your own endpoints."
         actions={
-          <button
-            onClick={openCreateForm}
-            data-testid="webhooks-create-btn"
-            className="flex items-center gap-2 rounded-xl bg-gradient-cta px-4 py-2 text-sm font-semibold text-white shadow-glow-accent transition-all hover:scale-[1.02]"
-          >
-            <Plus size={16} /> New webhook
-          </button>
+          <Button icon={<Plus size={16} />} onClick={openCreateForm} data-testid="webhooks-create-btn">
+            New webhook
+          </Button>
         }
       />
 
@@ -321,25 +319,25 @@ export function AdminWebhooksPage() {
             </div>
           </div>
           <div className="flex gap-2">
-            <button
+            <Button
               onClick={handleCreate}
-              disabled={creating || !!urlError || createEvents.length === 0}
+              disabled={!!urlError || createEvents.length === 0}
+              loading={creating}
               data-testid="webhooks-create-confirm"
-              className="flex items-center gap-2 rounded-xl bg-gradient-cta px-4 py-2 text-sm font-semibold text-white shadow-glow-accent btn-cta"
+              icon={<Plus size={14} />}
             >
-              {creating && <Loader2 size={14} className="animate-spin" />}
               {editingId ? 'Save changes' : 'Create webhook'}
-            </button>
-            <button onClick={closeForm} className="rounded-xl px-3 py-2 text-xs text-text-muted hover:text-text-secondary">
+            </Button>
+            <Button variant="ghost" size="sm" className="px-3 text-xs hover:bg-transparent hover:text-text-secondary" onClick={closeForm}>
               Cancel
-            </button>
+            </Button>
           </div>
         </div>
       )}
 
       {/* ----- List ----- */}
       {isLoading ? (
-        <div className="py-8 text-center"><Loader2 className="mx-auto h-6 w-6 animate-spin text-brand-accent" /></div>
+        <Loader size="md" className="py-8" />
       ) : !webhooks || webhooks.length === 0 ? (
         <div className="rounded-2xl border border-surface-2 bg-surface-1 p-12 text-center">
           <WebhookIcon className="mx-auto h-8 w-8 text-text-muted" />
@@ -381,55 +379,63 @@ export function AdminWebhooksPage() {
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
-                  <button
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     onClick={() => handleTest(wh.id)}
-                    disabled={testingId === wh.id}
+                    loading={testingId === wh.id}
                     title="Send test event"
+                    aria-label="Send test event"
                     data-testid={`webhook-test-${wh.id}`}
-                    className="rounded-lg p-1.5 text-text-muted hover:bg-brand-wash-faint hover:text-brand-accent btn-cta"
-                  >
-                    {testingId === wh.id ? <Loader2 size={14} className="animate-spin" /> : <WebhookIcon size={14} />}
-                  </button>
-                  <button
+                    className="rounded-lg hover:bg-brand-wash-faint hover:text-brand-accent"
+                    icon={<WebhookIcon size={14} />}
+                  />
+                  <IconButton
+                    variant="ghost"
                     onClick={() => openEditForm(wh)}
                     title="Edit URL & events"
                     aria-label={`Edit webhook ${wh.id}`}
                     data-testid={`webhook-edit-${wh.id}`}
-                    className="rounded-lg p-1.5 text-text-muted hover:text-brand-accent transition-colors"
+                    className="hover:bg-transparent hover:text-brand-accent"
                   >
                     <Pencil size={14} />
-                  </button>
-                  <button
+                  </IconButton>
+                  <IconButton
+                    variant="ghost"
                     onClick={() => setLogOpenId(logOpenId === wh.id ? null : wh.id)}
                     title="Delivery log"
                     aria-label="Delivery log"
-                    className={`rounded-lg p-1.5 transition-colors ${
-                      logOpenId === wh.id ? 'text-brand-accent' : 'text-text-muted hover:text-text-secondary'
-                    }`}
+                    className={logOpenId === wh.id ? 'text-brand-accent hover:bg-transparent' : 'hover:bg-transparent hover:text-text-secondary'}
                   >
                     <ScrollText size={14} />
-                  </button>
-                  <button
+                  </IconButton>
+                  <IconButton
+                    variant="ghost"
                     onClick={() => setRotateId(wh.id)}
                     title="Rotate signing secret"
-                    className="rounded-lg p-1.5 text-text-muted hover:text-brand-cool transition-colors"
+                    aria-label="Rotate signing secret"
+                    className="hover:bg-transparent hover:text-brand-cool"
                   >
                     <RotateCcw size={14} />
-                  </button>
-                  <button
+                  </IconButton>
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     onClick={() => handleToggleActive(wh)}
                     title={wh.active ? 'Disable' : 'Enable'}
-                    className="rounded-lg px-2 py-1 text-[11px] font-semibold text-text-secondary hover:text-text-primary"
+                    className="min-h-0 px-2 py-1 text-[11px] font-semibold text-text-secondary hover:bg-transparent hover:text-text-primary"
                   >
                     {wh.active ? 'Disable' : 'Enable'}
-                  </button>
-                  <button
+                  </Button>
+                  <IconButton
+                    variant="danger"
                     onClick={() => setDeleteId(wh.id)}
                     title="Delete webhook"
-                    className="rounded-lg p-1.5 text-text-muted hover:text-semantic-error transition-colors"
+                    aria-label="Delete webhook"
+                    className="hover:bg-transparent"
                   >
                     <Trash2 size={14} />
-                  </button>
+                  </IconButton>
                 </div>
               </div>
 
@@ -449,9 +455,9 @@ export function AdminWebhooksPage() {
           <div className="relative z-10 w-full max-w-lg rounded-2xl border border-surface-2 bg-bg-primary p-6 shadow-glow-accent">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-text-primary">Signing Secret</h3>
-              <button onClick={() => setSecretReveal(null)} aria-label="Close" className="rounded-lg p-1 text-text-muted hover:text-text-secondary">
+              <IconButton variant="ghost" onClick={() => setSecretReveal(null)} aria-label="Close" className="hover:bg-transparent hover:text-text-secondary">
                 <X size={16} />
-              </button>
+              </IconButton>
             </div>
             <p className="mt-2 text-xs text-semantic-warning">
               Copy it now: it is shown <strong>only once</strong>. Losing it means rotating the secret.
@@ -460,12 +466,12 @@ export function AdminWebhooksPage() {
               <code className="min-w-0 flex-1 break-all font-mono text-xs text-text-primary" data-testid="secret-reveal-value">{secretReveal}</code>
               <CopyButton text={secretReveal} label="Copy" />
             </div>
-            <button
+            <Button
+              className="mt-4 w-full"
               onClick={() => setSecretReveal(null)}
-              className="mt-4 w-full rounded-xl bg-gradient-cta py-2 text-sm font-semibold text-white"
             >
               I've copied the secret
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -504,7 +510,7 @@ function DeliveriesPanel({ webhookId }: { webhookId: string }) {
   )
 
   if (isLoading) {
-    return <div className="border-t border-surface-2 px-5 py-3"><Loader2 size={14} className="animate-spin text-text-muted" /></div>
+    return <div className="border-t border-surface-2 px-5 py-3"><Loader size="sm" inline /></div>
   }
   if (!deliveries || deliveries.length === 0) {
     return (
