@@ -13,5 +13,6 @@ Completed or superseded. Do not reopen without a new assessment; link here for h
 | [oauth2-oidc-compliance-plan.md](oauth2-oidc-compliance-plan.md) | Done 2026-09-13 (all phases 0–6 via plan-grill-implement; declaration OA-701–711 signed; evidence report below) |
 | [oidc-basic-rp-report.md](oidc-basic-rp-report.md) | Evidence for OA-401 (35/35 probe, not a plan) |
 | [test-coverage-plan.md](test-coverage-plan.md) | Done 2026-10-03 (all `COV-*` items closed: frontend pages/flows/primitives, backend repos, `api/admin.py` at 100%) |
+| [codebase-cleanup-plan.md](codebase-cleanup-plan.md) | Done 2026-12-07 (CLEAN-01–19 closed, CLEAN-04 wontfix) |
 
 Active work: `../active/README.md`.

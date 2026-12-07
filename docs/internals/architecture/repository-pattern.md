@@ -8,7 +8,7 @@ AuthGlow separates business logic from persistence using the **Repository Patter
 
 - **Services depend on Protocols, not concrete implementations.** Every service constructor takes optional repository arguments and falls back to a factory function in `authglow/repositories/dependencies.py`.
 - **Cross-entity atomicity lives in services**, not repositories. Multi-entity operations (e.g., `create_user` spanning `User`, `EmailIndex`, and `FederatedIdentity`) acquire `named_lock()` inside the service layer.
-- **Backend-agnostic contracts.** All repository interfaces are defined in `authglow/repositories/protocols.py` as runtime-checkable `typing.Protocol` classes.
+- **Backend-agnostic contracts.** All repository interfaces are defined in the `authglow/repositories/protocols/` package (one module per domain) as runtime-checkable `typing.Protocol` classes.
 
 ```
 Service Layer (services/<module>.py)
@@ -30,7 +30,7 @@ Concrete Implementation (repositories/file/<entity>.py)
 
 ## Protocol Contracts
 
-All storage operations are governed by 36 Protocol contracts defined in `authglow/repositories/protocols.py`. Each Protocol specifies async methods:
+All storage operations are governed by 36 Protocol contracts defined in the `authglow/repositories/protocols/` package. Each Protocol specifies async methods:
 
 - `get(id: str) -> Optional[Entity]`
 - `create(entity: Entity) -> Entity`

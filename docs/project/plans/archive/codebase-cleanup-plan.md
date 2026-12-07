@@ -1,6 +1,6 @@
 ---
 type: plan
-status: completed
+status: done
 ids: CLEAN-NN
 ---
 

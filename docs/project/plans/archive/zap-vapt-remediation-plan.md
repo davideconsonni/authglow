@@ -10,7 +10,7 @@ ids: ZAP-NNN
 > working tree, uncommitted; authenticated re-scan pending backend restart —
 > see "Re-scan" section. Findings from the OWASP ZAP scans of the local dev stack.
 > **Source**: ZAP 2.17.0 (`zaproxy/zap-stable` Docker image), 3 runs (baseline / full / authenticated).
-> **Reports**: [`docs/vapt/`](../vapt/README.md) — `20260911-001810-baseline`, `20260911-001909-full`, `20260911-004542-auth`.
+> **Reports**: [`docs/project/vapt/`](../../vapt/README.md) - `20260911-001810-baseline`, `20260911-001909-full`, `20260911-004542-auth`.
 > **Runner**: `security/zap/run-zap.ps1` (+ `zap-*.yaml`). See `security/zap/README.md`.
 > **Targets**: SPA `http://localhost:5173` (Vite dev server), API `http://localhost:8001` (FastAPI).
 

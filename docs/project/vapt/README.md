@@ -62,4 +62,4 @@ See `security/zap/README.md` for prerequisites and configuration.
 
 ## Remediation
 
-Tracked in [`../plans/active/zap-vapt-remediation-plan.md`](../plans/active/zap-vapt-remediation-plan.md).
+Tracked in [`../plans/archive/zap-vapt-remediation-plan.md`](../plans/archive/zap-vapt-remediation-plan.md).
