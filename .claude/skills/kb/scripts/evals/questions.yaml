@@ -1,0 +1,30 @@
+- id: architecture-map
+  question: Come è strutturata l'architettura di AuthGlow, quali sono i layer principali?
+  expect: docs/internals/architecture/architecture-map.md
+- id: repository-backends
+  question: Come vengono selezionati i backend di storage e chi implementa i repository?
+  expect: docs/internals/architecture/repository-pattern.md
+- id: rbac-permissions
+  question: Dove sono documentate le permission RBAC e il gating degli endpoint admin?
+  expect: docs/internals/architecture/rbac-authorization.md
+- id: custom-claims
+  question: Come si aggiungono claim personalizzati ai token?
+  expect: docs/internals/architecture/claim-policy.md
+- id: audit-logging
+  question: Come si integra l'audit logging nei servizi?
+  expect: docs/internals/guides/audit-logging.md
+- id: secret-management
+  question: Qual è la policy per la gestione dei secret e per GitGuardian?
+  expect: docs/internals/security/secret-management.md
+- id: device-flow
+  question: How does the device authorization grant work?
+  expect: docs/product/flows/device-authorization.md
+- id: refresh-rotation
+  question: Come funziona la rotazione dei refresh token?
+  expect: docs/product/flows/refresh-token-rotation.md
+- id: quick-setup
+  question: Come avvio AuthGlow in locale, quick setup passo per passo?
+  expect: docs/product/getting-started/quick-setup.md
+- id: fapi-profile
+  question: Quali requisiti FAPI supporta la piattaforma?
+  expect: docs/product/reference/FAPI.md
