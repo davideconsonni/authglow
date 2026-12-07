@@ -5,6 +5,7 @@ from typing import List, NoReturn
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from authglow.api.admin import user_has_any_permission, user_has_permission
+from authglow.api.dependencies import UserStorage, get_audit_service, get_user_storage
 from authglow.api.oauth_shared import get_current_user, get_password_validator
 from authglow.core.config import get_settings
 from authglow.core.rate_limit import limiter
@@ -26,10 +27,6 @@ from authglow.services.password import (
     verify_password_async,
 )
 from authglow.services.password_reset import PasswordResetService
-from authglow.services.user import UserService
-
-# Back-compat alias for Fase 21 transition window
-UserStorage = UserService
 
 router = APIRouter(tags=["Password Reset"])
 
@@ -39,16 +36,6 @@ settings = get_settings()
 def get_reset_service() -> PasswordResetService:
     """Get password reset service instance."""
     return PasswordResetService()
-
-
-def get_user_storage() -> UserStorage:
-    """Get user storage instance."""
-    return UserStorage()
-
-
-def get_audit_service() -> AuditService:
-    """Get audit service instance."""
-    return AuditService()
 
 
 # Public endpoints

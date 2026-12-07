@@ -5,6 +5,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from authglow.api.admin import require_user_with_permission
+from authglow.api.dependencies import get_audit_service
 from authglow.core.rate_limit import limiter
 from authglow.core.safeword_store import (
     SafewordPurpose,
@@ -47,11 +48,6 @@ router = APIRouter(prefix="/api/oauth-clients", tags=["OAuth2 Clients"])
 def get_client_storage() -> OAuth2ClientStorage:
     """Get OAuth2 client storage instance."""
     return OAuth2ClientStorage()
-
-
-def get_audit_service() -> AuditService:
-    """Get audit service instance."""
-    return AuditService()
 
 
 @router.post("", response_model=OAuth2ClientWithSecret, status_code=status.HTTP_201_CREATED)

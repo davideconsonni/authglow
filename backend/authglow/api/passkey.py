@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
+from authglow.api.dependencies import UserStorage, get_audit_service, get_user_storage
 from authglow.core.config import get_settings
 from authglow.core.datetime import utcnow
 from authglow.core.jwt_singleton import get_jwt_service
@@ -31,10 +32,6 @@ from authglow.services.claim_policy import ClaimPolicyService
 from authglow.services.jwt import JWTService
 from authglow.services.passkey import PasskeyService
 from authglow.services.refresh_token import RefreshTokenService
-from authglow.services.user import UserService
-
-# Back-compat alias for Fase 21 transition window
-UserStorage = UserService
 
 router = APIRouter(prefix="/api/passkey", tags=["Passkeys"])
 security = HTTPBearer(auto_error=False)
@@ -66,11 +63,6 @@ def get_passkey_service(request: Request) -> PasskeyService:
         rp_name=settings.passkey_rp_name,
         origin=origin,
     )
-
-
-def get_user_storage() -> UserStorage:
-    """Get user storage instance."""
-    return UserStorage()
 
 
 async def get_current_user(
@@ -279,11 +271,6 @@ async def begin_authentication(
 def get_refresh_token_service() -> RefreshTokenService:
     """Get refresh token service instance."""
     return RefreshTokenService()
-
-
-def get_audit_service() -> AuditService:
-    """Get audit service instance."""
-    return AuditService()
 
 
 @router.post("/auth/complete")

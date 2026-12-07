@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 
+from authglow.api.dependencies import UserStorage
 from authglow.api.oauth_helpers import _build_oauth_redirect, _first_party_oauth_client
 from authglow.core.config import get_settings
 from authglow.core.rate_limit import limiter
@@ -12,10 +13,6 @@ from authglow.services.oauth2 import OAuth2Service
 from authglow.services.oauth_client import OAuth2ClientStorage
 from authglow.services.oauth_consent import OAuth2ConsentService
 from authglow.services.session import SessionService
-from authglow.services.user import UserService
-
-# Back-compat alias for Fase 21 transition window
-UserStorage = UserService
 
 router = APIRouter(tags=["OAuth2 Consent"])
 

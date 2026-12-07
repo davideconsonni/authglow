@@ -80,13 +80,19 @@ def _audit():
 
 class TestAdminDependencyFactories:
     def test_get_user_storage(self):
-        with patch.object(admin_services_mod, "UserStorage", return_value="storage") as ctor:
-            assert admin_services_mod.get_user_storage() == "storage"
+        from authglow.api import dependencies
+
+        assert admin_services_mod.get_user_storage is dependencies.get_user_storage
+        with patch.object(dependencies, "UserStorage", return_value="storage") as ctor:
+            assert dependencies.get_user_storage() == "storage"
             ctor.assert_called_once_with()
 
     def test_get_audit_service(self):
-        with patch.object(admin_services_mod, "AuditService", return_value="audit") as ctor:
-            assert admin_services_mod.get_audit_service() == "audit"
+        from authglow.api import dependencies
+
+        assert admin_services_mod.get_audit_service is dependencies.get_audit_service
+        with patch.object(dependencies, "AuditService", return_value="audit") as ctor:
+            assert dependencies.get_audit_service() == "audit"
             ctor.assert_called_once_with()
 
     def test_get_mfa_service(self):

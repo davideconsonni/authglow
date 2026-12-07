@@ -4,7 +4,12 @@ from typing import List
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 
-from authglow.api.dependencies import get_security_notification_service
+from authglow.api.dependencies import (
+    UserStorage,
+    get_audit_service,
+    get_security_notification_service,
+    get_user_storage,
+)
 from authglow.api.oauth_helpers import _build_oauth_redirect, _set_auth_cookies
 from authglow.api.oauth_shared import get_current_user
 from authglow.core.concurrency import named_lock
@@ -38,10 +43,6 @@ from authglow.services.oauth_client import OAuth2ClientStorage
 from authglow.services.oauth_consent import OAuth2ConsentService
 from authglow.services.security_notifications import SecurityNotificationService
 from authglow.services.session import SessionService
-from authglow.services.user import UserService
-
-# Back-compat alias for Fase 21 transition window
-UserStorage = UserService
 
 router = APIRouter(prefix="/api/mfa", tags=["MFA"])
 
@@ -49,16 +50,6 @@ router = APIRouter(prefix="/api/mfa", tags=["MFA"])
 def get_mfa_service():
     """Get MFA service instance."""
     return MFAService()
-
-
-def get_user_storage():
-    """Get user storage instance."""
-    return UserStorage()
-
-
-def get_audit_service():
-    """Get audit service instance."""
-    return AuditService()
 
 
 async def _self_heal_mfa_secret(user: User, storage: UserStorage, plain_secret: str) -> None:

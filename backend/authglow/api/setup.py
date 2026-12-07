@@ -7,7 +7,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr
 
-from authglow.api.dependencies import get_settings_dep
+from authglow.api.dependencies import (
+    UserStorage,
+    get_audit_service,
+    get_settings_dep,
+    get_user_storage,
+)
 from authglow.core.concurrency import named_lock
 from authglow.core.config import Settings
 from authglow.core.rate_limit import limiter
@@ -18,25 +23,13 @@ from authglow.models.user import User
 from authglow.services.audit import AuditService
 from authglow.services.password import PasswordValidator, hash_password_async
 from authglow.services.rbac import RBACService
-from authglow.services.user import UserService
-
-# Back-compat alias for Fase 21 transition window
-UserStorage = UserService
 
 router = APIRouter(prefix="/api/setup", tags=["Setup"])
 setup_security = HTTPBearer(auto_error=False)
 
 
-def get_user_storage() -> UserStorage:
-    return UserStorage()
-
-
 def get_rbac_service() -> RBACService:
     return RBACService()
-
-
-def get_audit_service() -> AuditService:
-    return AuditService()
 
 
 class CreateAdminRequest(BaseModel):

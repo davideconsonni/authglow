@@ -4,6 +4,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
+from authglow.api.dependencies import get_audit_service
 from authglow.api.oauth_shared import get_optional_user
 from authglow.core.rate_limit import limiter
 from authglow.models.email_verification import (
@@ -11,7 +12,6 @@ from authglow.models.email_verification import (
     ResendVerificationRequest,
 )
 from authglow.models.user import User
-from authglow.services.audit import AuditService
 from authglow.services.email_verification import EmailVerificationService
 
 router = APIRouter(prefix="/api/email", tags=["Email Verification"])
@@ -20,11 +20,6 @@ router = APIRouter(prefix="/api/email", tags=["Email Verification"])
 def get_verification_service():
     """Get email verification service instance."""
     return EmailVerificationService()
-
-
-def get_audit_service():
-    """Get audit service instance."""
-    return AuditService()
 
 
 @router.post("/verify")

@@ -115,10 +115,12 @@ class TestServiceFactories:
             assert par_api.get_par_service() is cls.return_value
 
     def test_get_audit_service(self):
+        from authglow.api import dependencies
         from authglow.api import par as par_api
 
-        with patch.object(par_api, "AuditService") as cls:
-            assert par_api.get_audit_service() is cls.return_value
+        assert par_api.get_audit_service is dependencies.get_audit_service
+        with patch.object(dependencies, "AuditService") as cls:
+            assert dependencies.get_audit_service() is cls.return_value
 
 
 class TestClientValidation:
