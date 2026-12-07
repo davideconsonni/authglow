@@ -38,20 +38,24 @@ from authglow.models.user import UserResponse
 router = APIRouter(tags=["Authentication"])
 
 # Authorization Code flow
-router.add_api_route("/api/oauth2/authorize", authorize_post, methods=["POST"])
+router.add_api_route("/api/oauth2/authorize", authorize_post, methods=["POST"], response_model=None)
 
 # Public SPA endpoints
 router.add_api_route("/api/oauth2/csrf-token", csrf_token_endpoint, methods=["GET"])
-router.add_api_route("/api/auth/oidc/config", first_party_oidc_config, methods=["GET"])
-router.add_api_route("/api/scopes", list_available_scopes, methods=["GET"])
+router.add_api_route(
+    "/api/auth/oidc/config", first_party_oidc_config, methods=["GET"], response_model=None
+)
+router.add_api_route("/api/scopes", list_available_scopes, methods=["GET"], response_model=None)
 
 # Token endpoints
 router.add_api_route("/oauth2/token", token_endpoint, methods=["POST"], response_model=Token)
-router.add_api_route("/api/token/api-key", exchange_api_key_for_token, methods=["POST"])
+router.add_api_route(
+    "/api/token/api-key", exchange_api_key_for_token, methods=["POST"], response_model=None
+)
 
 # Cookie sessions
-router.add_api_route("/api/auth/refresh", cookie_refresh, methods=["POST"])
-router.add_api_route("/api/auth/logout", cookie_logout, methods=["POST"])
+router.add_api_route("/api/auth/refresh", cookie_refresh, methods=["POST"], response_model=None)
+router.add_api_route("/api/auth/logout", cookie_logout, methods=["POST"], response_model=None)
 
 # Account
 router.add_api_route(
@@ -62,10 +66,10 @@ router.add_api_route(
     status_code=status.HTTP_201_CREATED,
 )
 
-router.add_api_route("/oauth2/mfa-verify", oauth2_mfa_verify, methods=["POST"])
+router.add_api_route("/oauth2/mfa-verify", oauth2_mfa_verify, methods=["POST"], response_model=None)
 
 router.add_api_route("/api/users/me", read_users_me, methods=["GET"], response_model=UserResponse)
-router.add_api_route("/api/auth/my-token", get_my_token, methods=["GET"])
+router.add_api_route("/api/auth/my-token", get_my_token, methods=["GET"], response_model=None)
 
 router.add_api_route(
     "/api/users",

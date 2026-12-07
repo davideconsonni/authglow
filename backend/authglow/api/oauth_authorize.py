@@ -6,7 +6,7 @@ keeps ``auth.router`` the public aggregator used by the tests and by
 ``main.py``.
 """
 
-from typing import FrozenSet, Optional
+from typing import FrozenSet, Optional, Union
 
 from fastapi import Depends, Form, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
@@ -99,7 +99,7 @@ async def authorize_post(
     session_service: SessionService = Depends(get_session_service),
     audit_service: AuditService = Depends(get_audit_service),
     par_service: PushedAuthorizationService = Depends(get_par_service),
-):
+) -> Union[dict, Response]:
     """Process login and create authorization code (or MFA challenge).
 
     Accepts either email+password credentials OR an existing session cookie.

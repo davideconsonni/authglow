@@ -33,7 +33,7 @@ router = APIRouter(prefix="/api/admin")
 async def get_dashboard_stats(
     current_user: User = require_user_with_permission("admin.read"),
     storage: UserStorage = Depends(get_user_storage),
-):
+) -> DashboardStats:
     """Get dashboard statistics."""
     stats = await storage.get_user_stats()
     total_users = stats["total"]

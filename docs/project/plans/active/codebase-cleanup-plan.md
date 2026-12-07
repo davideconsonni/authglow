@@ -15,11 +15,7 @@ ids: CLEAN-NN
 > e `authorize_post` spostato in `api/oauth_authorize.py` (`auth.py` 1.598 → 975).
 > CLEAN-09 completata (`authorize_post` 609 → 146 righe). CLEAN-10 completata
 > (`federation_callback` 429 → 125 righe). CLEAN-18 tappe 1-3 fatte (`core` e
-> `models` strict, `repositories` e `services` senza def non tipate). Prossimo:
-> migrazione dei patch residui (D6 fette 1-3b-1 fatte: `api.setup`,
-> `api.claim_policy`, `admin_sessions`, patch morte di `admin_users`), che
-> sblocca CLEAN-02 / CLEAN-07 tappe 2-5; poi CLEAN-18 tappa 4 su `api` dopo lo
-> split.
+> `models` strict, `repositories` e `services` senza def non tipate).
 >
 > **Aggiornamento 2026-12-07**: **CLEAN-07 chiusa** (tappe 1-7). `auth.py` scende
 > da 2.815 a **80 righe** (57 di codice: solo `router` e le registrazioni); gli
@@ -30,8 +26,9 @@ ids: CLEAN-NN
 > corso: fette 1-4 fatte. **CLEAN-02 chiusa**: nove factory condivise in
 > `api/dependencies.py`, 14 `Depends(lambda:)` eliminati e settings dei
 > middleware in una classe base; resta duplicata solo `get_passkey_service`
-> (eccezione documentata). Prossimo: CLEAN-18 tappa 4 su `api`, poi Wave 3
-> frontend.
+> (eccezione documentata). **CLEAN-18 chiusa** (tappe 1-4): `api` ora ha
+> `disallow_untyped_defs` (192 firme annotate). Prossimo: CLEAN-19 (riduzione
+> degli `Any`) e Wave 3 frontend.
 > **Source**: `architecture-map` su indice CodeGraph (schema 11, indexer 1.6.2) +
 > misure dirette su `backend/authglow/**` e `frontend/src/**`.
 > **Scope misurato a**: commit `8c495bc9eade9bb72cdc6e3e964b41dc28ee8a6f`, indice non stale.
@@ -916,7 +913,7 @@ il task è stato fatto male.
 
 ## Wave 4 — Tipizzazione statica
 
-### [~] CLEAN-18 — Ratchet di mypy — **tappe 1-3 fatte**
+### [x] CLEAN-18 — Ratchet di mypy — **tappe 1-4 fatte**
 - **Progresso**
   - **Pre-step (fatta, 2026-12-06)**: eliminato l'unico errore residuo,
     `services/oauth/grants/authorization_code.py:320` — l'audit della
@@ -964,8 +961,8 @@ il task è stato fatto male.
     helper nel protocollo è lavoro da CLEAN-19.
     Verifica: `mypy authglow/` verde, suite completa `tests/unit
     tests/integration` verde, ruff pulito.
-  - **Tappa 4 (in corso, 2026-12-07)**: override `disallow_untyped_defs`
-    per `authglow.api.*`; 192 firme da annotare in 32 file, in 3 commit.
+  - **Tappa 4 (fatta, 2026-12-07)**: override `disallow_untyped_defs`
+    per `authglow.api.*`; 192 firme annotate in 32 file, in 3 commit.
     **Commit 1/3**: `admin_users`, `rbac`, `api_key`, `oidc` (64 firme).
     Le route senza `response_model` ricevono `response_model=None`
     esplicito: FastAPI altrimenti inferisce il modello dall'annotazione
@@ -980,6 +977,13 @@ il task è stato fatto male.
     del service non restituisce mai `None` (restituisce il default), e
     `_to_response_payload_api_key` riceve `APIKeyClaimPolicy`.
     `mypy` verde, OpenAPI identico, 28 suite mirate verdi.
+    **Commit 3/3**: gli altri 21 file (63 firme) più
+    `pyproject.toml:authglow.api.*`. Gli endpoint registrati con
+    `add_api_route` in `api/auth.py` ricevono `response_model=None` lì
+    (authorize, OIDC config, scopes, api-key exchange, refresh/logout,
+    mfa-verify, my-token). **CLEAN-18 chiusa**: `core`/`models` strict,
+    `repositories`/`services`/`api` con `disallow_untyped_defs`; suite
+    completa verde, OpenAPI identico, ruff pulito.
 
 - **Goal**: alzare la copertura senza congelare il progetto con un errore unico.
 - **Stato attuale**: `backend/pyproject.toml:26` — `strict = false`, con

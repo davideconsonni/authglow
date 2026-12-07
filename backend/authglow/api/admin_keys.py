@@ -48,12 +48,12 @@ class JwkRotateConfirm(BaseModel):
     word: str
 
 
-@router.get("/jwk-keys")
+@router.get("/jwk-keys", response_model=None)
 async def get_jwk_keys(
     current_user: User = require_user_with_permission(["keys.manage", "admin.read"]),
     settings: Settings = Depends(get_settings_dep),
     jwt_service: JWTService = Depends(get_admin_jwt_service),
-):
+) -> dict:
     """Get all JWK keys in the keyring."""
     info = jwt_service.get_keyring_info()
 
@@ -105,7 +105,7 @@ async def get_jwk_keys(
 async def request_rotate_jwk_keys_challenge(
     request: Request,
     current_user: User = require_user_with_permission("keys.manage"),
-):
+) -> JwkRotateChallenge:
     """Issue a single-use safeword challenge for the destructive
     ``POST /api/admin/jwk-keys/rotate`` call.
 
@@ -125,7 +125,7 @@ async def request_rotate_jwk_keys_challenge(
     )
 
 
-@router.post("/jwk-keys/rotate")
+@router.post("/jwk-keys/rotate", response_model=None)
 @limiter.limit("20/minute")
 async def rotate_jwk_keys(
     request: Request,
@@ -133,7 +133,7 @@ async def rotate_jwk_keys(
     current_user: User = require_user_with_permission("keys.manage"),
     audit_service: AuditService = Depends(get_audit_service),
     jwt_service: JWTService = Depends(get_admin_jwt_service),
-):
+) -> dict:
     """Rotate the active JWK signing key.
 
     Requires a valid safeword challenge from
@@ -158,7 +158,7 @@ async def rotate_jwk_keys(
     }
 
 
-@router.post("/jwk-keys/{kid}/revoke")
+@router.post("/jwk-keys/{kid}/revoke", response_model=None)
 @limiter.limit("20/minute")
 async def revoke_jwk_key(
     kid: str,
@@ -166,7 +166,7 @@ async def revoke_jwk_key(
     current_user: User = require_user_with_permission("keys.manage"),
     audit_service: AuditService = Depends(get_audit_service),
     jwt_service: JWTService = Depends(get_admin_jwt_service),
-):
+) -> dict:
     """Revoke a JWK key. Active key cannot be revoked."""
     # ``revoke_key`` is async â€” an un-awaited call here silently no-op'd
     # (coroutine never run, truthy result masked the 400 branch).

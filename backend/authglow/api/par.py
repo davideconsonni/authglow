@@ -59,7 +59,7 @@ async def pushed_authorization_request(
     par_service: PushedAuthorizationService = Depends(get_par_service),
     audit_service: AuditService = Depends(get_audit_service),
     settings: Settings = Depends(get_settings_dep),
-):
+) -> PushedAuthorizationResponse:
     """Push authorization parameters (RFC 9126 §2).
 
     Errors are direct RFC 6749 §5.2 bodies (no redirect — the client

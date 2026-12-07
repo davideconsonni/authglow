@@ -1,7 +1,7 @@
 """Passkey/WebAuthn API endpoints for AuthGlow."""
 
 from datetime import timedelta
-from typing import Annotated, Optional
+from typing import Annotated, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -116,12 +116,12 @@ async def get_current_user(
     return user
 
 
-@router.post("/register/begin")
+@router.post("/register/begin", response_model=None)
 async def begin_registration(
     request: Request,
     current_user: Annotated[User, Depends(get_current_user)],
     passkey_service: Annotated[PasskeyService, Depends(get_passkey_service)],
-):
+) -> dict:
     """
     Begin passkey registration ceremony.
 
@@ -147,13 +147,13 @@ async def begin_registration(
     return options_dict
 
 
-@router.post("/register/complete")
+@router.post("/register/complete", response_model=None)
 async def complete_registration(
     request: Request,
     verification: PasskeyRegistrationVerification,
     current_user: Annotated[User, Depends(get_current_user)],
     passkey_service: Annotated[PasskeyService, Depends(get_passkey_service)],
-):
+) -> dict:
     """
     Complete passkey registration ceremony.
 
@@ -229,14 +229,14 @@ class EmailRequest(BaseModel):
     email: str
 
 
-@router.post("/auth/begin")
+@router.post("/auth/begin", response_model=None)
 @limiter.limit("30/minute")  # Max 10 passkey auth attempts per minute per IP
 async def begin_authentication(
     request: Request,
     email_request: EmailRequest,
     passkey_service: Annotated[PasskeyService, Depends(get_passkey_service)],
     storage: Annotated[UserStorage, Depends(get_user_storage)],
-):
+) -> dict:
     """
     Begin passkey authentication ceremony.
 
@@ -273,7 +273,7 @@ async def begin_authentication(
     return options_dict
 
 
-@router.post("/auth/complete")
+@router.post("/auth/complete", response_model=None)
 @limiter.limit("30/minute")  # Max 10 passkey verification attempts per minute per IP
 async def complete_authentication(
     request: Request,
@@ -284,7 +284,7 @@ async def complete_authentication(
     storage: Annotated[UserStorage, Depends(get_user_storage)],
     refresh_token_service: Annotated[RefreshTokenService, Depends(get_refresh_token_service)],
     audit_service: Annotated[AuditService, Depends(get_audit_service)],
-):
+) -> dict:
     """
     Complete passkey authentication ceremony.
 
@@ -448,12 +448,12 @@ async def complete_authentication(
         ) from e
 
 
-@router.get("/list")
+@router.get("/list", response_model=None)
 async def list_passkeys(
     request: Request,
     current_user: Annotated[User, Depends(get_current_user)],
     passkey_service: Annotated[PasskeyService, Depends(get_passkey_service)],
-):
+) -> List[PasskeyResponse]:
     """List all passkeys for the current user."""
     passkeys = await passkey_service.get_user_passkeys(current_user.id)
 
@@ -472,13 +472,13 @@ async def list_passkeys(
     ]
 
 
-@router.delete("/{credential_id}")
+@router.delete("/{credential_id}", response_model=None)
 async def delete_passkey(
     request: Request,
     credential_id: str,
     current_user: Annotated[User, Depends(get_current_user)],
     passkey_service: Annotated[PasskeyService, Depends(get_passkey_service)],
-):
+) -> dict:
     """Delete a passkey."""
     success = await passkey_service.delete_passkey(current_user.id, credential_id)
 

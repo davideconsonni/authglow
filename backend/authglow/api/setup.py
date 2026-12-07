@@ -41,12 +41,12 @@ class CreateAdminRequest(BaseModel):
     last_name: Optional[str] = None
 
 
-@router.get("/check")
+@router.get("/check", response_model=None)
 @limiter.limit("20/minute")
 async def check_setup_needed(
     request: Request,
     storage: UserStorage = Depends(get_user_storage),
-):
+) -> dict:
     """Check if initial setup is needed."""
     try:
         user_count = await storage.count_users()
@@ -60,7 +60,7 @@ async def check_setup_needed(
     }
 
 
-@router.post("/create-admin")
+@router.post("/create-admin", response_model=None)
 @limiter.limit("5/minute")
 async def create_admin_user(
     request: Request,
@@ -70,7 +70,7 @@ async def create_admin_user(
     storage: UserStorage = Depends(get_user_storage),
     rbac: RBACService = Depends(get_rbac_service),
     audit: AuditService = Depends(get_audit_service),
-):
+) -> dict:
     """Create the initial administrator user.
 
     Requires a one-time setup token in the Authorization header

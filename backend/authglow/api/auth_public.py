@@ -21,7 +21,7 @@ from authglow.services.oauth_client import FIRST_PARTY_OAUTH_SCOPES
 async def csrf_token_endpoint(
     request: Request,
     settings: Settings = Depends(get_settings_dep),
-):
+) -> JSONResponse:
     """Issue a CSRF token bound to a ``csrf_session_id`` cookie."""
     session_id = get_or_create_session_id(request)
     csrf_service = CSRFTokenService(settings=settings)
@@ -41,7 +41,7 @@ async def csrf_token_endpoint(
     return response
 
 
-async def first_party_oidc_config(settings: Settings = Depends(get_settings_dep)):
+async def first_party_oidc_config(settings: Settings = Depends(get_settings_dep)) -> dict:
     """Return public OIDC configuration for the AuthGlow dashboard client."""
     return {
         "client_id": settings.oauth2_client_id,
@@ -52,7 +52,7 @@ async def first_party_oidc_config(settings: Settings = Depends(get_settings_dep)
     }
 
 
-async def list_available_scopes():
+async def list_available_scopes() -> dict:
     """Return the list of available OAuth scopes.
 
     This endpoint helps frontend components (like scope pickers) know

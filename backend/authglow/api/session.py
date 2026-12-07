@@ -82,7 +82,7 @@ async def cookie_refresh(
     oauth2_service: OAuth2Service = Depends(get_oauth2_service),
     claim_policy_service: ClaimPolicyService = Depends(get_claim_policy_service),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> dict:
     """Refresh tokens using httpOnly cookie (no request body needed).
 
     Reads the refresh_token cookie, rotates it, and sets new cookies.
@@ -199,7 +199,7 @@ async def cookie_logout(
     jwt_service: JWTService = Depends(get_jwt_service),
     refresh_token_service: RefreshTokenService = Depends(get_refresh_token_service),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> dict:
     """Logout — clears auth cookies, blacklists access/refresh JWT jti, revokes refresh tokens."""
     from authglow.services.auth.token_blacklist import token_blacklist as get_blacklist
 
@@ -261,7 +261,7 @@ async def cookie_logout(
     return {"ok": True}
 
 
-async def read_users_me(current_user: User = Depends(get_current_user)):
+async def read_users_me(current_user: User = Depends(get_current_user)) -> UserResponse:
     """Get current user info (with RBAC roles, permissions and the admin flag)."""
     rbac = RBACService()
     user_roles = await rbac.get_user_roles(current_user.id)
@@ -282,7 +282,7 @@ async def get_my_token(
     request: Request,
     current_user: User = Depends(get_current_user),
     settings: Settings = Depends(get_settings_dep),
-):
+) -> dict:
     """Return the current access token (reads httpOnly cookie server-side)."""
     token = request.cookies.get(settings.auth_cookie_access_name, "")
     return {"access_token": token}

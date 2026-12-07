@@ -740,13 +740,13 @@ def _format_limit_list(limit_list: Any) -> str:
     return ", ".join(parts) if parts else "none"
 
 
-@router.get("/settings")
+@router.get("/settings", response_model=None)
 @limiter.limit("60/minute")
 async def get_settings_list(
     request: Request,
     category: Optional[str] = Query(None),
     _admin: User = require_user_with_permission(["system.manage", "admin.read"]),
-):
+) -> dict:
     """List all application settings grouped by category."""
     settings = get_settings()
     overrides = await _get_settings_override_service().load_overrides()
@@ -761,12 +761,12 @@ async def get_settings_list(
     }
 
 
-@router.get("/settings/schema")
+@router.get("/settings/schema", response_model=None)
 @limiter.limit("60/minute")
 async def get_settings_schema(
     request: Request,
     _admin: User = require_user_with_permission(["system.manage", "admin.read"]),
-):
+) -> dict:
     """Return settings schema metadata for building a dynamic UI."""
     settings = get_settings()
     overrides = await _get_settings_override_service().load_overrides()
@@ -783,13 +783,13 @@ async def get_settings_schema(
     }
 
 
-@router.patch("/settings")
+@router.patch("/settings", response_model=None)
 @limiter.limit("60/minute")
 async def patch_admin_settings(
     request: Request,
     updates: Dict[str, Any] = Body(...),
     _admin: User = require_user_with_permission("system.manage"),
-):
+) -> dict:
     """Persist and live-apply admin settings updates.
 
     Only keys exposed by ``GET /api/admin/settings`` (i.e. in
@@ -854,12 +854,12 @@ async def patch_admin_settings(
     }
 
 
-@router.get("/rate-limits")
+@router.get("/rate-limits", response_model=None)
 @limiter.limit("60/minute")
 async def get_rate_limits(
     request: Request,
     _admin: User = require_user_with_permission(["system.manage", "admin.read"]),
-):
+) -> dict:
     """List all rate-limited routes with their limits."""
     limiter_obj = request.app.state.limiter
     results: List[Dict[str, Any]] = []
@@ -945,13 +945,13 @@ class RateLimitConfigUpdate(BaseModel):
     overrides: Optional[Dict[str, Optional[str]]] = None
 
 
-@router.put("/rate-limits/config")
+@router.put("/rate-limits/config", response_model=None)
 @limiter.limit("30/minute")
 async def put_rate_limits_config(
     request: Request,
     update: RateLimitConfigUpdate,
     _admin: User = require_user_with_permission("system.manage"),
-):
+) -> dict:
     """Persist and apply the admin rate-limit configuration.
 
     Validation happens before any mutation: an invalid limit string
@@ -986,12 +986,12 @@ async def put_rate_limits_config(
     }
 
 
-@router.get("/rate-limits/status")
+@router.get("/rate-limits/status", response_model=None)
 @limiter.limit("60/minute")
 async def get_rate_limits_status(
     request: Request,
     _admin: User = require_user_with_permission(["system.manage", "admin.read"]),
-):
+) -> dict:
     """Return global rate-limit statistics."""
     limiter_obj = request.app.state.limiter
     route_limits: Dict = getattr(limiter_obj, "_route_limits", {})
