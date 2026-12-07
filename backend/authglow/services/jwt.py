@@ -38,12 +38,13 @@ import jwt
 
 from authglow.core.config import get_settings
 from authglow.core.crypto import decrypt_private_key
+from authglow.core.json_types import JsonDict
 from authglow.models.oidc import SCOPE_TO_CLAIMS, IDTokenClaims
 from authglow.models.token import Token, TokenData
 from authglow.services.auth.token_blacklist import token_blacklist
 
 
-def _extract_extra_claims(payload: Dict[str, Any]) -> Dict[str, Any]:
+def _extract_extra_claims(payload: JsonDict) -> JsonDict:
     """Pull every claim that is not reserved / typed into a free-form dict.
 
     Used by :meth:`JWTService.decode_token` to populate
@@ -97,7 +98,7 @@ _RESERVED_CLAIMS: frozenset[str] = frozenset(
 )
 
 
-def _keyring_fingerprint(data: Dict[str, Any]) -> tuple:
+def _keyring_fingerprint(data: JsonDict) -> tuple:
     """Build a stable fingerprint of a keyring dict.
 
     Used by the JWT singleton TTL probe to compare the in-memory
@@ -138,7 +139,7 @@ class JWTService:
         # ``get_jwt_service`` FastAPI dependency.
         self.settings = get_settings()
         self._repository = self._build_repository()
-        self._keyring: Dict[str, Any] = {}
+        self._keyring: JsonDict = {}
         self._active_kid: Optional[str] = None
         self._private_key: Optional[bytes] = None
         self._public_keys: Dict[str, bytes] = {}
@@ -247,7 +248,7 @@ class JWTService:
         self,
         token: str,
         audience: Optional[str] = None,
-    ) -> Optional[dict[str, Any]]:
+    ) -> Optional[JsonDict]:
         """Decode a token using the appropriate public key.
 
         Strategy:
@@ -288,7 +289,7 @@ class JWTService:
                 "verify_aud": audience is not None,
             },
         )
-        decode_kwargs: Dict[str, Any] = {
+        decode_kwargs: JsonDict = {
             "algorithms": decode_algorithms,
             "issuer": decode_issuer,
             "options": decode_options,
@@ -307,7 +308,7 @@ class JWTService:
         # If kid is known and we have its public key, verify with it
         if kid and kid in self._public_keys:
             try:
-                result: dict[str, Any] = jwt.decode(
+                result: JsonDict = jwt.decode(
                     token,
                     self._public_keys[kid],
                     **decode_kwargs,
@@ -324,7 +325,7 @@ class JWTService:
             ):
                 continue
             try:
-                decoded: dict[str, Any] = jwt.decode(
+                decoded: JsonDict = jwt.decode(
                     token,
                     pub_key,
                     **decode_kwargs,
@@ -345,8 +346,8 @@ class JWTService:
         expires_delta: Optional[timedelta] = None,
         audience: Optional[str] = None,
         azp: Optional[str] = None,
-        cnf: Optional[Dict[str, Any]] = None,
-        extra_claims: Optional[Dict[str, Any]] = None,
+        cnf: Optional[JsonDict] = None,
+        extra_claims: Optional[JsonDict] = None,
     ) -> str:
         """Create an access token with a unique jti for revocation support.
 
@@ -384,7 +385,7 @@ class JWTService:
                 minutes=self.settings.access_token_expire_minutes
             )
 
-        token_data: dict[str, Any] = {
+        token_data: JsonDict = {
             "iss": self.settings.issuer,
             "jti": str(uuid4()),
             "sub": user_id,
@@ -426,7 +427,7 @@ class JWTService:
         expire = datetime.now(timezone.utc) + timedelta(
             days=self.settings.refresh_token_expire_days
         )
-        token_data: dict[str, Any] = {
+        token_data: JsonDict = {
             "iss": self.settings.issuer,
             "jti": str(uuid4()),
             "sub": user_id,
@@ -442,7 +443,7 @@ class JWTService:
     def create_mfa_session_token(self, user_id: str, email: str) -> str:
         """Create a temporary session token for MFA verification with jti for revocation."""
         expire = datetime.now(timezone.utc) + timedelta(minutes=5)
-        token_data: dict[str, Any] = {
+        token_data: JsonDict = {
             "iss": self.settings.issuer,
             "jti": str(uuid4()),
             "sub": user_id,
@@ -551,7 +552,7 @@ class JWTService:
         user_id: str,
         client_id: str,
         scopes: List[str],
-        user_claims: Dict[str, Any],
+        user_claims: JsonDict,
         nonce: Optional[str] = None,
         auth_time: Optional[datetime] = None,
         expires_delta: Optional[timedelta] = None,
@@ -559,7 +560,7 @@ class JWTService:
         amr: Optional[List[str]] = None,
         access_token: Optional[str] = None,
         authorization_code: Optional[str] = None,
-        extra_claims: Optional[Dict[str, Any]] = None,
+        extra_claims: Optional[JsonDict] = None,
     ) -> str:
         """Create an OpenID Connect ID Token (OIDC Core §2).
 
@@ -581,7 +582,7 @@ class JWTService:
         iat = datetime.now(timezone.utc)
         expire = iat + expires_delta if expires_delta else iat + timedelta(minutes=10)
 
-        id_token_data: dict[str, Any] = {
+        id_token_data: JsonDict = {
             "iss": self.settings.issuer,
             "sub": user_id,
             "aud": client_id,
@@ -656,9 +657,9 @@ class JWTService:
         include_refresh: bool = True,
         audience: Optional[str] = None,
         azp: Optional[str] = None,
-        cnf: Optional[Dict[str, Any]] = None,
+        cnf: Optional[JsonDict] = None,
         token_type: str = "Bearer",
-        extra_claims: Optional[Dict[str, Any]] = None,
+        extra_claims: Optional[JsonDict] = None,
     ) -> Token:
         """Create a complete token response (OAuth2 §4.1.4 / §5.1).
 
@@ -736,7 +737,7 @@ class JWTService:
         await reset_jwt_singleton()
         return True
 
-    def get_keyring_info(self) -> Dict[str, Any]:
+    def get_keyring_info(self) -> JsonDict:
         """Return keyring metadata for inspection.
 
         Returns:

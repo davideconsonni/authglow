@@ -8,7 +8,7 @@ response: this module either returns the resolved
 the historical order of the gates and their messages.
 """
 
-from typing import Any, Dict, FrozenSet, Optional
+from typing import FrozenSet, Optional
 
 from authglow.api.oauth_helpers import (
     _MIN_STATE_LEN,
@@ -16,6 +16,7 @@ from authglow.api.oauth_helpers import (
     _validate_state,
 )
 from authglow.core.config import Settings
+from authglow.core.json_types import JsonDict
 from authglow.core.jwt_singleton import get_jwt_service
 from authglow.services.oauth.authorize_auth import AuthorizeContext
 from authglow.services.oauth.authorize_flow import (
@@ -266,7 +267,7 @@ def _parse_prompts(prompt: Optional[str]) -> FrozenSet[str]:
     return prompts
 
 
-def _parse_claims(claims: Optional[str]) -> Optional[Dict[str, Any]]:
+def _parse_claims(claims: Optional[str]) -> Optional[JsonDict]:
     """Parse the ``claims`` request parameter (OIDC Core §5.5)."""
     try:
         return parse_claims_parameter(claims)

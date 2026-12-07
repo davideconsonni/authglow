@@ -33,8 +33,9 @@ deprecation shim for ``FederationService``, see
 ``services/federation.py`` and the Fase 18 pattern).
 """
 
-from typing import Any, Dict, List, Optional
+from typing import List, Optional
 
+from authglow.core.json_types import JsonDict
 from authglow.models.federation import ExternalIdpConfig
 from authglow.repositories.file._ids import is_safe_entity_id
 from authglow.repositories.file.base import BaseFileRepository
@@ -113,9 +114,7 @@ class FileFederationProviderRepository(BaseFileRepository, FederationProviderRep
     # Protocol: update
     # ------------------------------------------------------------------
 
-    async def update(
-        self, provider_id: str, updates: Dict[str, Any]
-    ) -> Optional[ExternalIdpConfig]:
+    async def update(self, provider_id: str, updates: JsonDict) -> Optional[ExternalIdpConfig]:
         """Apply the given non-``None`` field updates and
         persist. Returns the updated provider, or ``None`` if
         it was missing.

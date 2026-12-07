@@ -17,9 +17,10 @@ absent / corrupt file; ``save`` writes a single file; ``delete``
 removes it.
 """
 
-from typing import Any, Dict, Optional
+from typing import Optional
 
 from authglow.core.config import Settings
+from authglow.core.json_types import JsonDict
 from authglow.models.session import MFASession
 from authglow.repositories.file.base import BaseFileRepository
 from authglow.repositories.protocols import SessionRepository
@@ -81,7 +82,7 @@ class FileSessionRepository(BaseFileRepository, SessionRepository):
     # Consent sessions
     # ------------------------------------------------------------------
 
-    async def save_consent_session(self, data: Dict[str, Any]) -> None:
+    async def save_consent_session(self, data: JsonDict) -> None:
         """Persist a consent-session dict. Overwrites any prior entry
         for the same lookup.
 
@@ -93,7 +94,7 @@ class FileSessionRepository(BaseFileRepository, SessionRepository):
         path = self._path(self._consent_filename(lookup))
         await self._write_json(path, data)
 
-    async def get_consent_session(self, token_lookup: str) -> Optional[Dict[str, Any]]:
+    async def get_consent_session(self, token_lookup: str) -> Optional[JsonDict]:
         """Return the consent-session dict, or ``None``."""
         path = self._path(self._consent_filename(token_lookup))
         data = await self._read_json(path)

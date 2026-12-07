@@ -1,12 +1,13 @@
 """User data models."""
 
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import List, Optional
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from authglow.core.datetime import utcnow
+from authglow.core.json_types import JsonDict
 from authglow.core.password import check_password_byte_length
 from authglow.core.scopes import validate_scope_tokens
 
@@ -30,7 +31,7 @@ class User(BaseModel):
     last_name: Optional[str] = None
     phone: Optional[str] = None
     avatar_url: Optional[str] = None
-    address: Optional[Dict[str, Any]] = None
+    address: Optional[JsonDict] = None
 
     # OAuth2 related
     scopes: List[str] = Field(default_factory=list)

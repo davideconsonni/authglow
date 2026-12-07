@@ -5,8 +5,9 @@ __init__ re-exports everything so callers keep one import site.
 """
 
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Protocol, runtime_checkable
+from typing import Dict, List, Optional, Protocol, runtime_checkable
 
+from authglow.core.json_types import JsonDict
 from authglow.models.federation import ExternalIdpConfig
 from authglow.models.user import User
 from authglow.models.user_profile import UserPreferences
@@ -191,9 +192,7 @@ class FederationProviderRepository(Protocol):
     async def get_by_id(self, provider_id: str) -> Optional[ExternalIdpConfig]:
         """Return the provider, or ``None``."""
 
-    async def update(
-        self, provider_id: str, updates: Dict[str, Any]
-    ) -> Optional[ExternalIdpConfig]:
+    async def update(self, provider_id: str, updates: JsonDict) -> Optional[ExternalIdpConfig]:
         """Apply the given non-None field updates and persist. Returns
         the updated provider, or ``None`` if it was missing."""
 

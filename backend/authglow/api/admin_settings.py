@@ -26,6 +26,7 @@ from pydantic import BaseModel
 
 from authglow.api.admin import require_user_with_permission
 from authglow.core.config import Settings, get_settings
+from authglow.core.json_types import JsonDict
 from authglow.core.rate_limit import limiter
 from authglow.models.user import User
 from authglow.services.rate_limit_config import (
@@ -59,7 +60,7 @@ def _get_settings_override_service() -> SettingsOverrideService:
     return SettingsOverrideService()
 
 
-_FIELD_META: Dict[str, Dict[str, Any]] = {
+_FIELD_META: Dict[str, JsonDict] = {
     # --- General ---
     "app_name": {"category": "general", "label": "Application name", "restart_required": False},
     "app_env": {"category": "general", "label": "Environment", "restart_required": True},
@@ -682,8 +683,8 @@ _EXCLUDED_FIELDS = frozenset(
 
 
 def _get_settings_fields(
-    settings: Settings, overrides: Optional[Dict[str, Any]] = None
-) -> List[Dict[str, Any]]:
+    settings: Settings, overrides: Optional[JsonDict] = None
+) -> List[JsonDict]:
     """Build a list of setting objects with metadata.
 
     ``overrides`` (the persisted admin override map) drives the
@@ -691,7 +692,7 @@ def _get_settings_fields(
     can see — and restore — the environment-derived value.
     """
     overrides = overrides or {}
-    fields: List[Dict[str, Any]] = []
+    fields: List[JsonDict] = []
     for field_name, meta in _FIELD_META.items():
         if field_name in _EXCLUDED_FIELDS:
             continue
@@ -772,7 +773,7 @@ async def get_settings_schema(
     overrides = await _get_settings_override_service().load_overrides()
     fields = _get_settings_fields(settings, overrides)
 
-    categories: Dict[str, List[Dict[str, Any]]] = {}
+    categories: Dict[str, List[JsonDict]] = {}
     for field in fields:
         cat = field["category"]
         categories.setdefault(cat, []).append(field)
@@ -787,7 +788,7 @@ async def get_settings_schema(
 @limiter.limit("60/minute")
 async def patch_admin_settings(
     request: Request,
-    updates: Dict[str, Any] = Body(...),
+    updates: JsonDict = Body(...),
     _admin: User = require_user_with_permission("system.manage"),
 ) -> dict:
     """Persist and live-apply admin settings updates.
@@ -862,7 +863,7 @@ async def get_rate_limits(
 ) -> dict:
     """List all rate-limited routes with their limits."""
     limiter_obj = request.app.state.limiter
-    results: List[Dict[str, Any]] = []
+    results: List[JsonDict] = []
     config = await _get_rate_limit_config_service().load_config()
     overrides = config.overrides
 

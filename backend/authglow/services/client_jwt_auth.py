@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import secrets
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Optional
 
 import jwt
 import structlog
@@ -41,6 +41,7 @@ from authglow.core.crypto import (
     decrypt_client_jwt_key,
     encrypt_client_jwt_key,
 )
+from authglow.core.json_types import JsonDict
 from authglow.models.oauth_client import OAuth2Client
 
 logger = structlog.get_logger("authglow.audit")
@@ -144,7 +145,7 @@ def _expected_audience(settings: Settings) -> list[str]:
 
 
 def assert_jwt_claims(
-    claims: Dict[str, Any],
+    claims: JsonDict,
     client: OAuth2Client,
     settings: Optional[Settings] = None,
 ) -> None:
@@ -210,7 +211,7 @@ def assert_jwt_claims(
 # ---------------------------------------------------------------------------
 
 
-def verify_client_secret_jwt(jwt_str: str, key: str) -> Dict[str, Any]:
+def verify_client_secret_jwt(jwt_str: str, key: str) -> JsonDict:
     """Verify a ``client_secret_jwt`` assertion (HS256).
 
     ``key`` is the *plaintext* symmetric key registered with the
@@ -248,7 +249,7 @@ def verify_client_secret_jwt(jwt_str: str, key: str) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-def _public_jwk_to_key(public_jwk: Dict[str, Any]) -> Any:
+def _public_jwk_to_key(public_jwk: JsonDict) -> Any:
     """Convert an embedded JWK dict into a ``cryptography`` public key.
 
     Only RSA is supported in this revision (FAPI 2.0 minimum profile).
@@ -264,7 +265,7 @@ def _public_jwk_to_key(public_jwk: Dict[str, Any]) -> Any:
         raise _client_jwt_error("invalid_jwk", f"failed to parse JWK: {exc}") from exc
 
 
-def verify_private_key_jwt(jwt_str: str, public_jwk: Dict[str, Any]) -> Dict[str, Any]:
+def verify_private_key_jwt(jwt_str: str, public_jwk: JsonDict) -> JsonDict:
     """Verify a ``private_key_jwt`` assertion (RS256) using the client's JWK."""
     public_key = _public_jwk_to_key(public_jwk)
     try:

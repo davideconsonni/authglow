@@ -4,7 +4,7 @@ Provides admin CRUD for external IdP configurations, and the public-facing
 login/callback endpoints for federated authentication flows.
 """
 
-from typing import Any, Dict, List, Optional
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import RedirectResponse
@@ -14,6 +14,7 @@ from authglow.api.dependencies import UserStorage, get_audit_service, get_user_s
 from authglow.api.oauth_helpers import _suspension_detail
 from authglow.api.oauth_shared import get_session_service
 from authglow.core.config import Settings, get_settings
+from authglow.core.json_types import JsonDict
 from authglow.core.jwt_singleton import get_jwt_service
 from authglow.core.rate_limit import limiter
 from authglow.models.audit_events import AuditEventType
@@ -70,7 +71,7 @@ async def list_public_providers(
     context: Optional[str] = Query(default=None),
     storage: FederationStorage = Depends(get_federation_storage),
     service: FederationService = Depends(get_federation_service),
-) -> List[Dict[str, Any]]:
+) -> List[JsonDict]:
     """Return the list of enabled external IdPs for the login UI.
 
     When ``context`` is provided (``dashboard`` or ``oauth2``), only

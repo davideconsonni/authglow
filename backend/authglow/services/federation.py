@@ -7,6 +7,7 @@ from urllib.parse import urlencode
 import jwt as pyjwt
 
 from authglow.core.http_client import get_http_client
+from authglow.core.json_types import JsonDict
 from authglow.models.federation import ExternalIdpConfig
 from authglow.services.federation_provider import (
     FederationProviderService as FederationStorage,
@@ -18,7 +19,7 @@ _ALLOWED_FEDERATION_ALGORITHMS = frozenset({"RS256"})
 class OidcDiscoveryData:
     """Parsed OIDC discovery metadata from .well-known/openid-configuration."""
 
-    def __init__(self, data: Dict[str, Any]):
+    def __init__(self, data: JsonDict):
         self.issuer: str = data.get("issuer", "")
         self.authorization_endpoint: str = data.get("authorization_endpoint", "")
         self.token_endpoint: str = data.get("token_endpoint", "")
@@ -62,7 +63,7 @@ class FederationService:
         provider: ExternalIdpConfig,
         id_token: str,
         nonce: Optional[str] = None,
-    ) -> Dict[str, Any]:
+    ) -> JsonDict:
         """Verify an OIDC id_token from the provider.
 
         Validates:
@@ -91,7 +92,7 @@ class FederationService:
                     + ", ".join(sorted(_ALLOWED_FEDERATION_ALGORITHMS))
                 )
 
-            claims: Dict[str, Any] = pyjwt.decode(
+            claims: JsonDict = pyjwt.decode(
                 id_token,
                 signing_key.key,
                 algorithms=list(_ALLOWED_FEDERATION_ALGORITHMS),
@@ -163,7 +164,7 @@ class FederationService:
         provider: ExternalIdpConfig,
         code: str,
         redirect_uri: str,
-    ) -> Dict[str, Any]:
+    ) -> JsonDict:
         """Exchange an authorization code for tokens at the external IdP."""
         discovery = await self.discover(provider.issuer)
 
@@ -188,7 +189,7 @@ class FederationService:
         self,
         provider: ExternalIdpConfig,
         access_token: str,
-    ) -> Dict[str, Any]:
+    ) -> JsonDict:
         """Fetch userinfo claims from the external IdP."""
         discovery = await self.discover(provider.issuer)
 
@@ -203,7 +204,7 @@ class FederationService:
     async def map_claims_to_user(
         self,
         provider: ExternalIdpConfig,
-        claims: Dict[str, Any],
+        claims: JsonDict,
     ) -> Dict[str, str]:
         """Map external IdP claims to AuthGlow user fields based on claims_mapping."""
         mapped: Dict[str, str] = {}

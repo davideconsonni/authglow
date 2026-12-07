@@ -1,9 +1,11 @@
 """Email models and data structures."""
 
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Dict, List, Optional
 
 from pydantic import BaseModel, EmailStr
+
+from authglow.core.json_types import JsonDict
 
 
 class EmailPriority(str, Enum):
@@ -40,7 +42,7 @@ class EmailMessage(BaseModel):
 
     # Template context (if rendering from template)
     template_name: Optional[str] = None
-    template_context: Optional[Dict[str, Any]] = None
+    template_context: Optional[JsonDict] = None
 
 
 class EmailSendResult(BaseModel):

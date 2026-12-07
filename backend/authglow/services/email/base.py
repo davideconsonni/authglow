@@ -2,8 +2,9 @@
 
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Optional
 
+from authglow.core.json_types import JsonDict
 from authglow.models.email import EmailMessage, EmailSendResult
 
 
@@ -62,9 +63,7 @@ class EmailTemplateRenderer:
             autoescape=select_autoescape(["html", "xml"]),
         )
 
-    def render_template(
-        self, template_name: str, context: Dict[str, Any], is_html: bool = True
-    ) -> str:
+    def render_template(self, template_name: str, context: JsonDict, is_html: bool = True) -> str:
         """Render an email template.
 
         Args:
@@ -84,7 +83,7 @@ class EmailTemplateRenderer:
         return template.render(**context)
 
     def render_both(
-        self, template_base_name: str, context: Dict[str, Any]
+        self, template_base_name: str, context: JsonDict
     ) -> tuple[Optional[str], Optional[str]]:
         """Render both HTML and text versions of a template.
 
@@ -154,7 +153,7 @@ class EmailService:
         to: list[str],
         subject: str,
         template_name: str,
-        context: Dict[str, Any],
+        context: JsonDict,
         **kwargs: Any,
     ) -> EmailSendResult:
         """Send an email using a template.

@@ -12,9 +12,10 @@ write and decrypts after read. Cross-process safety is delegated to the
 ``named_lock("webhooks")`` held by the API layer.
 """
 
-from typing import Any, Dict, List, Optional
+from typing import List, Optional
 
 from authglow.core.crypto import decrypt_field, encrypt_field
+from authglow.core.json_types import JsonDict
 from authglow.models.webhook import WebhookEndpoint
 from authglow.models.webhook_delivery import WebhookDelivery
 from authglow.repositories.file.base import BaseFileRepository
@@ -38,7 +39,7 @@ class FileWebhookRepository(BaseFileRepository, WebhookRepository):
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _encrypt_webhook(webhook: WebhookEndpoint) -> Dict[str, Any]:
+    def _encrypt_webhook(webhook: WebhookEndpoint) -> JsonDict:
         data = webhook.model_dump(mode="json")
         for field in _SECRET_FIELDS:
             if data.get(field):
@@ -119,7 +120,7 @@ class FileWebhookRepository(BaseFileRepository, WebhookRepository):
     # Protocol: update
     # ------------------------------------------------------------------
 
-    async def update(self, webhook_id: str, updates: Dict[str, Any]) -> Optional[WebhookEndpoint]:
+    async def update(self, webhook_id: str, updates: JsonDict) -> Optional[WebhookEndpoint]:
         """Apply the given non-``None`` field updates and persist.
 
         Returns the updated webhook, or ``None`` if it was missing.
@@ -173,7 +174,7 @@ class FileWebhookDeliveryRepository(BaseFileRepository, WebhookDeliveryRepositor
     async def append(self, delivery: WebhookDelivery) -> None:
         path = await self._deliveries_path(delivery.webhook_id)
         await self._ensure_parent(path)
-        doc: Dict[str, Any] = {"deliveries": []}
+        doc: JsonDict = {"deliveries": []}
         raw = await self._read_json(path)
         if isinstance(raw, dict) and isinstance(raw.get("deliveries"), list):
             doc["deliveries"] = raw["deliveries"]

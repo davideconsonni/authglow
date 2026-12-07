@@ -14,7 +14,7 @@ service does not build HTTP responses.
 import base64
 import hashlib
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import List, Optional
 
 from authglow.api.oauth_errors import (
     INVALID_CLIENT,
@@ -23,6 +23,7 @@ from authglow.api.oauth_errors import (
     INVALID_SCOPE,
     OAuth2Error,
 )
+from authglow.core.json_types import JsonDict
 from authglow.models.audit_events import AuditEventType
 from authglow.models.audit_metadata import (
     AuthorizationCodeMetadata,
@@ -55,7 +56,7 @@ class _Redemption:
     code: str
     auth_code: AuthorizationCode
     oauth_client: OAuth2Client
-    dpop_cnf: Optional[Dict[str, Any]]
+    dpop_cnf: Optional[JsonDict]
     resolved_client_id: str
 
 

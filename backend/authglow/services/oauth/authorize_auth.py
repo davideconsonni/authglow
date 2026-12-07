@@ -9,10 +9,11 @@ router maps to the historical status codes and messages.
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any, Dict, FrozenSet, List, Optional, Union
+from typing import FrozenSet, List, Optional, Union
 
 from authglow.core.config import Settings
 from authglow.core.datetime import utcnow
+from authglow.core.json_types import JsonDict
 from authglow.models.audit_events import AuditEventType
 from authglow.models.audit_metadata import (
     LoginFailedMetadata,
@@ -104,7 +105,7 @@ class AuthorizeContext:
     nonce: Optional[str]
     max_age: Optional[int]
     prompts: FrozenSet[str]
-    claims: Optional[Dict[str, Any]]
+    claims: Optional[JsonDict]
     email: Optional[str]
     client_ip: Optional[str]
     user_agent: Optional[str]
