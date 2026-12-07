@@ -36,12 +36,13 @@ from __future__ import annotations
 import re
 from datetime import datetime
 from enum import Enum
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, List, Literal, Optional
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from authglow.core.datetime import utcnow
+from authglow.core.json_types import JsonDict
 
 # ---------------------------------------------------------------------------
 # OIDC Core §5.1 — standard claims that DO NOT require a namespace.
@@ -195,7 +196,7 @@ class ClaimSourceConfig(BaseModel):
     jwt_meta: Optional[JwtMetaField] = None
     api_key_field: Optional[ApiKeyField] = None
     custom_resolver: Optional[str] = None
-    custom_config: Optional[Dict[str, Any]] = None
+    custom_config: Optional[JsonDict] = None
 
 
 def _validate_claim_name(name: str) -> str:

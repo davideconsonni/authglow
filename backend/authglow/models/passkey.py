@@ -1,11 +1,12 @@
 """Passkey/WebAuthn models for AuthGlow."""
 
 from datetime import datetime
-from typing import Any, Optional
+from typing import Optional
 
 from pydantic import BaseModel, Field
 
 from authglow.core.datetime import utcnow
+from authglow.core.json_types import JsonDict
 
 
 class Passkey(BaseModel):
@@ -65,7 +66,7 @@ class PasskeyAuthenticationOptions(BaseModel):
     rp_id: str = Field(..., description="Relying Party ID (domain)")
     timeout: int = Field(default=60000, description="Timeout in milliseconds")
     user_verification: str = Field(default="preferred", description="User verification requirement")
-    allow_credentials: list[dict[str, Any]] = Field(
+    allow_credentials: list[JsonDict] = Field(
         default_factory=list, description="Allowed credentials"
     )
 

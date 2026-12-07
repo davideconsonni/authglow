@@ -1001,7 +1001,15 @@ il task è stato fatto male.
   almeno `disallow_untyped_defs`.
 - **Risk**: medio per volume di correzioni, nullo per il runtime (annotazioni).
 
-### [ ] CLEAN-19 — Ridurre gli `Any`
+### [~] CLEAN-19 — Ridurre gli `Any` — **fette 1-2 in corso**
+- **Progresso**
+  - **Fetta 1 (fatta, 2026-12-07)**: nuovo `core/json_types.py` con
+    `JsonDict = Dict[str, Any]`, documentato come alias unico per i payload
+    JSON (claims, audit metadata, corpi API, record persistiti). Migrate
+    **188 annotazioni** `Dict[str, Any]`/`dict[str, Any]` in **57 file**;
+    nessun cambio di runtime (`JsonDict` è intercambiabile). Import
+    ripuliti e ordinati con ruff. Misura: `Any` testuali **374 → 153**,
+    AST **287 → 107**. `mypy` verde (215 file), OpenAPI identico.
 - **Goal**: 300 occorrenze di `Any` nel backend sono il vero limite del type checking.
 - **Files**: partire dai moduli a più alta densità (`services/claim_policy.py`,
   `api/*`, `repositories/file/*`).

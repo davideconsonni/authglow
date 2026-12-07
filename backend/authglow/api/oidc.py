@@ -6,7 +6,7 @@ import contextlib
 import hashlib
 import json
 from html import escape as _html_escape
-from typing import Any, Dict, List, Optional, Union
+from typing import List, Optional, Union
 from urllib.parse import urlencode, urlparse
 
 import jwt
@@ -25,6 +25,7 @@ from authglow.api.dependencies import (
 )
 from authglow.api.oauth_shared import get_audit_service
 from authglow.core.config import Settings
+from authglow.core.json_types import JsonDict
 from authglow.core.jwt_singleton import get_jwt_service
 from authglow.core.rate_limit import limiter
 from authglow.models.keystore import KeyPairMeta, KeyringInfo
@@ -311,7 +312,7 @@ async def userinfo(
     response: Response,
     settings: Settings = Depends(get_settings_dep),
     oidc_service: OIDCService = Depends(get_oidc_service),
-) -> Dict[str, Any]:
+) -> JsonDict:
     """OpenID Connect UserInfo endpoint.
 
     T.3 / RFC 9449 §7.1: the ``Authorization`` header for
@@ -785,7 +786,7 @@ class ClientRegistrationRequest(BaseModel):
     # T.2: public JWK for ``private_key_jwt`` clients. The server
     # validates shape (kty, n/e or crv/x) — full cryptographic
     # verification happens at the first ``client_assertion`` request.
-    public_jwk: Optional[Dict[str, Any]] = None
+    public_jwk: Optional[JsonDict] = None
 
     @field_validator("token_endpoint_auth_method")
     @classmethod
@@ -794,7 +795,7 @@ class ClientRegistrationRequest(BaseModel):
 
     @field_validator("public_jwk")
     @classmethod
-    def _validate_dcr_public_jwk(cls, v: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    def _validate_dcr_public_jwk(cls, v: Optional[JsonDict]) -> Optional[JsonDict]:
         return _validate_public_jwk(v)
 
 

@@ -4,7 +4,9 @@ Part of :mod:`authglow.repositories.protocols`; the package
 __init__ re-exports everything so callers keep one import site.
 """
 
-from typing import Any, Dict, List, Optional, Protocol, runtime_checkable
+from typing import List, Optional, Protocol, runtime_checkable
+
+from authglow.core.json_types import JsonDict
 
 from ._types import Record
 
@@ -69,7 +71,7 @@ class AdminActionRepository(Protocol):
         action_type: str,
         target_user_id: str,
         target_user_email: Optional[str] = None,
-        details: Optional[Dict[str, Any]] = None,
+        details: Optional[JsonDict] = None,
         ip_address: Optional[str] = None,
     ) -> None:
         """Append a new admin-action record."""
@@ -98,7 +100,7 @@ class SecurityEventRepository(Protocol):
         email: Optional[str] = None,
         description: Optional[str] = None,
         ip_address: Optional[str] = None,
-        metadata: Optional[Dict[str, Any]] = None,
+        metadata: Optional[JsonDict] = None,
     ) -> None:
         """Append a new security event."""
 

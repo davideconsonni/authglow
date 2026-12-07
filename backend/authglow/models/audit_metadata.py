@@ -6,10 +6,12 @@ to ensure consistent, queryable metadata.
 """
 
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Dict, List, Optional
 
 import structlog
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from authglow.core.json_types import JsonDict
 
 _logger = structlog.get_logger("authglow.audit")
 
@@ -23,7 +25,7 @@ class BaseAuditMetadata(BaseModel):
 
     model_config = ConfigDict(extra="allow")
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> JsonDict:
         """Convert to dictionary for audit logging."""
         return self.model_dump(mode="json", exclude_none=True)
 
@@ -216,7 +218,7 @@ class PasskeyRegisteredMetadata(PasskeyMetadata):
     """Metadata for passkey registration."""
 
     attestation_type: Optional[str] = None  # none, indirect, direct
-    attestation_statement: Optional[Dict[str, Any]] = None
+    attestation_statement: Optional[JsonDict] = None
 
 
 class PasskeyRegistrationFailedMetadata(PasskeyMetadata):
@@ -487,7 +489,7 @@ class SuspiciousActivityMetadata(SecurityEventMetadata):
     """Metadata for suspicious activity."""
 
     anomaly_type: str  # impossible_travel, new_device, new_location, credential_stuffing
-    details: Dict[str, Any] = Field(default_factory=dict)
+    details: JsonDict = Field(default_factory=dict)
     geo_distance_km: Optional[float] = None
     time_since_last_event_seconds: Optional[int] = None
 
@@ -638,7 +640,7 @@ def get_metadata_schema(event_type: str) -> Optional[type[BaseAuditMetadata]]:
     return METADATA_SCHEMAS.get(event_type)
 
 
-def validate_metadata(event_type: str, metadata: Dict[str, Any]) -> Dict[str, Any]:
+def validate_metadata(event_type: str, metadata: JsonDict) -> JsonDict:
     """Validate metadata against schema for event type.
 
     Returns the validated metadata dict (with defaults applied).

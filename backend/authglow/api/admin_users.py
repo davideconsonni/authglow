@@ -1,7 +1,7 @@
 """Admin user administration endpoints."""
 
 from datetime import datetime, timedelta
-from typing import Any, Dict, List, Optional, TypedDict
+from typing import List, Optional, TypedDict
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 
@@ -35,6 +35,7 @@ from authglow.api.dependencies import (
 )
 from authglow.core.config import get_settings
 from authglow.core.datetime import utcnow
+from authglow.core.json_types import JsonDict
 from authglow.core.rate_limit import limiter
 from authglow.models.admin import (
     AdminUserDetail,
@@ -1065,7 +1066,7 @@ async def bulk_user_operation(
     }
 
     async def _record_bulk_user_event(
-        target_user: User, action_details: Optional[Dict[str, Any]] = None
+        target_user: User, action_details: Optional[JsonDict] = None
     ) -> None:
         await AdminActionService().record_action(
             admin_user_id=current_user.id,
@@ -1231,7 +1232,7 @@ async def get_user_oauth_consents(
     user_id: str,
     current_user: User = require_user_with_permission(["users.manage", "admin.read"]),
     storage: UserStorage = Depends(get_user_storage),
-) -> List[Dict[str, Any]]:
+) -> List[JsonDict]:
     """Get OAuth2 consents for a specific user."""
     user = await storage.get_user(user_id)
     if not user:

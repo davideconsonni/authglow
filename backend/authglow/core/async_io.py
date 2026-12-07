@@ -24,6 +24,7 @@ import os
 from typing import Any, Callable, List, Optional, Tuple, cast
 
 from authglow.core.concurrency import ConcurrentWriteError, thread_named_lock
+from authglow.core.json_types import JsonDict
 
 # Per-path lock serializing read-modify-write critical sections (the CAS
 # check+write and the plain-text index updates). A ``ThreadNamedLock`` (not
@@ -210,7 +211,7 @@ class AsyncFileSystem:
     async def makedirs(self, path: str, exist_ok: bool = True) -> None:
         await asyncio.to_thread(self._fs.makedirs, path, exist_ok=exist_ok)
 
-    async def info(self, path: str) -> dict[str, Any]:
+    async def info(self, path: str) -> JsonDict:
         return await asyncio.to_thread(self._fs.info, path)
 
     async def mkdirs(self, path: str, exist_ok: bool = True) -> None:

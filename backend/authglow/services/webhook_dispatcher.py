@@ -25,7 +25,7 @@ import json
 import secrets as pysecrets
 import socket
 import time
-from typing import Any, Dict, List, Optional
+from typing import Dict, List, Optional
 from urllib.parse import urlparse
 
 import httpx
@@ -33,6 +33,7 @@ import httpx
 from authglow.core.background import spawn
 from authglow.core.datetime import utcnow
 from authglow.core.http_client import get_http_client
+from authglow.core.json_types import JsonDict
 from authglow.models.webhook import WebhookEndpoint
 from authglow.models.webhook_delivery import WebhookDelivery
 from authglow.repositories.dependencies import (
@@ -50,7 +51,7 @@ RETRY_DELAYS_SECONDS: tuple = (1.0, 5.0)
 REQUEST_TIMEOUT_SECONDS = 10.0
 
 
-def emit_webhook_event(event_type: str, data: Dict[str, Any]) -> None:
+def emit_webhook_event(event_type: str, data: JsonDict) -> None:
     """Fire-and-forget emission used by services/routes (initiative B3).
 
     Never raises and never blocks the caller's business flow: builds a
@@ -130,7 +131,7 @@ class WebhookDispatcher:
     # Public surface
     # ------------------------------------------------------------------
 
-    async def fan_out(self, event_type: str, data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    async def fan_out(self, event_type: str, data: JsonDict) -> List[JsonDict]:
         """Deliver *event_type* to every active subscribed endpoint.
 
         Runs attempts sequentially per endpoint (endpoints themselves run
@@ -157,7 +158,7 @@ class WebhookDispatcher:
         )
         return list(results)
 
-    def fan_out_background(self, event_type: str, data: Dict[str, Any]) -> None:
+    def fan_out_background(self, event_type: str, data: JsonDict) -> None:
         """Fire-and-forget variant used by B3 emission hooks.
 
         Never raises; exceptions are swallowed after logging (a failing
@@ -178,7 +179,7 @@ class WebhookDispatcher:
 
     async def deliver_to_endpoint(
         self, webhook: WebhookEndpoint, event_type: str, body: Optional[bytes] = None
-    ) -> Dict[str, Any]:
+    ) -> JsonDict:
         """Deliver (with retries) to ONE endpoint and log every attempt.
 
         When *body* is ``None`` a fresh single-recipient envelope is built
@@ -194,7 +195,7 @@ class WebhookDispatcher:
             body = json.dumps(envelope).encode("utf-8")
 
         headers = _build_headers(webhook.secret, body)
-        summary: Dict[str, Any] = {
+        summary: JsonDict = {
             "webhook_id": webhook.id,
             "url": webhook.url,
             "event_type": event_type,

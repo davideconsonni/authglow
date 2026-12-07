@@ -53,6 +53,7 @@ import structlog
 
 from authglow.core.config import Settings, get_settings
 from authglow.core.datetime import utcnow
+from authglow.core.json_types import JsonDict
 from authglow.models.api_key import APIKey
 from authglow.models.api_key_claim_policy import APIKeyClaimPolicy
 from authglow.models.claim_policy import (
@@ -225,7 +226,7 @@ class ClaimPolicyService:
         api_key: Optional[APIKey] = None,
         scopes: Optional[List[str]] = None,
         target: ClaimTarget = ClaimTarget.ACCESS_TOKEN,
-    ) -> Dict[str, Any]:
+    ) -> JsonDict:
         """Return the ``extra_claims`` dict for the given target.
 
         Two issuer flows are supported, mutually exclusive at
@@ -311,7 +312,7 @@ class ClaimPolicyService:
         else:
             rbac_roles, rbac_permissions = [], []
 
-        claims: Dict[str, Any] = {}
+        claims: JsonDict = {}
         ctx = ClaimResolveContext(
             user=user,
             api_key=api_key,

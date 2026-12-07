@@ -15,11 +15,12 @@ and paths never reach this layer — the API filters them out via
 ``_EXCLUDED_FIELDS`` before calling in.
 """
 
-from typing import TYPE_CHECKING, Any, Dict, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 import structlog
 
 from authglow.core.config import Settings, get_settings
+from authglow.core.json_types import JsonDict
 
 if TYPE_CHECKING:
     from authglow.repositories.protocols import SettingsOverrideRepository
@@ -54,7 +55,7 @@ def _scalar_type_name(value: Any) -> str:
 # service instance (per-request instances and the refresher alike) so
 # that "remove override" can restore the env-derived value. Tests can
 # wipe it via :func:`reset_pristine`.
-_PRISTINE_VALUES: Dict[str, Any] = {}
+_PRISTINE_VALUES: JsonDict = {}
 
 
 def capture_pristine(settings: Settings) -> None:
@@ -102,13 +103,13 @@ class SettingsOverrideService:
 
         self.settings = settings or get_settings()
         self._repo = repository or get_settings_override_repository(settings=self.settings)
-        self._applied: Optional[Dict[str, Any]] = None
+        self._applied: Optional[JsonDict] = None
 
     # ------------------------------------------------------------------
     # Validation
     # ------------------------------------------------------------------
 
-    def validate_updates(self, updates: Dict[str, Any]) -> Dict[str, Any]:
+    def validate_updates(self, updates: JsonDict) -> JsonDict:
         """Validate admin updates against the live ``Settings``.
 
         Args:
@@ -121,7 +122,7 @@ class SettingsOverrideService:
             InvalidSettingUpdateError: on unknown key, non-scalar target,
                 null value, or type mismatch.
         """
-        validated: Dict[str, Any] = {}
+        validated: JsonDict = {}
         model_fields = type(self.settings).model_fields
         for key, value in updates.items():
             if key not in model_fields:
@@ -160,12 +161,12 @@ class SettingsOverrideService:
     # Persistence + live application
     # ------------------------------------------------------------------
 
-    async def load_overrides(self) -> Dict[str, Any]:
+    async def load_overrides(self) -> JsonDict:
         """Return the persisted overrides map (empty if never saved)."""
         data = await self._repo.load()
         return data if data is not None else {}
 
-    async def set_overrides(self, validated: Dict[str, Any]) -> Dict[str, Any]:
+    async def set_overrides(self, validated: JsonDict) -> JsonDict:
         """Merge validated updates into the persisted map and save.
 
         Returns:
@@ -198,7 +199,7 @@ class SettingsOverrideService:
         logger.info("settings_override_removed", key=key)
         return True
 
-    def apply_overrides(self, overrides: Dict[str, Any]) -> Dict[str, Any]:
+    def apply_overrides(self, overrides: JsonDict) -> JsonDict:
         """Apply *overrides* onto the live ``Settings`` via ``setattr``.
 
         Invalid entries (unknown key / type drift since persistence) are
@@ -208,7 +209,7 @@ class SettingsOverrideService:
         Returns:
             The subset actually applied.
         """
-        applied: Dict[str, Any] = {}
+        applied: JsonDict = {}
         for key, value in overrides.items():
             try:
                 validated = self.validate_updates({key: value})
@@ -220,7 +221,7 @@ class SettingsOverrideService:
         self._applied = dict(overrides)
         return applied
 
-    def mark_synced(self, overrides: Dict[str, Any]) -> None:
+    def mark_synced(self, overrides: JsonDict) -> None:
         """Record *overrides* as the last-seen persisted state.
 
         Used after a live-apply that covered only part of the document
@@ -260,6 +261,6 @@ class SettingsOverrideService:
     # Introspection helpers (API layer)
     # ------------------------------------------------------------------
 
-    def current_overrides(self) -> Optional[Dict[str, Any]]:
+    def current_overrides(self) -> Optional[JsonDict]:
         """Return the last applied in-memory overrides, if any."""
         return self._applied

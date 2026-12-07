@@ -1,7 +1,8 @@
 """OpenID Connect service."""
 
-from typing import Any, Dict, List, Optional
+from typing import List, Optional
 
+from authglow.core.json_types import JsonDict
 from authglow.models.oidc import SCOPE_TO_CLAIMS, UserInfoResponse
 from authglow.models.user import User
 from authglow.services.user import UserService as UserStorage
@@ -30,7 +31,7 @@ class OIDCService:
             return None
 
         # Build user info response based on scopes
-        user_info_data: dict[str, Any] = {
+        user_info_data: JsonDict = {
             "sub": user_id  # Required claim
         }
 
@@ -90,7 +91,7 @@ class OIDCService:
 
         return UserInfoResponse(**user_info_data)
 
-    def build_user_claims(self, user: User, scopes: List[str]) -> Dict[str, Any]:
+    def build_user_claims(self, user: User, scopes: List[str]) -> JsonDict:
         """Build user claims dict for ID token based on scopes.
 
         Args:
@@ -160,7 +161,7 @@ class OIDCService:
 
         return claims
 
-    def filter_claims_by_scopes(self, claims: Dict[str, Any], scopes: List[str]) -> Dict[str, Any]:
+    def filter_claims_by_scopes(self, claims: JsonDict, scopes: List[str]) -> JsonDict:
         """Filter claims based on requested scopes.
 
         Args:

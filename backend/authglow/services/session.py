@@ -31,10 +31,11 @@ import hashlib
 import hmac
 import secrets
 from datetime import datetime, timedelta
-from typing import Any, Dict, Optional
+from typing import Optional
 
 from authglow.core.config import Settings, get_settings
 from authglow.core.datetime import utcnow
+from authglow.core.json_types import JsonDict
 from authglow.models.session import MFASession
 from authglow.repositories.protocols import SessionRepository
 
@@ -137,7 +138,7 @@ class SessionService:
         code_challenge: Optional[str] = None,
         code_challenge_method: Optional[str] = None,
         nonce: Optional[str] = None,
-    ) -> Dict[str, Any]:
+    ) -> JsonDict:
         """Create a temporary consent session (10 minutes).
 
         Returns a dict mirroring the historical on-disk format. The
@@ -148,7 +149,7 @@ class SessionService:
         plaintext = secrets.token_urlsafe(32)
         token_lookup = self._compute_lookup(plaintext)
 
-        session_data: Dict[str, Any] = {
+        session_data: JsonDict = {
             "session_token": plaintext,
             "token_lookup": token_lookup,
             "user_id": user_id,
@@ -165,7 +166,7 @@ class SessionService:
         await self._repository.save_consent_session(session_data)
         return session_data
 
-    async def get_consent_session(self, session_token: str) -> Optional[Dict[str, Any]]:
+    async def get_consent_session(self, session_token: str) -> Optional[JsonDict]:
         """Get and validate a consent session.
 
         Expired sessions are deleted on read.

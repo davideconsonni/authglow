@@ -38,6 +38,7 @@ from fastapi import HTTPException, Request, status
 from jwt.algorithms import ECAlgorithm
 
 from authglow.core.cache import jti_cache
+from authglow.core.json_types import JsonDict
 
 logger = structlog.get_logger("authglow.audit")
 
@@ -57,7 +58,7 @@ _MAX_PROOF_LIFETIME = 120
 # ---------------------------------------------------------------------------
 
 
-def _canonical_jwk(jwk: Dict[str, Any]) -> bytes:
+def _canonical_jwk(jwk: JsonDict) -> bytes:
     """Produce the canonical JWK JSON form required by RFC 7638.
 
     Members are sorted alphabetically and only the required
@@ -71,7 +72,7 @@ def _canonical_jwk(jwk: Dict[str, Any]) -> bytes:
     return json.dumps(members, separators=(",", ":"), sort_keys=False).encode()
 
 
-def compute_jkt(jwk: Dict[str, Any]) -> str:
+def compute_jkt(jwk: JsonDict) -> str:
     """Return the base64url(SHA-256) thumbprint of an EC public JWK.
 
     The thumbprint is the value used in the ``cnf.jkt`` claim to
@@ -105,7 +106,7 @@ def extract_dpop_proof(request: Request) -> Optional[str]:
 # ---------------------------------------------------------------------------
 
 
-def build_cnf_claim(jwk: Dict[str, Any]) -> Dict[str, str]:
+def build_cnf_claim(jwk: JsonDict) -> Dict[str, str]:
     """Build the ``cnf`` claim for a DPoP-bound access token.
 
     Returns ``{"jkt": "<thumbprint>"}``. The thumbprint is computed
@@ -161,7 +162,7 @@ def _normalize_htu(url: str) -> str:
     return urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
 
 
-def _public_key_from_jwk(jwk: Dict[str, Any]) -> Any:
+def _public_key_from_jwk(jwk: JsonDict) -> Any:
     """Convert an EC JWK dict into a ``cryptography`` public key.
 
     Raises :class:`ValueError` if the JWK is malformed or not EC.
@@ -184,7 +185,7 @@ async def verify_dpop_proof(
     expected_htm: str,
     expected_htu: str,
     access_token: Optional[str] = None,
-) -> Dict[str, Any]:
+) -> JsonDict:
     """Verify a DPoP proof JWT.
 
     Parameters

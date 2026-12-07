@@ -22,8 +22,9 @@ the fsspec filesystem from ``Settings.storage_backend``, and
 backend-agnostic.
 """
 
-from typing import Any, Dict, List, Optional, Tuple
+from typing import List, Optional, Tuple
 
+from authglow.core.json_types import JsonDict
 from authglow.repositories.file.base import BaseFileRepository
 from authglow.repositories.protocols import LoginHistoryRepository
 
@@ -67,7 +68,7 @@ class FileLoginHistoryRepository(BaseFileRepository, LoginHistoryRepository):
         failure_reason: Optional[str] = None,
         entry_id: Optional[str] = None,
         timestamp: Optional[str] = None,
-    ) -> Dict[str, Any]:
+    ) -> JsonDict:
         """Append a new login-attempt record.
 
         The caller is the service layer, which owns the
@@ -83,7 +84,7 @@ class FileLoginHistoryRepository(BaseFileRepository, LoginHistoryRepository):
 
         from authglow.core.datetime import utcnow
 
-        record: Dict[str, Any] = {
+        record: JsonDict = {
             "id": entry_id or str(uuid4()),
             "user_id": user_id,
             "email": email,
@@ -107,13 +108,13 @@ class FileLoginHistoryRepository(BaseFileRepository, LoginHistoryRepository):
         *,
         limit: int = 50,
         offset: int = 0,
-    ) -> Tuple[List[Dict[str, Any]], int]:
+    ) -> Tuple[List[JsonDict], int]:
         """Return a paginated slice of history for a user, plus
         the total count. Newest first (sorted by ``timestamp`` desc
         with a stable tie-break on ``id``)."""
         pattern = f"{self._user_dir(user_id)}/*.json"
         files = await self._glob(pattern)
-        records: List[Dict[str, Any]] = []
+        records: List[JsonDict] = []
         for file_path in files:
             data = await self._read_json(file_path)
             if not isinstance(data, dict):

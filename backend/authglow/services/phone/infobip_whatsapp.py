@@ -19,10 +19,11 @@ channel.
 See https://www.infobip.com/docs/api/channels/whatsapp/whatsapp-outbound-messages/whatsapp-template-message/send-whatsapp-template-message
 """
 
-from typing import Any, Callable, Dict, Optional
+from typing import Callable, Optional
 from uuid import uuid4
 
 from authglow.core.http_client import get_http_client
+from authglow.core.json_types import JsonDict
 from authglow.services.phone.base import PhoneSendResult, PhoneVerificationProvider
 from authglow.services.phone.infobip_base import auth_header, is_accepted, normalize_base_url
 
@@ -104,7 +105,7 @@ class InfobipWhatsappProvider(PhoneVerificationProvider):
         self,
         status_code: int,
         body: str,
-        extract: Callable[[Dict[str, Any]], Optional[Dict[str, Any]]],
+        extract: Callable[[JsonDict], Optional[JsonDict]],
     ) -> PhoneSendResult:
         import json
 

@@ -34,6 +34,8 @@ from typing import Any, Dict, Optional
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
 
+from authglow.core.json_types import JsonDict
+
 # Canonical error codes — RFC 6749 §5.2.
 INVALID_REQUEST = "invalid_request"
 INVALID_CLIENT = "invalid_client"
@@ -72,7 +74,7 @@ class OAuth2Error(HTTPException):
         error_code: Optional[str] = None,
         headers: Optional[Dict[str, str]] = None,
     ) -> None:
-        body: Dict[str, Any] = {"error": error}
+        body: JsonDict = {"error": error}
         if description:
             body["error_description"] = description
         if error_code:
@@ -81,7 +83,7 @@ class OAuth2Error(HTTPException):
         self.error = error
 
     @property
-    def body(self) -> Dict[str, Any]:
+    def body(self) -> JsonDict:
         """The flat RFC 6749 §5.2 response body."""
         body = self.detail
         return body if isinstance(body, dict) else {"error": str(body)}

@@ -4,8 +4,9 @@ Part of :mod:`authglow.repositories.protocols`; the package
 __init__ re-exports everything so callers keep one import site.
 """
 
-from typing import Any, Dict, List, Optional, Protocol, runtime_checkable
+from typing import Dict, List, Optional, Protocol, runtime_checkable
 
+from authglow.core.json_types import JsonDict
 from authglow.models.email_verification import EmailVerificationToken
 from authglow.models.mfa import BackupCodeAttempt, BackupCodes, TrustedDevice
 from authglow.models.passkey import Passkey, PasskeyChallenge
@@ -36,7 +37,7 @@ class CSRFTokenRepository(Protocol):
         """Persist the CSRF state for a session. Replaces any prior
         entry for the same session."""
 
-    async def get(self, session_lookup: str) -> Optional[Dict[str, Any]]:
+    async def get(self, session_lookup: str) -> Optional[JsonDict]:
         """Return ``{token_hash, expires_at, created_at}`` or
         ``None``. Implementations may auto-delete expired entries on
         read."""
