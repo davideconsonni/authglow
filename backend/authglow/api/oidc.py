@@ -17,9 +17,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, field_validator
 
-from authglow.api.dependencies import get_oauth2_client_storage
+from authglow.api.dependencies import (
+    get_oauth2_client_storage,
+    get_oidc_service,
+    get_settings_dep,
+)
 from authglow.api.oauth_shared import get_audit_service
-from authglow.core.config import Settings, get_settings
+from authglow.core.config import Settings
 from authglow.core.jwt_singleton import get_jwt_service
 from authglow.core.rate_limit import limiter
 from authglow.models.keystore import KeyPairMeta, KeyringInfo
@@ -42,7 +46,11 @@ security = HTTPBearer()
 
 @router.get("/.well-known/openid-configuration", response_model=OpenIDConfiguration)
 @limiter.limit("120/minute")
-async def openid_configuration(request: Request, response: Response):
+async def openid_configuration(
+    request: Request,
+    response: Response,
+    settings: Settings = Depends(get_settings_dep),
+):
     """OpenID Connect Discovery endpoint.
 
     Returns metadata about the OpenID Provider's configuration.
@@ -55,7 +63,6 @@ async def openid_configuration(request: Request, response: Response):
     proxies) can serve the cached document to many clients.
     """
     response.headers["Cache-Control"] = "public, max-age=3600"
-    settings = get_settings()
     base_url = settings.issuer
 
     scopes_supported = (
@@ -179,7 +186,11 @@ def _publishable_kids(keyring_info: dict) -> list:
 
 @router.get("/.well-known/jwks.json", response_model=JWKSResponse)
 @limiter.limit("120/minute")
-async def jwks(request: Request, response: Response):
+async def jwks(
+    request: Request,
+    response: Response,
+    settings: Settings = Depends(get_settings_dep),
+):
     """JSON Web Key Set (JWKS) endpoint.
 
     Returns all active and verifying public keys in JWK format.
@@ -194,7 +205,6 @@ async def jwks(request: Request, response: Response):
     cost of re-reading every public key file.
     """
     response.headers["Cache-Control"] = "public, max-age=300"
-    settings = get_settings()
     jwt_service = await get_jwt_service()
     keyring_info = jwt_service.get_keyring_info()
 
@@ -295,6 +305,8 @@ async def jwks_status(request: Request):
 async def userinfo(
     request: Request,
     response: Response,
+    settings: Settings = Depends(get_settings_dep),
+    oidc_service: OIDCService = Depends(get_oidc_service),
 ):
     """OpenID Connect UserInfo endpoint.
 
@@ -323,7 +335,6 @@ async def userinfo(
     """
     response.headers["Cache-Control"] = "private, max-age=0, no-cache"
     jwt_service = await get_jwt_service()
-    oidc_service = OIDCService()
 
     # T.3 / RFC 9449 §7.1: DPoP-bound tokens use the ``DPoP``
     # auth-scheme. We accept both ``Bearer`` and ``DPoP`` here;
@@ -382,7 +393,7 @@ async def userinfo(
                 detail="DPoP proof is required for this token.",
                 headers={"WWW-Authenticate": 'DPoP error="invalid_dpop_proof"'},
             )
-        userinfo_htu = f"{get_settings().issuer.rstrip('/')}/oauth2/userinfo"
+        userinfo_htu = f"{settings.issuer.rstrip('/')}/oauth2/userinfo"
         try:
             await verify_dpop_proof(
                 proof,
@@ -504,6 +515,8 @@ async def logout_get(
     id_token_hint: str | None = None,
     post_logout_redirect_uri: str | None = None,
     state: str | None = None,
+    settings: Settings = Depends(get_settings_dep),
+    audit_service: AuditService = Depends(get_audit_service),
 ):
     """OpenID Connect RP-Initiated Logout (GET method).
 
@@ -521,12 +534,10 @@ async def logout_get(
     """
     from fastapi.responses import RedirectResponse
 
-    from authglow.services.audit import AuditService
     from authglow.services.oauth2 import OAuth2Service
 
     jwt_service = await get_jwt_service()
     oauth2_service = OAuth2Service()
-    audit_service = AuditService()
 
     # If a redirect is requested, the id_token_hint is mandatory so the AS
     # can identify the client and check allowed_post_logout_redirect_uris.
@@ -603,18 +614,18 @@ async def logout_get(
             aud=token_data.aud,
             jti=None,  # ID tokens are not bearer credentials
             exp=None,
-            settings=get_settings(),
+            settings=settings,
         )
 
         from authglow.api.oauth_helpers import _clear_auth_cookies
 
-        _clear_auth_cookies(response, get_settings())
+        _clear_auth_cookies(response, settings)
 
         # --- Front-Channel Logout (OIDC Front-Channel Logout 1.0) ---
         if targets:
             from fastapi.responses import HTMLResponse
 
-            issuer = get_settings().issuer
+            issuer = settings.issuer
             # HTML-escape the registered URI inside the attribute and
             # URL-encode the query components — defence in depth for
             # values that are exact-match validated at registration but
@@ -688,12 +699,12 @@ async def logout_get(
                 aud=hint_token_data.aud,
                 jti=None,
                 exp=None,
-                settings=get_settings(),
+                settings=settings,
             )
 
     from authglow.api.oauth_helpers import _clear_auth_cookies
 
-    _clear_auth_cookies(response, get_settings())
+    _clear_auth_cookies(response, settings)
     return {
         "message": "Logged out successfully",
         "note": "Please delete access and refresh tokens on the client side",
@@ -703,7 +714,10 @@ async def logout_get(
 @router.post("/oauth2/logout")
 @limiter.limit("60/minute")
 async def logout_post(
-    request: Request, credentials: HTTPAuthorizationCredentials = Depends(security)
+    request: Request,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    settings: Settings = Depends(get_settings_dep),
+    audit_service: AuditService = Depends(get_audit_service),
 ):
     """OpenID Connect End Session endpoint (logout) - POST method.
 
@@ -712,10 +726,7 @@ async def logout_post(
     Note: Since we're stateless, logout is client-side (delete tokens).
     This endpoint can be used for audit logging.
     """
-    from authglow.services.audit import AuditService
-
     jwt_service = await get_jwt_service()
-    audit_service = AuditService()
 
     # Decode token for audit logging
     token = credentials.credentials
@@ -729,7 +740,7 @@ async def logout_post(
             aud=token_data.aud,
             jti=token_data.jti,
             exp=token_data.exp.timestamp(),
-            settings=get_settings(),
+            settings=settings,
         )
         await audit_service.log_event(
             event_type="oidc_logout_post",
