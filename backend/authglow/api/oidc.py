@@ -6,7 +6,7 @@ import contextlib
 import hashlib
 import json
 from html import escape as _html_escape
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 from urllib.parse import urlencode, urlparse
 
 import jwt
@@ -14,6 +14,7 @@ from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi.responses import RedirectResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, field_validator
 
@@ -29,6 +30,7 @@ from authglow.core.rate_limit import limiter
 from authglow.models.keystore import KeyPairMeta, KeyringInfo
 from authglow.models.oauth_client import (
     OAuth2Client,
+    OAuth2ClientResponse,
     OAuth2ClientUpdate,
     _client_response_from_model,
     _validate_public_jwk,
@@ -37,6 +39,8 @@ from authglow.models.oauth_client import (
 from authglow.models.oidc import IDTokenClaims, JWKSResponse, OpenIDConfiguration, UserInfoResponse
 from authglow.repositories.dependencies import get_keystore_repository
 from authglow.services.audit import AuditService
+from authglow.services.jwt import JWTService
+from authglow.services.oauth2 import OAuth2Service
 from authglow.services.oauth_client import OAuth2ClientStorage
 from authglow.services.oidc import OIDCService
 
@@ -50,7 +54,7 @@ async def openid_configuration(
     request: Request,
     response: Response,
     settings: Settings = Depends(get_settings_dep),
-):
+) -> OpenIDConfiguration:
     """OpenID Connect Discovery endpoint.
 
     Returns metadata about the OpenID Provider's configuration.
@@ -190,7 +194,7 @@ async def jwks(
     request: Request,
     response: Response,
     settings: Settings = Depends(get_settings_dep),
-):
+) -> Union[JWKSResponse, Response]:
     """JSON Web Key Set (JWKS) endpoint.
 
     Returns all active and verifying public keys in JWK format.
@@ -221,7 +225,7 @@ async def jwks(
     if if_none_match and if_none_match == response.headers["ETag"]:
         return Response(status_code=304, headers=dict(response.headers))
 
-    def int_to_base64(n):
+    def int_to_base64(n: int) -> str:
         return (
             base64.urlsafe_b64encode(n.to_bytes((n.bit_length() + 7) // 8, "big"))
             .rstrip(b"=")
@@ -271,7 +275,7 @@ async def jwks(
 
 @router.get("/oauth2/jwks/status", response_model=KeyringInfo)
 @limiter.limit("120/minute")
-async def jwks_status(request: Request):
+async def jwks_status(request: Request) -> KeyringInfo:
     """JWKS Status endpoint.
 
     Returns the full keyring with status for each kid,
@@ -307,7 +311,7 @@ async def userinfo(
     response: Response,
     settings: Settings = Depends(get_settings_dep),
     oidc_service: OIDCService = Depends(get_oidc_service),
-):
+) -> Dict[str, Any]:
     """OpenID Connect UserInfo endpoint.
 
     T.3 / RFC 9449 §7.1: the ``Authorization`` header for
@@ -459,8 +463,8 @@ async def _logout_session_targets(
     sub: str,
     hint_aud: str,
     hint_sid: str,
-    jwt_service,
-    oauth2_service,
+    jwt_service: JWTService,
+    oauth2_service: OAuth2Service,
 ) -> list[tuple[str, str]]:
     """OA-204: ``(frontchannel_logout_uri, sid)`` pairs for session clients only.
 
@@ -507,7 +511,7 @@ async def _logout_session_targets(
     return targets
 
 
-@router.get("/oauth2/logout")
+@router.get("/oauth2/logout", response_model=None)
 @limiter.limit("60/minute")
 async def logout_get(
     request: Request,
@@ -517,7 +521,7 @@ async def logout_get(
     state: str | None = None,
     settings: Settings = Depends(get_settings_dep),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> Union[dict, Response]:
     """OpenID Connect RP-Initiated Logout (GET method).
 
     Spec: https://openid.net/specs/openid-connect-rpinitiated-1_0.html
@@ -532,10 +536,6 @@ async def logout_get(
     The ``id_token_hint`` is **required** when a redirect is requested —
     without it the AS cannot identify the client and must refuse.
     """
-    from fastapi.responses import RedirectResponse
-
-    from authglow.services.oauth2 import OAuth2Service
-
     jwt_service = await get_jwt_service()
     oauth2_service = OAuth2Service()
 
@@ -711,14 +711,14 @@ async def logout_get(
     }
 
 
-@router.post("/oauth2/logout")
+@router.post("/oauth2/logout", response_model=None)
 @limiter.limit("60/minute")
 async def logout_post(
     request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(security),
     settings: Settings = Depends(get_settings_dep),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> dict:
     """OpenID Connect End Session endpoint (logout) - POST method.
 
     Spec: https://openid.net/specs/openid-connect-session-1_0.html#RPLogout
@@ -818,14 +818,14 @@ def _validate_redirect_uri(uri: str) -> None:
     raise ValueError(f"redirect_uri '{uri}' has invalid scheme '{scheme}'")
 
 
-@router.post("/oauth2/register", status_code=status.HTTP_201_CREATED)
+@router.post("/oauth2/register", status_code=status.HTTP_201_CREATED, response_model=None)
 @limiter.limit("120/minute")
 async def register_oauth_client(
     request: Request,
     payload: ClientRegistrationRequest,
     storage: OAuth2ClientStorage = Depends(get_oauth2_client_storage),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> dict:
     """OAuth 2.0 Dynamic Client Registration endpoint (RFC 7591).
 
     Creates a new OAuth2 client dynamically. The plaintext client_secret is
@@ -1126,13 +1126,13 @@ async def _authenticate_client_for_dcr(
     )
 
 
-@router.get("/oauth2/register/{client_id}")
+@router.get("/oauth2/register/{client_id}", response_model=None)
 @limiter.limit("120/minute")
 async def get_oauth_client_registration(
     client_id: str,
     request: Request,
     storage: OAuth2ClientStorage = Depends(get_oauth2_client_storage),
-):
+) -> OAuth2ClientResponse:
     """RFC 7592: Read the client's registration.
 
     Authenticates the client via HTTP Basic (client_id:client_secret).
@@ -1142,7 +1142,7 @@ async def get_oauth_client_registration(
     return _client_response_from_model(client)
 
 
-@router.put("/oauth2/register/{client_id}")
+@router.put("/oauth2/register/{client_id}", response_model=None)
 @limiter.limit("120/minute")
 async def update_oauth_client_registration(
     client_id: str,
@@ -1150,7 +1150,7 @@ async def update_oauth_client_registration(
     update: OAuth2ClientUpdate,
     storage: OAuth2ClientStorage = Depends(get_oauth2_client_storage),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> OAuth2ClientResponse:
     """RFC 7592: Update the client's registration.
 
     Only the client itself (via HTTP Basic) may update its own config.
@@ -1190,7 +1190,7 @@ async def delete_oauth_client_registration(
     request: Request,
     storage: OAuth2ClientStorage = Depends(get_oauth2_client_storage),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> Response:
     """RFC 7592: Delete the client's registration.
 
     Only the client itself (via HTTP Basic) may delete its own config.

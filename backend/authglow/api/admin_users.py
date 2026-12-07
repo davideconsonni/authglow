@@ -1,7 +1,7 @@
 """Admin user administration endpoints."""
 
 from datetime import datetime, timedelta
-from typing import Optional, TypedDict
+from typing import Any, Dict, List, Optional, TypedDict
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 
@@ -52,6 +52,7 @@ from authglow.models.audit_metadata import (
     AdminScopeMetadata,
     AdminUserMetadata,
 )
+from authglow.models.passkey import PasskeyResponse
 from authglow.models.user import User, UserCreate, UserResponse
 from authglow.services.audit import AuditService
 from authglow.services.email_verification import EmailVerificationService
@@ -67,7 +68,7 @@ from authglow.services.security_notifications import SecurityNotificationService
 router = APIRouter(prefix="/api/admin")
 
 
-@router.get("/users")
+@router.get("/users", response_model=None)
 async def list_users_admin(
     search: Optional[str] = Query(None),
     is_active: Optional[bool] = Query(None),
@@ -83,7 +84,7 @@ async def list_users_admin(
     sort: Optional[str] = Query(None),
     current_user: User = require_user_with_permission(["users.manage", "admin.read"]),
     storage: UserStorage = Depends(get_user_storage),
-):
+) -> PaginatedResponse:
     """List users with optional filters, pagination and sorting (admin only).
 
     Mirrors ``GET /api/admin/users/search`` but also supports a
@@ -119,7 +120,7 @@ async def list_users_admin(
     return PaginatedResponse(items=items, total=total, limit=limit, offset=offset)
 
 
-@router.get("/users/search")
+@router.get("/users/search", response_model=None)
 async def search_users(
     search: Optional[str] = Query(None),
     is_active: Optional[bool] = Query(None),
@@ -134,7 +135,7 @@ async def search_users(
     offset: int = Query(0, ge=0),
     current_user: User = require_user_with_permission(["users.manage", "admin.read"]),
     storage: UserStorage = Depends(get_user_storage),
-):
+) -> PaginatedResponse:
     """Search and filter users with server-side pagination."""
     scope_list: Optional[list[str]] = None
     if scopes:
@@ -166,7 +167,7 @@ async def get_user_detail(
     user_id: str,
     current_user: User = require_user_with_permission(["users.manage", "admin.read"]),
     storage: UserStorage = Depends(get_user_storage),
-):
+) -> AdminUserDetail:
     """Get detailed user information."""
     user = await storage.get_user(user_id)
     if not user:
@@ -183,7 +184,7 @@ async def update_user(
     storage: UserStorage = Depends(get_user_storage),
     audit_service: AuditService = Depends(get_audit_service),
     verification_service: EmailVerificationService = Depends(get_email_verification_service),
-):
+) -> UserResponse:
     """Update user details."""
     user = await storage.get_user(user_id)
     if not user:
@@ -282,7 +283,7 @@ async def update_user(
     return UserResponse(**user.model_dump())
 
 
-@router.post("/users/create", status_code=201)
+@router.post("/users/create", status_code=201, response_model=None)
 async def create_user(
     body: UserCreate,
     current_user: User = require_user_with_permission("users.manage"),
@@ -290,7 +291,7 @@ async def create_user(
     audit_service: AuditService = Depends(get_audit_service),
     password_hasher: PasswordHasher = Depends(get_password_hasher),
     verification_service: EmailVerificationService = Depends(get_email_verification_service),
-):
+) -> UserResponse:
     """Create a new user with a password (admin only)."""
     existing = await storage.get_user_by_email(body.email)
     if existing:
@@ -384,7 +385,7 @@ async def create_user(
     return UserResponse(**user.model_dump())
 
 
-@router.delete("/users/{user_id}")
+@router.delete("/users/{user_id}", response_model=None)
 @limiter.limit("60/minute")  # Max 20 user deletions per minute per IP
 async def delete_user(
     request: Request,
@@ -393,7 +394,7 @@ async def delete_user(
     storage: UserStorage = Depends(get_user_storage),
     audit_service: AuditService = Depends(get_audit_service),
     mfa_service: MFAService = Depends(get_mfa_service),
-):
+) -> dict:
     """Delete a user."""
     if user_id == current_user.id:
         raise HTTPException(status_code=400, detail="Cannot delete your own account")
@@ -449,26 +450,24 @@ async def delete_user(
     return {"message": "User deleted successfully"}
 
 
-@router.get("/users/{user_id}/passkeys")
+@router.get("/users/{user_id}/passkeys", response_model=None)
 async def get_user_passkey_count(
     user_id: str,
     current_user: User = require_user_with_permission(["users.manage", "admin.read"]),
     passkey_service: PasskeyService = Depends(get_passkey_service),
-):
+) -> dict:
     """Get passkey count for a user."""
     passkeys = await passkey_service.get_user_passkeys(user_id)
     return {"count": len(passkeys)}
 
 
-@router.get("/users/{user_id}/passkeys/list")
+@router.get("/users/{user_id}/passkeys/list", response_model=None)
 async def get_user_passkeys_list(
     user_id: str,
     current_user: User = require_user_with_permission(["users.manage", "admin.read"]),
     passkey_service: PasskeyService = Depends(get_passkey_service),
-):
+) -> List[PasskeyResponse]:
     """Get full list of passkeys for a user."""
-    from authglow.models.passkey import PasskeyResponse
-
     passkeys = await passkey_service.get_user_passkeys(user_id)
     return [
         PasskeyResponse(
@@ -485,7 +484,7 @@ async def get_user_passkeys_list(
     ]
 
 
-@router.delete("/users/{user_id}/passkeys/{credential_id}")
+@router.delete("/users/{user_id}/passkeys/{credential_id}", response_model=None)
 @limiter.limit("60/minute")  # Max 30 passkey deletions per minute per IP
 async def delete_user_passkey(
     request: Request,
@@ -495,7 +494,7 @@ async def delete_user_passkey(
     passkey_service: PasskeyService = Depends(get_passkey_service),
     audit_service: AuditService = Depends(get_audit_service),
     storage: UserStorage = Depends(get_user_storage),
-):
+) -> dict:
     """Delete a user's passkey (admin only)."""
     user = await storage.get_user(user_id)
     if not user:
@@ -541,7 +540,7 @@ async def delete_user_passkey(
     return {"message": "Passkey deleted successfully"}
 
 
-@router.post("/users/{user_id}/reset-mfa")
+@router.post("/users/{user_id}/reset-mfa", response_model=None)
 @limiter.limit("60/minute")  # Max 20 MFA resets per minute per IP
 async def reset_user_mfa(
     request: Request,
@@ -554,7 +553,7 @@ async def reset_user_mfa(
     security_notifications: SecurityNotificationService = Depends(
         get_security_notification_service
     ),
-):
+) -> dict:
     """Reset MFA for a user."""
     user = await storage.get_user(user_id)
     if not user:
@@ -611,7 +610,7 @@ async def reset_user_mfa(
     return {"message": "MFA reset successfully"}
 
 
-@router.post("/users/{user_id}/disable-mfa")
+@router.post("/users/{user_id}/disable-mfa", response_model=None)
 async def disable_user_mfa(
     request: Request,
     user_id: str,
@@ -623,7 +622,7 @@ async def disable_user_mfa(
     security_notifications: SecurityNotificationService = Depends(
         get_security_notification_service
     ),
-):
+) -> dict:
     """Disable MFA for a user without deleting backup codes."""
     user = await storage.get_user(user_id)
     if not user:
@@ -681,14 +680,14 @@ async def disable_user_mfa(
     return {"message": "MFA disabled successfully"}
 
 
-@router.post("/users/{user_id}/regenerate-backup-codes")
+@router.post("/users/{user_id}/regenerate-backup-codes", response_model=None)
 async def regenerate_user_backup_codes(
     user_id: str,
     current_user: User = require_user_with_permission("users.manage"),
     storage: UserStorage = Depends(get_user_storage),
     audit_service: AuditService = Depends(get_audit_service),
     mfa_service: MFAService = Depends(get_mfa_service),
-):
+) -> dict:
     """Regenerate backup codes for a user."""
     user = await storage.get_user(user_id)
     if not user:
@@ -738,7 +737,7 @@ async def regenerate_user_backup_codes(
     }
 
 
-@router.post("/users/{user_id}/set-password")
+@router.post("/users/{user_id}/set-password", response_model=None)
 @limiter.limit("60/minute")
 async def set_user_password(
     request: Request,
@@ -747,7 +746,7 @@ async def set_user_password(
     current_user: User = require_user_with_permission("users.manage"),
     storage: UserStorage = Depends(get_user_storage),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> dict:
     """Set a new password for a user (admin only)."""
     user = await storage.get_user(user_id)
     if not user:
@@ -809,7 +808,7 @@ async def set_user_password(
     return {"message": "Password set successfully"}
 
 
-@router.post("/users/{user_id}/send-password-reset")
+@router.post("/users/{user_id}/send-password-reset", response_model=None)
 @limiter.limit("30/minute")
 async def send_password_reset(
     request: Request,
@@ -817,7 +816,7 @@ async def send_password_reset(
     current_user: User = require_user_with_permission("users.manage"),
     storage: UserStorage = Depends(get_user_storage),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> dict:
     """Send a password reset email to a user (admin only)."""
     user = await storage.get_user(user_id)
     if not user:
@@ -886,7 +885,7 @@ async def send_password_reset(
     return {"message": "Password reset email sent"}
 
 
-@router.post("/users/{user_id}/expire-password")
+@router.post("/users/{user_id}/expire-password", response_model=None)
 @limiter.limit("60/minute")
 async def expire_user_password(
     request: Request,
@@ -894,7 +893,7 @@ async def expire_user_password(
     current_user: User = require_user_with_permission("users.manage"),
     storage: UserStorage = Depends(get_user_storage),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> dict:
     """Force a user's password to expire (admin only)."""
     user = await storage.get_user(user_id)
     if not user:
@@ -938,7 +937,7 @@ async def expire_user_password(
     return {"message": "Password expired successfully"}
 
 
-@router.post("/users/{user_id}/unlock")
+@router.post("/users/{user_id}/unlock", response_model=None)
 @limiter.limit("60/minute")
 async def unlock_user_account(
     request: Request,
@@ -946,7 +945,7 @@ async def unlock_user_account(
     current_user: User = require_user_with_permission("users.manage"),
     storage: UserStorage = Depends(get_user_storage),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> dict:
     """Unlock a user's account (admin only)."""
     user = await storage.get_user(user_id)
     if not user:
@@ -983,7 +982,7 @@ async def unlock_user_account(
     return {"message": "Account unlocked successfully"}
 
 
-@router.post("/users/{user_id}/reset-failed-attempts")
+@router.post("/users/{user_id}/reset-failed-attempts", response_model=None)
 @limiter.limit("60/minute")
 async def reset_failed_attempts(
     request: Request,
@@ -991,7 +990,7 @@ async def reset_failed_attempts(
     current_user: User = require_user_with_permission("users.manage"),
     storage: UserStorage = Depends(get_user_storage),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> dict:
     """Reset failed login attempts for a user without unlocking (admin only)."""
     user = await storage.get_user(user_id)
     if not user:
@@ -1028,6 +1027,12 @@ async def reset_failed_attempts(
     return {"message": "Failed attempts reset successfully"}
 
 
+class _BulkResults(TypedDict):
+    success: int
+    failed: int
+    errors: list[str]
+
+
 @router.post("/users/bulk", response_model=dict)
 @limiter.limit("30/minute")  # Max 10 bulk operations per minute per IP
 async def bulk_user_operation(
@@ -1036,13 +1041,8 @@ async def bulk_user_operation(
     current_user: User = require_user_with_permission("users.manage"),
     storage: UserStorage = Depends(get_user_storage),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> _BulkResults:
     """Perform bulk operations on users."""
-
-    class _BulkResults(TypedDict):
-        success: int
-        failed: int
-        errors: list[str]
 
     results: _BulkResults = {"success": 0, "failed": 0, "errors": []}
 
@@ -1064,7 +1064,9 @@ async def bulk_user_operation(
         "delete": "user_deleted",
     }
 
-    async def _record_bulk_user_event(target_user, action_details=None):
+    async def _record_bulk_user_event(
+        target_user: User, action_details: Optional[Dict[str, Any]] = None
+    ) -> None:
         await AdminActionService().record_action(
             admin_user_id=current_user.id,
             admin_email=current_user.email,
@@ -1182,14 +1184,14 @@ async def bulk_user_operation(
     return results
 
 
-@router.get("/users/{user_id}/login-history")
+@router.get("/users/{user_id}/login-history", response_model=None)
 async def get_user_login_history(
     user_id: str,
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
     current_user: User = require_user_with_permission(["users.manage", "admin.read"]),
     storage: UserStorage = Depends(get_user_storage),
-):
+) -> PaginatedResponse:
     """Get login history for a specific user."""
     user = await storage.get_user(user_id)
     if not user:
@@ -1203,14 +1205,14 @@ async def get_user_login_history(
     return PaginatedResponse(items=items, total=total, limit=limit, offset=offset)
 
 
-@router.get("/users/{user_id}/security-events")
+@router.get("/users/{user_id}/security-events", response_model=None)
 async def get_user_security_events(
     user_id: str,
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
     current_user: User = require_user_with_permission(["users.manage", "admin.read"]),
     storage: UserStorage = Depends(get_user_storage),
-):
+) -> PaginatedResponse:
     """Get security events for a specific user."""
     user = await storage.get_user(user_id)
     if not user:
@@ -1224,12 +1226,12 @@ async def get_user_security_events(
     return PaginatedResponse(items=items, total=total, limit=limit, offset=offset)
 
 
-@router.get("/users/{user_id}/oauth-consents")
+@router.get("/users/{user_id}/oauth-consents", response_model=None)
 async def get_user_oauth_consents(
     user_id: str,
     current_user: User = require_user_with_permission(["users.manage", "admin.read"]),
     storage: UserStorage = Depends(get_user_storage),
-):
+) -> List[Dict[str, Any]]:
     """Get OAuth2 consents for a specific user."""
     user = await storage.get_user(user_id)
     if not user:
@@ -1262,12 +1264,12 @@ async def get_user_oauth_consents(
     return result
 
 
-@router.get("/users/{user_id}/export")
+@router.get("/users/{user_id}/export", response_model=None)
 async def export_user_data(
     user_id: str,
     current_user: User = require_user_with_permission(["users.manage", "admin.read"]),
     storage: UserStorage = Depends(get_user_storage),
-):
+) -> dict:
     """Export all data for a specific user as JSON."""
     user = await storage.get_user(user_id)
     if not user:
@@ -1347,14 +1349,14 @@ async def export_user_data(
     }
 
 
-@router.get("/users/{user_id}/admin-actions")
+@router.get("/users/{user_id}/admin-actions", response_model=None)
 async def get_user_admin_actions(
     user_id: str,
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
     current_user: User = require_user_with_permission(["users.manage", "admin.read"]),
     storage: UserStorage = Depends(get_user_storage),
-):
+) -> PaginatedResponse:
     """Get admin actions for a specific user."""
     user = await storage.get_user(user_id)
     if not user:
@@ -1368,14 +1370,14 @@ async def get_user_admin_actions(
     return PaginatedResponse(items=items, total=total, limit=limit, offset=offset)
 
 
-@router.post("/users/{user_id}/suspend")
+@router.post("/users/{user_id}/suspend", response_model=None)
 async def suspend_user(
     user_id: str,
     body: SuspendRequest,
     current_user: User = require_user_with_permission("users.manage"),
     storage: UserStorage = Depends(get_user_storage),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> dict:
     """Temporarily suspend a user's account."""
     user = await storage.get_user(user_id)
     if not user:
@@ -1432,13 +1434,13 @@ async def suspend_user(
     }
 
 
-@router.post("/users/{user_id}/unsuspend")
+@router.post("/users/{user_id}/unsuspend", response_model=None)
 async def unsuspend_user(
     user_id: str,
     current_user: User = require_user_with_permission("users.manage"),
     storage: UserStorage = Depends(get_user_storage),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> dict:
     """Remove temporary suspension from a user's account."""
     user = await storage.get_user(user_id)
     if not user:
