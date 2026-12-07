@@ -895,8 +895,13 @@ il task è stato fatto male.
     in `OAuthClientFields.tsx` (112), `OAuthClientSecuritySection.tsx` (227)
     e `OAuthClientAdvancedSection.tsx` (156). Il hook supera di poco le 300
     righe: è logica di form, non markup, e resta sotto controllo.
-  - **Resta**: `UserDrawer` (873), `ApiKeysPage` (723), `OAuthAuthorizePage`
-    (610), `AdminWebhooksPage` (545), `TokenPreviewFlow` (467),
+  - **Fatta (2026-12-07), UserDrawer**: il drawer scende da 873 a 313 righe;
+    `useUserDrawer.ts` (378) contiene query, focus trap, reducer e mutazioni,
+    `UserDrawerProfileTab.tsx` (180) il pannello profilo e
+    `UserRolesSection.tsx` (107) la gestione ruoli. Il hook supera le 300
+    righe per la stessa ragione di `useOAuthClientForm`: è logica, non markup.
+  - **Resta**: `ApiKeysPage` (723), `OAuthAuthorizePage` (610),
+    `AdminWebhooksPage` (545), `TokenPreviewFlow` (467),
     `RotateSecretDialog` (449). Verranno spezzati in una PR dedicata per non
     mescolare refactor strutturali e migrazione alle primitive. Test esistenti
     verdi senza modifiche dopo ogni split.
