@@ -1,7 +1,10 @@
 import { useState } from 'react'
-import { Plus, Trash2, Loader2, Save, Shield, Edit } from 'lucide-react'
+import { Plus, Trash2, Save, Shield, Edit } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useApiQuery } from '../../hooks/useApi'
+import { Button } from '../../components/ui/Button'
+import { IconButton } from '../../components/ui/IconButton'
+import { Loader } from '../../components/ui/Loader'
 import { ConfirmDialog } from '../../components/shared/ConfirmDialog'
 import { PageHeader } from '../../components/layout/PageHeader'
 import { formatDateTime } from '../../lib/utils'
@@ -42,17 +45,18 @@ export function AdminRbacPage() {
 
       <div className="mb-6 flex gap-2">
         {(['roles', 'permissions'] as const).map((t) => (
-          <button
+          <Button
             key={t}
+            variant="ghost"
             onClick={() => setTab(t)}
-            className={`rounded-xl px-4 py-2 text-sm font-medium capitalize transition-colors ${
+            className={`rounded-xl px-4 py-2 text-sm font-medium capitalize ${
               tab === t
-                ? 'bg-brand-accent text-white'
+                ? 'bg-brand-accent text-white hover:bg-brand-accent hover:text-white'
                 : 'bg-surface-2 text-text-secondary hover:bg-surface-3'
             }`}
           >
             {t}
-          </button>
+          </Button>
         ))}
       </div>
 
@@ -144,18 +148,13 @@ function RolesTab() {
   return (
     <>
       <div className="mb-4">
-        <button
-          onClick={() => setShowCreate(true)}
-          className="flex items-center gap-2 rounded-xl bg-gradient-cta px-4 py-2 text-sm font-semibold text-white shadow-glow-accent transition-all hover:scale-[1.02] active:scale-[0.98]"
-        >
-          <Plus size={16} /> Create Role
-        </button>
+        <Button icon={<Plus size={16} />} onClick={() => setShowCreate(true)}>
+          Create Role
+        </Button>
       </div>
 
       {isLoading ? (
-        <div className="py-8 text-center">
-          <Loader2 className="mx-auto h-6 w-6 animate-spin text-brand-accent" />
-        </div>
+        <Loader size="md" className="py-8" />
       ) : roleList.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-surface-2 bg-surface-1 py-16 text-center">
           <div className="rounded-2xl bg-surface-2 p-4">
@@ -165,13 +164,9 @@ function RolesTab() {
           <p className="mt-2 max-w-sm text-sm text-text-muted">
             Create roles and assign permissions to them.
           </p>
-          <button
-            onClick={() => setShowCreate(true)}
-            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-gradient-cta px-4 py-2 text-sm font-semibold text-white shadow-glow-accent transition-all hover:scale-[1.02] active:scale-[0.98]"
-          >
-            <Plus size={16} />
+          <Button className="mt-6" icon={<Plus size={16} />} onClick={() => setShowCreate(true)}>
             Create Role
-          </button>
+          </Button>
         </div>
       ) : (
         <div className="rounded-2xl border border-surface-2 bg-surface-1 overflow-x-auto">
@@ -218,20 +213,24 @@ function RolesTab() {
                     <div className="flex gap-2">
                       {!r.is_system && (
                         <>
-                          <button
+                          <IconButton
+                            variant="ghost"
                             onClick={() => openEdit(r)}
-                            className="text-text-muted hover:text-text-secondary transition-colors"
+                            className="hover:bg-transparent hover:text-text-secondary"
                             title="Edit role"
+                            aria-label="Edit role"
                           >
                             <Edit size={14} />
-                          </button>
-                          <button
+                          </IconButton>
+                          <IconButton
+                            variant="danger"
                             onClick={() => setDeleteId(r.role_id ?? r.id ?? null)}
-                            className="text-text-muted hover:text-semantic-error transition-colors"
+                            className="hover:bg-transparent"
                             title="Delete role"
+                            aria-label="Delete role"
                           >
                             <Trash2 size={14} />
-                          </button>
+                          </IconButton>
                         </>
                       )}
                     </div>
@@ -298,20 +297,10 @@ function RolesTab() {
               </div>
             </div>
             <div className="flex gap-3 pt-2">
-              <button
-                onClick={resetForm}
-                className="flex-1 rounded-xl border border-surface-2 px-4 py-2 text-sm text-text-secondary hover:bg-surface-2 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleSave}
-                disabled={saving || !name}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-cta px-4 py-2 text-sm font-semibold text-white shadow-glow-accent transition-all hover:scale-[1.02] btn-cta disabled:hover:scale-100"
-              >
-                {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+              <Button variant="secondary" className="flex-1" onClick={resetForm}>Cancel</Button>
+              <Button className="flex-1" onClick={handleSave} disabled={!name} loading={saving} icon={<Save size={16} />}>
                 Save
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -374,18 +363,13 @@ function PermissionsTab() {
   return (
     <>
       <div className="mb-4">
-        <button
-          onClick={() => setShowCreate(true)}
-          className="flex items-center gap-2 rounded-xl bg-gradient-cta px-4 py-2 text-sm font-semibold text-white shadow-glow-accent transition-all hover:scale-[1.02] active:scale-[0.98]"
-        >
-          <Plus size={16} /> Create Permission
-        </button>
+        <Button icon={<Plus size={16} />} onClick={() => setShowCreate(true)}>
+          Create Permission
+        </Button>
       </div>
 
       {isLoading ? (
-        <div className="py-8 text-center">
-          <Loader2 className="mx-auto h-6 w-6 animate-spin text-brand-accent" />
-        </div>
+        <Loader size="md" className="py-8" />
       ) : permList.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-surface-2 bg-surface-1 py-16 text-center">
           <div className="rounded-2xl bg-surface-2 p-4">
@@ -395,13 +379,9 @@ function PermissionsTab() {
           <p className="mt-2 max-w-sm text-sm text-text-muted">
             Create permissions to assign to roles.
           </p>
-          <button
-            onClick={() => setShowCreate(true)}
-            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-gradient-cta px-4 py-2 text-sm font-semibold text-white shadow-glow-accent transition-all hover:scale-[1.02] active:scale-[0.98]"
-          >
-            <Plus size={16} />
+          <Button className="mt-6" icon={<Plus size={16} />} onClick={() => setShowCreate(true)}>
             Create Permission
-          </button>
+          </Button>
         </div>
       ) : (
         <div className="rounded-2xl border border-surface-2 bg-surface-1 overflow-x-auto">
@@ -419,13 +399,15 @@ function PermissionsTab() {
                   <td className="px-6 py-3 text-sm font-medium text-text-primary">{p.name}</td>
                   <td className="px-6 py-3 text-sm text-text-secondary hidden md:table-cell">{p.description || '-'}</td>
                   <td className="px-6 py-3">
-                    <button
+                    <IconButton
+                      variant="danger"
                       onClick={() => setDeleteId(p.permission_id || p.name)}
-                      className="text-text-muted hover:text-semantic-error transition-colors"
+                      className="hover:bg-transparent"
                       title="Delete permission"
+                      aria-label="Delete permission"
                     >
                       <Trash2 size={14} />
-                    </button>
+                    </IconButton>
                   </td>
                 </tr>
               ))}
@@ -458,20 +440,10 @@ function PermissionsTab() {
               />
             </div>
             <div className="flex gap-3 pt-2">
-              <button
-                onClick={() => setShowCreate(false)}
-                className="flex-1 rounded-xl border border-surface-2 px-4 py-2 text-sm text-text-secondary hover:bg-surface-2 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleSave}
-                disabled={saving || !name}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-cta px-4 py-2 text-sm font-semibold text-white shadow-glow-accent transition-all hover:scale-[1.02] btn-cta disabled:hover:scale-100"
-              >
-                {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+              <Button variant="secondary" className="flex-1" onClick={() => setShowCreate(false)}>Cancel</Button>
+              <Button className="flex-1" onClick={handleSave} disabled={!name} loading={saving} icon={<Save size={16} />}>
                 Create
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -570,9 +542,9 @@ function UserRoleAssignments() {
               onKeyDown={e => { if (e.key === 'Enter') handleSearch() }}
             />
           </div>
-          <button onClick={handleSearch} disabled={!userEmail.trim()} className="rounded-xl bg-brand-wash px-4 py-2.5 text-sm font-medium text-brand-accent hover:bg-brand-wash-faint btn-cta">
+          <Button variant="ghost" className="bg-brand-wash text-brand-accent hover:bg-brand-wash-faint hover:text-brand-accent" onClick={handleSearch} disabled={!userEmail.trim()}>
             Search
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -599,18 +571,17 @@ function UserRoleAssignments() {
                 className="rounded-xl border border-surface-2 bg-surface-1 px-4 py-2.5 text-sm text-text-primary focus:border-brand-accent focus:outline-none"
               />
             </div>
-            <button
+            <Button
               onClick={handleAssign}
-              disabled={assigning || !selectedRole}
-              className="flex items-center gap-2 rounded-xl bg-gradient-cta px-4 py-2.5 text-sm font-semibold text-white shadow-glow-accent btn-cta"
+              disabled={!selectedRole}
+              loading={assigning}
             >
-              {assigning ? <Loader2 size={14} className="animate-spin" /> : null}
               Assign
-            </button>
+            </Button>
           </div>
 
           {isLoading ? (
-            <div className="py-4 text-center"><Loader2 className="mx-auto h-5 w-5 animate-spin text-brand-accent" /></div>
+            <Loader size="sm" className="py-4" />
           ) : userRoles.length === 0 ? (
             <div className="rounded-2xl border border-surface-2 bg-surface-1 p-8 text-center">
               <Shield className="mx-auto h-6 w-6 text-text-muted" />
@@ -634,7 +605,7 @@ function UserRoleAssignments() {
                       <td className="px-6 py-3 text-sm text-text-secondary hidden md:table-cell">{ur.role_name || ur.role_id || '-'}</td>
                       <td className="px-6 py-3 text-sm text-text-muted hidden md:table-cell">{ur.expires_at ? formatDateTime(ur.expires_at) : 'Never'}</td>
                       <td className="px-6 py-3">
-                        <button onClick={() => setRevokeId(ur.role_id)} className="text-text-muted hover:text-semantic-error" title="Revoke"><Trash2 size={14} /></button>
+                        <IconButton variant="danger" onClick={() => setRevokeId(ur.role_id)} className="hover:bg-transparent" title="Revoke" aria-label="Revoke assignment"><Trash2 size={14} /></IconButton>
                       </td>
                     </tr>
                   ))}
