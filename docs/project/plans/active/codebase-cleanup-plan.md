@@ -879,7 +879,22 @@ il task è stato fatto male.
   pagine migrate.
 - **Risk**: basso; medio sulla regressione visiva. Farlo a pagina singola.
 
-### [ ] CLEAN-15 — Spezzare le pagine più grandi
+### [ ] CLEAN-15 — Spezzare le pagine più grandi *(in corso: RBAC e API keys fatti)*
+- **Progresso**
+  - **Fatta (2026-12-07), RBAC**: `AdminRbacPage` (630 righe) → pagina da 45
+    righe + `RbacRolesTab`, `RbacPermissionsTab`,
+    `RbacUserRoleAssignments` e `rbacTypes.ts` (tutti < 300).
+  - **Fatta (2026-12-07), API keys**: `AdminApiKeysPage` (903 righe) → pagina
+    da 422 righe (stato e handler) + `AdminApiKeysTable` (157),
+    `ApiKeyCreateDialog` (138), `ApiKeyEditDialog` (131),
+    `ApiKeyCreatedDialog` (78), `ApiKeyRotatedDialog` (63) e
+    `adminApiKeyTypes.ts` (69).
+  - **Resta**: `OAuthClientForm` (1251), `UserDrawer` (873), `ApiKeysPage`
+    (723), `OAuthAuthorizePage` (610), `AdminWebhooksPage` (545),
+    `TokenPreviewFlow` (467), `RotateSecretDialog` (449). Verranno spezzati
+    in una PR dedicata per non mescolare refactor strutturali e migrazione
+    alle primitive. Test esistenti verdi senza modifiche dopo entrambi gli
+    split.
 - **Goal**: nessuna pagina oltre ~350 righe.
 - **Stato attuale**: `OAuthClientForm` 1.249, `AdminApiKeysPage` 894,
   `UserDrawer` 868, `ApiKeysPage` 723, `AdminRbacPage` 659,
