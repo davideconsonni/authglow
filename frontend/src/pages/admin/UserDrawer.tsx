@@ -4,7 +4,7 @@
 
 import { useEffect, useReducer, useRef, useState } from 'react'
 import {
-  Ban, Check, Clock, Download, Loader2, Plus, RefreshCw, Save,
+  Ban, Check, Clock, Download, Plus, RefreshCw, Save,
   Shield, ShieldOff, X,
 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -15,6 +15,9 @@ import { ConfirmDialog } from '../../components/shared/ConfirmDialog'
 import { Banner } from '../../components/shared/Banner'
 import { DemoInbox } from '../../components/shared/DemoInbox'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/tabs'
+import { Button } from '../../components/ui/Button'
+import { IconButton } from '../../components/ui/IconButton'
+import { Loader } from '../../components/ui/Loader'
 import { formatDateTime } from '../../lib/utils'
 import { useAuthStore } from '../../stores/authStore'
 import { notify } from '../../stores/toastStore'
@@ -101,15 +104,17 @@ function UserRolesSection({ userId, onUserUpdated }: { userId: string; onUserUpd
         {assigned.map((a) => (
           <span key={a.assignment_id} className="inline-flex items-center gap-1 rounded-lg bg-brand-wash px-2 py-0.5 text-[11px] font-medium text-brand-accent">
             {a.role_name ?? a.role_id}
-            <button
+            <IconButton
+              variant="ghost"
+              size="sm"
               onClick={() => remove(a.role_id)}
               disabled={busy}
               aria-label={`Remove role ${a.role_name ?? a.role_id}`}
               data-testid={`remove-role-${a.role_name ?? a.role_id}`}
-              className="text-brand-accent/70 hover:text-semantic-error disabled:opacity-40"
+              className="h-4 w-4 text-brand-accent/70 hover:bg-transparent hover:text-semantic-error"
             >
               <X size={12} />
-            </button>
+            </IconButton>
           </span>
         ))}
         {assigned.length === 0 && <span className="text-[11px] text-text-muted italic">No roles assigned</span>}
@@ -127,14 +132,17 @@ function UserRolesSection({ userId, onUserUpdated }: { userId: string; onUserUpd
               <option key={r.role_id ?? r.id} value={r.role_id ?? r.id}>{r.name}</option>
             ))}
           </select>
-          <button
+          <IconButton
+            variant="ghost"
+            size="sm"
             onClick={assign}
             disabled={busy || !selected}
+            aria-label="Assign role"
             data-testid="assign-role-btn"
-            className="rounded-lg bg-brand-wash px-2.5 py-1.5 text-xs font-medium text-brand-accent hover:bg-brand-wash-faint disabled:opacity-40"
+            className="bg-brand-wash px-2.5 text-brand-accent hover:bg-brand-wash-faint hover:text-brand-accent"
           >
             <Plus size={14} />
-          </button>
+          </IconButton>
         </div>
       )}
       <p className="text-[11px] text-text-muted">
@@ -485,17 +493,19 @@ export function UserDrawer({ userId, onClose, onUserUpdated }: { userId: string;
             </h2>
             <p className="truncate text-xs text-text-muted">{user?.email}</p>
           </div>
-          <button
+          <IconButton
             ref={closeButtonRef}
+            variant="ghost"
+            size="sm"
             onClick={onClose}
             aria-label="Close user detail"
-            className="shrink-0 rounded-lg p-1.5 text-base leading-none text-text-muted hover:text-text-secondary hover:bg-surface-2"
+            className="h-auto w-auto shrink-0 p-1.5 text-base hover:bg-surface-2"
           >
             ✕
-          </button>
+          </IconButton>
         </div>
 
-        {isLoading ? <div className="flex-1 overflow-y-auto p-6"><div className="py-8 text-center"><Loader2 className="mx-auto h-6 w-6 animate-spin text-brand-accent" /></div></div>
+        {isLoading ? <div className="flex-1 overflow-y-auto p-6"><Loader size="md" className="py-8" /></div>
         : !user ? <div className="flex-1 overflow-y-auto p-6"><p className="text-sm text-text-muted text-center py-8">Could not load user details.</p></div>
         : (
           <Tabs value={activeTab} onValueChange={setActiveTab} className="flex min-h-0 flex-1 flex-col">
@@ -584,14 +594,14 @@ export function UserDrawer({ userId, onClose, onUserUpdated }: { userId: string;
                         {edit.scopes.map(s => (
                           <span key={s} className="inline-flex items-center gap-1 rounded-lg bg-surface-2 px-2 py-0.5 text-[11px] text-text-secondary">
                             {s}
-                            <button onClick={() => removeScope(s)} className="text-text-muted hover:text-semantic-error"><X size={12} /></button>
+                            <IconButton variant="ghost" size="sm" onClick={() => removeScope(s)} aria-label={`Remove scope ${s}`} className="h-4 w-4 text-text-muted hover:bg-transparent hover:text-semantic-error"><X size={12} /></IconButton>
                           </span>
                         ))}
                         {edit.scopes.length === 0 && <span className="text-[11px] text-text-muted italic">No scopes</span>}
                       </div>
                       <div className="flex gap-2">
                         <input value={newScope} onChange={e => setNewScope(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addScope() } }} placeholder="Add scope..." className="flex-1 rounded-lg border border-surface-2 bg-surface-1 px-3 py-1.5 text-xs text-text-primary focus:border-brand-accent focus:outline-none" />
-                        <button onClick={addScope} disabled={!newScope.trim()} className="rounded-lg bg-brand-wash px-2.5 py-1.5 text-xs font-medium text-brand-accent hover:bg-brand-wash-faint disabled:opacity-40"><Plus size={14} /></button>
+                        <IconButton variant="ghost" size="sm" onClick={addScope} disabled={!newScope.trim()} aria-label="Add scope" className="bg-brand-wash px-2.5 text-brand-accent hover:bg-brand-wash-faint hover:text-brand-accent"><Plus size={14} /></IconButton>
                       </div>
                     </div>
 
@@ -601,26 +611,26 @@ export function UserDrawer({ userId, onClose, onUserUpdated }: { userId: string;
                       <div className="rounded-xl border border-surface-2 bg-surface-1 p-4 space-y-3">
                         <h3 className="text-xs font-semibold text-text-muted uppercase tracking-wider">Password &amp; Credentials</h3>
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                          <button onClick={() => setShowSetPassword(true)} data-testid="set-password-btn" className="rounded-lg border border-surface-2 bg-surface-1 px-3 py-2 text-xs font-medium text-text-primary hover:bg-surface-2 text-left">
+                          <Button variant="secondary" size="sm" className="justify-start text-left font-medium" onClick={() => setShowSetPassword(true)} data-testid="set-password-btn">
                             Set Password
-                          </button>
-                          <button onClick={() => setConfirmAction('send-password-reset')} data-testid="send-password-reset-btn" className="rounded-lg border border-surface-2 bg-surface-1 px-3 py-2 text-xs font-medium text-text-primary hover:bg-surface-2 text-left">
+                          </Button>
+                          <Button variant="secondary" size="sm" className="justify-start text-left font-medium" onClick={() => setConfirmAction('send-password-reset')} data-testid="send-password-reset-btn">
                             Send Password Reset
-                          </button>
+                          </Button>
                           {!user.password_expired && (
-                            <button onClick={() => setConfirmAction('expire-password')} data-testid="expire-password-btn" className="rounded-lg border border-surface-2 bg-surface-1 px-3 py-2 text-xs font-medium text-text-primary hover:bg-surface-2 text-left">
+                            <Button variant="secondary" size="sm" className="justify-start text-left font-medium" onClick={() => setConfirmAction('expire-password')} data-testid="expire-password-btn">
                               Expire Password
-                            </button>
+                            </Button>
                           )}
                           {isLocked && (
-                            <button onClick={() => setConfirmAction('unlock')} data-testid="unlock-account-btn" className="rounded-lg border border-surface-2 bg-surface-1 px-3 py-2 text-xs font-medium text-text-primary hover:bg-surface-2 text-left">
+                            <Button variant="secondary" size="sm" className="justify-start text-left font-medium" onClick={() => setConfirmAction('unlock')} data-testid="unlock-account-btn">
                               Unlock Account
-                            </button>
+                            </Button>
                           )}
                           {user.failed_login_count > 0 && (
-                            <button onClick={() => setConfirmAction('reset-failed-attempts')} data-testid="reset-attempts-btn" className="rounded-lg border border-surface-2 bg-surface-1 px-3 py-2 text-xs font-medium text-text-primary hover:bg-surface-2 text-left">
+                            <Button variant="secondary" size="sm" className="justify-start text-left font-medium" onClick={() => setConfirmAction('reset-failed-attempts')} data-testid="reset-attempts-btn">
                               Reset Failed Attempts
-                            </button>
+                            </Button>
                           )}
                         </div>
                       </div>
@@ -631,19 +641,19 @@ export function UserDrawer({ userId, onClose, onUserUpdated }: { userId: string;
                         <h3 className="text-xs font-semibold text-text-muted uppercase tracking-wider">MFA</h3>
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                           {user.mfa_enabled && (
-                            <button onClick={() => setConfirmAction('disable-mfa')} data-testid="disable-mfa-btn" className="rounded-lg border border-surface-2 bg-surface-1 px-3 py-2 text-xs font-medium text-text-primary hover:bg-surface-2 text-left">
-                              <Shield size={12} className="inline mr-1.5" />Disable MFA
-                            </button>
+                            <Button variant="secondary" size="sm" className="justify-start text-left font-medium" onClick={() => setConfirmAction('disable-mfa')} data-testid="disable-mfa-btn" icon={<Shield size={12} />}>
+                              Disable MFA
+                            </Button>
                           )}
                           {user.mfa_enabled && (
-                            <button onClick={() => setConfirmAction('reset-mfa')} data-testid="reset-mfa-btn" className="rounded-lg border border-surface-2 bg-surface-1 px-3 py-2 text-xs font-medium text-text-primary hover:bg-surface-2 text-left">
-                              <ShieldOff size={12} className="inline mr-1.5" />Reset MFA
-                            </button>
+                            <Button variant="secondary" size="sm" className="justify-start text-left font-medium" onClick={() => setConfirmAction('reset-mfa')} data-testid="reset-mfa-btn" icon={<ShieldOff size={12} />}>
+                              Reset MFA
+                            </Button>
                           )}
                           {user.mfa_enabled && (
-                            <button onClick={() => setConfirmAction('regenerate-backup-codes')} data-testid="regenerate-codes-btn" className="rounded-lg border border-surface-2 bg-surface-1 px-3 py-2 text-xs font-medium text-text-primary hover:bg-surface-2 text-left">
-                              <RefreshCw size={12} className="inline mr-1.5" />Regenerate Backup Codes
-                            </button>
+                            <Button variant="secondary" size="sm" className="justify-start text-left font-medium" onClick={() => setConfirmAction('regenerate-backup-codes')} data-testid="regenerate-codes-btn" icon={<RefreshCw size={12} />}>
+                              Regenerate Backup Codes
+                            </Button>
                           )}
                           {!user.mfa_enabled && (
                             <p className="col-span-full text-xs text-text-muted italic py-1">MFA is not enabled</p>
@@ -664,13 +674,13 @@ export function UserDrawer({ userId, onClose, onUserUpdated }: { userId: string;
                       <h3 className="text-xs font-semibold text-text-muted uppercase tracking-wider">Account Status</h3>
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         {isSuspended ? (
-                          <button onClick={() => setConfirmAction('unsuspend')} data-testid="unsuspend-btn" className="rounded-lg border border-surface-2 bg-surface-1 px-3 py-2 text-xs font-medium text-text-primary hover:bg-surface-2 text-left">
-                            <Clock size={12} className="inline mr-1.5" />Remove Suspension (until {formatDateTime(user.suspended_until!)})
-                          </button>
+                          <Button variant="secondary" size="sm" className="justify-start text-left font-medium" onClick={() => setConfirmAction('unsuspend')} data-testid="unsuspend-btn" icon={<Clock size={12} />}>
+                            Remove Suspension (until {formatDateTime(user.suspended_until!)})
+                          </Button>
                         ) : (
-                          <button onClick={() => setShowSuspend(true)} data-testid="suspend-btn" className="rounded-lg border border-surface-2 bg-surface-1 px-3 py-2 text-xs font-medium text-text-primary hover:bg-surface-2 text-left">
-                            <Ban size={12} className="inline mr-1.5" />Suspend User
-                          </button>
+                          <Button variant="secondary" size="sm" className="justify-start text-left font-medium" onClick={() => setShowSuspend(true)} data-testid="suspend-btn" icon={<Ban size={12} />}>
+                            Suspend User
+                          </Button>
                         )}
                       </div>
                     </div>
@@ -733,13 +743,10 @@ export function UserDrawer({ userId, onClose, onUserUpdated }: { userId: string;
 
             {/* Sticky footer */}
             <div className="sticky bottom-0 z-10 flex shrink-0 gap-2 border-t border-surface-2 bg-surface-1/95 px-6 py-3 backdrop-blur">
-              <button onClick={handleExport} className="flex items-center justify-center gap-2 rounded-xl border border-surface-2 bg-surface-1 px-4 py-2 text-sm font-semibold text-text-primary hover:bg-surface-2">
-                <Download size={16} />Export
-              </button>
-              <button onClick={handleSave} disabled={saving} className="btn-cta flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-cta px-4 py-2 text-sm font-semibold text-white shadow-glow-accent transition-all hover:scale-[1.02] active:scale-[0.98]">
-                {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+              <Button variant="secondary" onClick={handleExport} icon={<Download size={16} />}>Export</Button>
+              <Button className="flex-1" onClick={handleSave} loading={saving} icon={<Save size={16} />}>
                 Save Changes
-              </button>
+              </Button>
             </div>
           </Tabs>
         )}
@@ -781,11 +788,10 @@ export function UserDrawer({ userId, onClose, onUserUpdated }: { userId: string;
                   </Banner>
                 )}
                 <div className="flex gap-3 pt-1">
-                  <button onClick={() => { setShowSetPassword(false); setSetPasswordForm({ password: '', requireChange: false }); setSetPasswordError(null) }} className="flex-1 rounded-xl border border-surface-2 px-4 py-2 text-xs text-text-secondary hover:bg-surface-2">Cancel</button>
-                  <button onClick={handleSetPassword} disabled={saving || !setPasswordForm.password || !passwordIsValid(setPasswordForm.password)} data-testid="set-password-submit" className="btn-cta flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-cta px-4 py-2 text-xs font-semibold text-white shadow-glow-accent">
-                    {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                  <Button variant="secondary" size="sm" className="flex-1" onClick={() => { setShowSetPassword(false); setSetPasswordForm({ password: '', requireChange: false }); setSetPasswordError(null) }}>Cancel</Button>
+                  <Button size="sm" className="flex-1" onClick={handleSetPassword} disabled={!setPasswordForm.password || !passwordIsValid(setPasswordForm.password)} loading={saving} data-testid="set-password-submit" icon={<Save size={14} />}>
                     Set Password
-                  </button>
+                  </Button>
                 </div>
               </div>
             </div>
@@ -816,9 +822,9 @@ export function UserDrawer({ userId, onClose, onUserUpdated }: { userId: string;
                     </div>
                   ))}
                 </div>
-                <button onClick={() => setBackupCodes(null)} className="w-full rounded-xl bg-gradient-cta px-4 py-2 text-xs font-semibold text-white shadow-glow-accent">
+                <Button size="sm" className="w-full" onClick={() => setBackupCodes(null)}>
                   Done
-                </button>
+                </Button>
               </div>
             </div>
           )}
@@ -853,11 +859,10 @@ export function UserDrawer({ userId, onClose, onUserUpdated }: { userId: string;
                   </Banner>
                 )}
                 <div className="flex gap-3 pt-1">
-                  <button onClick={() => { setShowSuspend(false); setSuspendError(null) }} className="flex-1 rounded-xl border border-surface-2 px-4 py-2 text-xs text-text-secondary hover:bg-surface-2">Cancel</button>
-                  <button onClick={handleSuspend} disabled={saving} data-testid="suspend-confirm-btn" className="btn-cta flex flex-1 items-center justify-center gap-2 rounded-xl bg-semantic-error px-4 py-2 text-xs font-semibold text-white">
-                    {saving ? <Loader2 size={14} className="animate-spin" /> : <Ban size={14} />}
+                  <Button variant="secondary" size="sm" className="flex-1" onClick={() => { setShowSuspend(false); setSuspendError(null) }}>Cancel</Button>
+                  <Button variant="danger" size="sm" className="flex-1" onClick={handleSuspend} loading={saving} data-testid="suspend-confirm-btn" icon={<Ban size={14} />}>
                     Suspend
-                  </button>
+                  </Button>
                 </div>
               </div>
             </div>
