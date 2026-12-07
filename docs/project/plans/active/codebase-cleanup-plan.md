@@ -27,9 +27,11 @@ ids: CLEAN-NN
 > `api/auth_public.py`, helper e factory in `api/oauth_shared.py` /
 > `api/oauth_helpers.py`. **CLEAN-23 chiusa**: migrazione D6 completa (patch sui
 > namespace dei router 55 → 4, tutte eccezioni documentate). **CLEAN-02** in
-> corso: fette 1-3 fatte (nove factory condivise in `api/dependencies.py` e
-> 14 `Depends(lambda:)` eliminati); resta la fetta 4 (settings nei
-> middleware). Prossimo: chiusura CLEAN-02 e CLEAN-18 tappa 4 su `api`.
+> corso: fette 1-4 fatte. **CLEAN-02 chiusa**: nove factory condivise in
+> `api/dependencies.py`, 14 `Depends(lambda:)` eliminati e settings dei
+> middleware in una classe base; resta duplicata solo `get_passkey_service`
+> (eccezione documentata). Prossimo: CLEAN-18 tappa 4 su `api`, poi Wave 3
+> frontend.
 > **Source**: `architecture-map` su indice CodeGraph (schema 11, indexer 1.6.2) +
 > misure dirette su `backend/authglow/**` e `frontend/src/**`.
 > **Scope misurato a**: commit `8c495bc9eade9bb72cdc6e3e964b41dc28ee8a6f`, indice non stale.
@@ -138,7 +140,7 @@ Regole trasversali:
   riferimenti e la suite mirata resta verde.
 - **Risk**: nullo. Unico rischio: un import non statico di `postgres` — verificato assente.
 
-### [~] CLEAN-02 — Unificare le dependency factory dei router *(sbloccato: D6 chiusa)*
+### [x] CLEAN-02 — Unificare le dependency factory dei router *(fette 1-4, 2026-12-07)*
 - **Goal**: una sola casa per i `Depends()` dei servizi, invece di 32 definizioni
   sparse.
 - **Tentativo fatto e revertito (2026-12-06)**: la deduplica è stata implementata
@@ -248,8 +250,15 @@ Regole trasversali:
     `test_consent_check_transport.py` passa da 4 patch di classe a override
     (i lambda risolvevano le classi patchate a call time). OpenAPI identico,
     suite completa e mypy verdi.
-  - **Residuo**: fetta 4 (`_get_settings` dei middleware). Le fette D6
-    1-3b-2 sono chiuse in CLEAN-23.
+  - **Fetta 4 (fatta, 2026-12-07)**: i quattro middleware ASGI
+    (`https_enforcement`, `proxy_headers`, `request_body_size`,
+    `security_headers`) condividono `SettingsAwareMiddleware` in
+    `middleware/settings_base.py`: un solo `__init__` e un solo
+    `_get_settings`, con il fallback lazy a `core.config.get_settings`.
+    **CLEAN-02 chiusa**: resta duplicata solo `get_passkey_service`
+    (eccezione documentata, semantica `Request` vs `Settings`),
+    `Depends(lambda:` = 0, factory duplicate = 0. Suite completa, mypy
+    (214 file) e OpenAPI identico verificati.
 - **Eccezione verificata**: `get_passkey_service` **non** è duplicato.
   `api/passkey.py:44` ricava `origin`/`rp_id` dall'header `Origin` della request
   (firma `request: Request`); `api/admin_services.py:28` usa i valori statici di
