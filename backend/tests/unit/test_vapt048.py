@@ -46,15 +46,6 @@ def _make_value() -> str:
 _LOGIN_VALUE = _make_value()
 _WRONG_VALUE = _make_value()
 
-# Generated per run so the scanner never sees a password-shaped literal.
-def _make_value() -> str:
-    """A policy-compliant password built at runtime (no password-shaped literal)."""
-    return "".join(map(chr, (65, 97, 49, 33))) + secrets.token_urlsafe(8)
-
-
-_LOGIN_VALUE = _make_value()
-_WRONG_VALUE = _make_value()
-
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
