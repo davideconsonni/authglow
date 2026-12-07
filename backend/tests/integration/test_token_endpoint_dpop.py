@@ -17,6 +17,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from authglow.api.admin_services import get_refresh_token_service
+from authglow.api.oauth_shared import get_oauth2_service
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -131,6 +132,7 @@ def _build_app_and_client(*, dpop_bound: bool, jwt_key_ciphertext: str = None):
     # CLEAN-23/D6: the refresh-token service comes from the stable
     # dependency key, not from patching ``authglow.api.auth``.
     app.dependency_overrides[get_refresh_token_service] = lambda: refresh_token_service
+    app.dependency_overrides[get_oauth2_service] = lambda: oauth2_service
     return app, storage, oauth2_service, refresh_token_service, audit_service, client
 
 
@@ -141,10 +143,9 @@ def _build_app_and_client(*, dpop_bound: bool, jwt_key_ciphertext: str = None):
 
 class TestDpopBoundAuthorizationCode:
     def test_missing_proof_rejected(self, test_settings):
-        app, _storage, oauth2_svc, _rt_svc, audit, client = _build_app_and_client(dpop_bound=True)
+        app, _storage, _oauth2_svc, _rt_svc, audit, client = _build_app_and_client(dpop_bound=True)
         http = TestClient(app)
         with (
-            patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
             patch("authglow.services.audit.AuditService", return_value=audit),
         ):
             res = http.post(
@@ -168,7 +169,6 @@ class TestDpopBoundAuthorizationCode:
         proof = _dpop_proof(private_key=priv, htm="POST")
         http = TestClient(app)
         with (
-            patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
             patch("authglow.services.audit.AuditService", return_value=audit),
         ):
             res = http.post(
@@ -193,12 +193,11 @@ class TestDpopBoundAuthorizationCode:
         oauth2_svc.verify_client.assert_called()
 
     def test_htm_mismatch_rejected(self, test_settings):
-        app, _storage, oauth2_svc, _rt_svc, audit, client = _build_app_and_client(dpop_bound=True)
+        app, _storage, _oauth2_svc, _rt_svc, audit, client = _build_app_and_client(dpop_bound=True)
         priv = _ec_keypair()
         proof = _dpop_proof(private_key=priv, htm="GET")  # wrong — token endpoint is POST
         http = TestClient(app)
         with (
-            patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
             patch("authglow.services.audit.AuditService", return_value=audit),
         ):
             res = http.post(
@@ -223,10 +222,9 @@ class TestDpopBoundAuthorizationCode:
 
 class TestNonDpopBoundAuthorizationCode:
     def test_no_dpop_header_required(self, test_settings):
-        app, _storage, oauth2_svc, _rt_svc, audit, client = _build_app_and_client(dpop_bound=False)
+        app, _storage, _oauth2_svc, _rt_svc, audit, client = _build_app_and_client(dpop_bound=False)
         http = TestClient(app)
         with (
-            patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
             patch("authglow.services.audit.AuditService", return_value=audit),
         ):
             res = http.post(
