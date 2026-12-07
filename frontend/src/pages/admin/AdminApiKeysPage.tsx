@@ -1,22 +1,23 @@
-// Per-row action button convention (keep in sync with
-// AdminOAuthClientsPage / ApiKeysPage / AdminJwkKeysPage):
+// Per-row actions use the shared IconButton primitive with the house
+// convention for icon + hover colour:
 //
 //   rotate  → RefreshCw 14px, hover text-brand-accent
 //   edit    → Pencil    14px, hover text-text-secondary
 //   disable → Ban       14px, hover text-semantic-warning
 //   enable  → RotateCcw 14px, hover text-semantic-success
 //   delete  → Trash2    14px, hover text-semantic-error
-//
-// Each row composes its own <button>; we only share the icon +
-// hover-color mapping (no shared component by design).
 import { useState } from 'react'
-import { Search, Loader2, Trash2, Key, Plus, Save, Ban, Copy, Check, RotateCcw, Pencil, X, RefreshCw } from 'lucide-react'
+import { Trash2, Key, Plus, Save, Ban, Copy, Check, RotateCcw, Pencil, X, RefreshCw } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useApiQuery, useApiKeyInvalidation } from '../../hooks/useApi'
 import { ConfirmDialog } from '../../components/shared/ConfirmDialog'
 import { RotateSecretDialog } from '../../components/admin/RotateSecretDialog'
 import { Banner } from '../../components/shared/Banner'
 import { ApiKeyClaimsTab } from '../../components/admin/ApiKeyClaimsTab'
+import { Button } from '../../components/ui/Button'
+import { IconButton } from '../../components/ui/IconButton'
+import { Loader } from '../../components/ui/Loader'
+import { SearchInput } from '../../components/ui/SearchInput'
 import { PageHeader } from '../../components/layout/PageHeader'
 import { ScopePicker } from '../../components/shared/ScopePicker'
 import { formatDateTime } from '../../lib/utils'
@@ -300,41 +301,34 @@ export function AdminApiKeysPage() {
         description="Manage all API keys across users."
         actions={
           <div className="flex gap-2">
-            <button
+            <Button
+              variant="secondary"
+              size="sm"
+              className="border-semantic-error/30 text-semantic-error hover:bg-semantic-error/10"
               onClick={handleCleanup}
-              disabled={cleaning}
-              className="flex items-center gap-2 rounded-xl border border-semantic-error/30 px-4 py-2 text-xs font-medium text-semantic-error hover:bg-semantic-error/10 transition-colors btn-cta"
+              loading={cleaning}
             >
-              {cleaning && <Loader2 size={14} className="animate-spin" />}
               Cleanup Expired
-            </button>
-            <button
-              onClick={() => setShowCreate(true)}
-              className="flex items-center gap-2 rounded-xl bg-gradient-cta px-4 py-2 text-sm font-semibold text-white shadow-glow-accent transition-all hover:scale-[1.02] active:scale-[0.98]"
-            >
-              <Plus size={16} />
+            </Button>
+            <Button icon={<Plus size={16} />} onClick={() => setShowCreate(true)}>
               Create Key
-            </button>
+            </Button>
           </div>
         }
       />
 
       <div className="mb-4">
-        <div className="relative max-w-sm">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter by user email..."
-            className="w-full rounded-xl border border-surface-2 bg-surface-1 py-2.5 pl-10 pr-4 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none"
-          />
-        </div>
+        <SearchInput
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          onClear={() => setSearch('')}
+          placeholder="Filter by user email..."
+          containerClassName="max-w-sm"
+        />
       </div>
 
       {isLoading ? (
-        <div className="py-8 text-center">
-          <Loader2 className="mx-auto h-6 w-6 animate-spin text-brand-accent" />
-        </div>
+        <Loader size="md" className="py-8" />
       ) : !keys || keys.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-surface-2 bg-surface-1 py-16 text-center">
           <div className="rounded-2xl bg-surface-2 p-4">
@@ -347,13 +341,9 @@ export function AdminApiKeysPage() {
               : 'Create your first API key to get started.'}
           </p>
           {!search && (
-            <button
-              onClick={() => setShowCreate(true)}
-              className="mt-6 inline-flex items-center gap-2 rounded-xl bg-gradient-cta px-4 py-2 text-sm font-semibold text-white shadow-glow-accent transition-all hover:scale-[1.02] active:scale-[0.98]"
-            >
-              <Plus size={16} />
+            <Button className="mt-6" icon={<Plus size={16} />} onClick={() => setShowCreate(true)}>
               Create Key
-            </button>
+            </Button>
           )}
         </div>
       ) : (
@@ -420,55 +410,66 @@ export function AdminApiKeysPage() {
                   </td>
                   <td className="px-6 py-3">
                     <div className="flex gap-2">
-                      <button
+                      <IconButton
+                        variant="ghost"
                         onClick={() => openEdit(k)}
                         data-testid="key-edit-btn"
-                        className="text-text-muted hover:text-text-secondary transition-colors"
+                        className="hover:bg-transparent hover:text-text-secondary"
                         title="Edit key"
+                        aria-label="Edit key"
                       >
                         <Pencil size={14} />
-                      </button>
-                      <button
+                      </IconButton>
+                      <IconButton
+                        variant="ghost"
                         onClick={() => setClaimsKey({ id: k.key_id, name: k.name })}
                         data-testid="open-claims-btn"
-                        className="text-text-muted hover:text-brand-accent transition-colors"
+                        className="hover:bg-transparent hover:text-brand-accent"
                         title="Token Claims (customize JWT claims)"
+                        aria-label="Token claims"
                       >
                         <Key size={14} />
-                      </button>
+                      </IconButton>
                       {k.is_active ? (
-                        <button
+                        <IconButton
+                          variant="warning"
                           onClick={() => setRevokeId(k.key_id)}
-                          className="text-text-muted hover:text-semantic-warning transition-colors"
+                          className="hover:bg-transparent"
                           title="Deactivate key (reversible)"
+                          aria-label="Deactivate key"
                         >
                           <Ban size={14} />
-                        </button>
+                        </IconButton>
                       ) : (
-                        <button
+                        <IconButton
+                          variant="ghost"
                           onClick={() => setRestoreId(k.key_id)}
-                          className="text-text-muted hover:text-semantic-success transition-colors"
+                          className="hover:bg-transparent hover:text-semantic-success"
                           title="Reactivate key"
+                          aria-label="Reactivate key"
                         >
                           <RotateCcw size={14} />
-                        </button>
+                        </IconButton>
                       )}
-                      <button
+                      <IconButton
+                        variant="ghost"
                         onClick={() => { setRotateId(k.key_id); setRotateName(k.name) }}
-                        className="text-text-muted hover:text-brand-accent transition-colors"
+                        className="hover:bg-transparent hover:text-brand-accent"
                         title="Rotate secret (regenerates the credential)"
                         aria-label="Rotate secret"
                         data-testid="rotate-key-btn"
                       >
                         <RefreshCw size={14} />
-                      </button>
-                        <button
-                          onClick={() => { setDeleteId(k.key_id); setDeleteName(k.name) }}
-                          className="text-text-muted hover:text-semantic-error transition-colors"
-                          title="Delete key permanently (irreversible)"
-                        >
+                      </IconButton>
+                      <IconButton
+                        variant="danger"
+                        onClick={() => { setDeleteId(k.key_id); setDeleteName(k.name) }}
+                        className="hover:bg-transparent"
+                        title="Delete key permanently (irreversible)"
+                        aria-label="Delete key"
+                      >
                         <Trash2 size={14} />
-                      </button>
+                      </IconButton>
                     </div>
                   </td>
                 </tr>
@@ -631,20 +632,22 @@ export function AdminApiKeysPage() {
             </div>
 
             <div className="flex gap-3 pt-2">
-              <button
+              <Button
+                variant="secondary"
+                className="flex-1"
                 onClick={() => { setShowCreate(false); setForm(initialForm); setFormError(null) }}
-                className="flex-1 rounded-xl border border-surface-2 px-4 py-2 text-sm text-text-secondary hover:bg-surface-2 transition-colors"
               >
                 Cancel
-              </button>
-              <button
+              </Button>
+              <Button
+                className="flex-1"
                 onClick={handleCreate}
-                disabled={saving || !form.name || !form.user_email}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-cta px-4 py-2 text-sm font-semibold text-white shadow-glow-accent transition-all hover:scale-[1.02] btn-cta disabled:hover:scale-100"
+                disabled={!form.name || !form.user_email}
+                loading={saving}
+                icon={<Save size={16} />}
               >
-                {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
                 Create Key
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -673,13 +676,16 @@ export function AdminApiKeysPage() {
                 <code className="flex-1 break-all text-sm font-mono text-text-primary">
                   {createdKey.api_key}
                 </code>
-                <button
+                <IconButton
+                  variant="ghost"
+                  size="md"
                   onClick={handleCopyKey}
-                  className="rounded-xl p-2 text-text-muted hover:bg-surface-3 hover:text-text-secondary transition-colors shrink-0"
+                  className="shrink-0 rounded-xl hover:bg-surface-3 hover:text-text-secondary"
                   title="Copy key"
+                  aria-label="Copy key"
                 >
                   {copied ? <Check size={16} className="text-semantic-success" /> : <Copy size={16} />}
-                </button>
+                </IconButton>
               </div>
             </div>
 
@@ -705,12 +711,12 @@ export function AdminApiKeysPage() {
               </div>
             )}
 
-            <button
+            <Button
+              className="w-full"
               onClick={closeCreatedKey}
-              className="w-full rounded-xl bg-gradient-cta px-4 py-2.5 text-sm font-semibold text-white shadow-glow-accent transition-all hover:scale-[1.02]"
             >
               Done
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -743,14 +749,17 @@ export function AdminApiKeysPage() {
                 >
                   {rotatedKey.api_key}
                 </code>
-                <button
+                <IconButton
+                  variant="ghost"
+                  size="md"
                   onClick={() => {
                     navigator.clipboard.writeText(rotatedKey.api_key)
                     setRotatedCopied(true)
                     setTimeout(() => setRotatedCopied(false), 3000)
                   }}
-                  className="rounded-xl p-2 text-text-muted hover:bg-surface-3 hover:text-text-secondary transition-colors shrink-0"
+                  className="shrink-0 rounded-xl hover:bg-surface-3 hover:text-text-secondary"
                   title="Copy new secret"
+                  aria-label="Copy new secret"
                   data-testid="rotated-key-copy"
                 >
                   {rotatedCopied ? (
@@ -758,17 +767,17 @@ export function AdminApiKeysPage() {
                   ) : (
                     <Copy size={16} />
                   )}
-                </button>
+                </IconButton>
               </div>
             </div>
 
-            <button
+            <Button
+              className="w-full"
               onClick={() => { setRotatedKey(null); setRotatedCopied(false) }}
               data-testid="rotated-key-done"
-              className="w-full rounded-xl bg-gradient-cta px-4 py-2.5 text-sm font-semibold text-white shadow-glow-accent transition-all hover:scale-[1.02]"
             >
               Done
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -779,9 +788,9 @@ export function AdminApiKeysPage() {
           <div className="relative z-10 w-full max-w-md rounded-2xl border border-surface-2 bg-surface-1 p-6 space-y-4 shadow-glow-accent" data-testid="key-edit-modal">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-semibold text-text-primary">Edit API Key</h3>
-              <button onClick={closeEdit} className="text-text-muted hover:text-text-primary" aria-label="Close">
+              <IconButton variant="ghost" onClick={closeEdit} aria-label="Close" title="Close">
                 <X size={16} />
-              </button>
+              </IconButton>
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-text-muted">Name</label>
@@ -863,16 +872,16 @@ export function AdminApiKeysPage() {
               </label>
             </div>
             <div className="flex gap-3 pt-2">
-              <button onClick={closeEdit} className="flex-1 rounded-xl border border-surface-2 px-4 py-2 text-sm text-text-secondary hover:bg-surface-2 transition-colors">Cancel</button>
-              <button
+              <Button variant="secondary" className="flex-1" onClick={closeEdit}>Cancel</Button>
+              <Button
+                className="flex-1"
                 onClick={handleSaveEdit}
-                disabled={savingEdit}
+                loading={savingEdit}
                 data-testid="key-edit-submit"
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-cta px-4 py-2 text-sm font-semibold text-white shadow-glow-accent transition-all hover:scale-[1.02] btn-cta disabled:hover:scale-100"
+                icon={<Save size={16} />}
               >
-                {savingEdit ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
                 Save
-              </button>
+              </Button>
             </div>
           </div>
         </div>
