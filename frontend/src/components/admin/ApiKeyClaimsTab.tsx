@@ -6,6 +6,7 @@
 
 import { Sparkles } from 'lucide-react'
 import { useApiQuery } from '../../hooks/useApi'
+import { queryKeys } from '../../lib/queryKeys'
 import { ClaimPolicyEditor } from './ClaimPolicyEditor'
 import {
   API_KEY_FIELD_PICKER,
@@ -36,7 +37,7 @@ interface ApiKeyClaimsTabProps {
 export function ApiKeyClaimsTab({ keyId, keyName, onClose }: ApiKeyClaimsTabProps) {
   // ----- Load API key details (context strip) -----
   const { data: keyData } = useApiQuery<ApiKeyData | null>(
-    ['admin-api-key', keyId],
+    queryKeys.apiKeys.adminDetail(keyId),
     `/api/admin/keys/${encodeURIComponent(keyId)}`,
     { enabled: !!keyId },
   )
@@ -81,7 +82,7 @@ export function ApiKeyClaimsTab({ keyId, keyName, onClose }: ApiKeyClaimsTabProp
   return (
     <ClaimPolicyEditor
       onClose={onClose}
-      queryKey="claim-policy-api-key"
+      queryKey={queryKeys.apiKeys.claimPolicyPrefix}
       policyUrl={`/api/admin/api-keys/${encodeURIComponent(keyId)}/claim-policy`}
       subjectName={keyName}
       subjectId={keyId}

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Key, Plus } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useApiQuery, useApiKeyInvalidation } from '../../hooks/useApi'
+import { queryKeys } from '../../lib/queryKeys'
 import { ConfirmDialog } from '../../components/shared/ConfirmDialog'
 import { RotateSecretDialog } from '../../components/admin/RotateSecretDialog'
 import { ApiKeyClaimsTab } from '../../components/admin/ApiKeyClaimsTab'
@@ -63,7 +64,7 @@ export function AdminApiKeysPage() {
 
   const queryParam = search ? `?q=${encodeURIComponent(search)}` : ''
   const { data, refetch, isLoading } = useApiQuery<ApiKeyData[] | { items?: ApiKeyData[]; keys?: ApiKeyData[] }>(
-    ['admin-keys', search],
+    queryKeys.apiKeys.admin(search),
     `/api/admin/keys${queryParam}`,
   )
   const { invalidateApiKeyLists } = useApiKeyInvalidation()

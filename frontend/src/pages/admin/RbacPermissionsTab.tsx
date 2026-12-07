@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Plus, Trash2, Save, Shield } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useApiQuery } from '../../hooks/useApi'
+import { queryKeys } from '../../lib/queryKeys'
 import { Button } from '../../components/ui/Button'
 import { IconButton } from '../../components/ui/IconButton'
 import { Loader } from '../../components/ui/Loader'
@@ -17,7 +18,7 @@ export function RbacPermissionsTab() {
   const [saving, setSaving] = useState(false)
 
   const { data: permissions, refetch, isLoading } = useApiQuery<Permission[]>(
-    ['admin-permissions'],
+    queryKeys.rbac.permissions,
     '/api/rbac/permissions',
   )
   const permList = Array.isArray(permissions) ? permissions : []

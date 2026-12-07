@@ -2,13 +2,14 @@ import { useState } from 'react'
 import { Trash2, Shield } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useApiQuery } from '../../hooks/useApi'
+import { queryKeys } from '../../lib/queryKeys'
 import { Button } from '../../components/ui/Button'
 import { IconButton } from '../../components/ui/IconButton'
 import { Loader } from '../../components/ui/Loader'
 import { ConfirmDialog } from '../../components/shared/ConfirmDialog'
 import { formatDateTime } from '../../lib/utils'
 import { notify } from '../../stores/toastStore'
-import { RBAC_ROLES_QUERY_KEY, type Role, type UserRoleAssignment } from './rbacTypes'
+import type { Role, UserRoleAssignment } from './rbacTypes'
 
 export function RbacUserRoleAssignments() {
   const [userEmail, setUserEmail] = useState('')
@@ -19,12 +20,12 @@ export function RbacUserRoleAssignments() {
   const [searchUserId, setSearchUserId] = useState('')
   const [searched, setSearched] = useState(false)
 
-  const { data: allRoles } = useApiQuery<Role[]>(RBAC_ROLES_QUERY_KEY, '/api/rbac/roles')
+  const { data: allRoles } = useApiQuery<Role[]>(queryKeys.rbac.roles, '/api/rbac/roles')
   const roleOptions = Array.isArray(allRoles) ? allRoles : []
 
   // Fetch user roles only when searching for a specific user
   const { data: userRolesRaw, refetch, isLoading } = useApiQuery<UserRoleAssignment[]>(
-    ['user-roles', searchUserId] as string[],
+    queryKeys.rbac.userRoles(searchUserId),
     `/api/rbac/user-roles/${searchUserId}`,
     { enabled: Boolean(searchUserId) },
   )

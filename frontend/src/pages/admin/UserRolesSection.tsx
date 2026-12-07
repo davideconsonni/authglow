@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useApiQuery } from '../../hooks/useApi'
+import { queryKeys } from '../../lib/queryKeys'
 import { IconButton } from '../../components/ui/IconButton'
 import { notify } from '../../stores/toastStore'
 import type { RoleOption, UserRoleAssignmentRow } from './userTypes'
@@ -9,10 +10,10 @@ import type { RoleOption, UserRoleAssignmentRow } from './userTypes'
 /** Roles management block inside the UserDrawer profile tab. */
 export function UserRolesSection({ userId, onUserUpdated }: { userId: string; onUserUpdated: () => void }) {
   const { data: assignmentsRaw, refetch } = useApiQuery<UserRoleAssignmentRow[]>(
-    ['user-roles-drawer', userId],
+    queryKeys.rbac.userRolesDrawer(userId),
     `/api/rbac/user-roles/${userId}`,
   )
-  const { data: rolesRaw } = useApiQuery<RoleOption[]>(['admin-roles-picker'], '/api/rbac/roles')
+  const { data: rolesRaw } = useApiQuery<RoleOption[]>(queryKeys.users.rolesPicker, '/api/rbac/roles')
   const assigned = Array.isArray(assignmentsRaw) ? assignmentsRaw : []
   const allRoles = Array.isArray(rolesRaw) ? rolesRaw : []
   const unassigned = allRoles.filter((r) => !assigned.some((a) => a.role_id === (r.role_id ?? r.id)))

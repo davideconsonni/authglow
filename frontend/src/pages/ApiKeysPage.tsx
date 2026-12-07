@@ -9,6 +9,7 @@ import { useState } from 'react'
 import { AlertTriangle, Key, Plus } from 'lucide-react'
 import { api } from '../lib/api'
 import { useApiQuery, useApiKeyInvalidation } from '../hooks/useApi'
+import { queryKeys } from '../lib/queryKeys'
 import { ConfirmDialog } from '../components/shared/ConfirmDialog'
 import { RotateSecretDialog } from '../components/admin/RotateSecretDialog'
 import { PageHeader } from '../components/layout/PageHeader'
@@ -56,7 +57,7 @@ export function ApiKeysPage() {
   const [editNeverExpires, setEditNeverExpires] = useState(false)
   const [savingEdit, setSavingEdit] = useState(false)
 
-  const { data: keys, refetch } = useApiQuery<ApiKeyData[]>(['my-keys'], '/api/keys')
+  const { data: keys, refetch } = useApiQuery<ApiKeyData[]>(queryKeys.apiKeys.mine, '/api/keys')
   const { invalidateApiKeyLists } = useApiKeyInvalidation()
 
   const atRiskKeys = (keys ?? []).filter((k) => {

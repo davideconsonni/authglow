@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ShieldOff, UserX, UserPlus, Mail, Save, LogOut } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useApiQuery } from '../../hooks/useApi'
+import { queryKeys } from '../../lib/queryKeys'
 import { Button } from '../../components/ui/Button'
 import { IconButton } from '../../components/ui/IconButton'
 import { Loader } from '../../components/ui/Loader'
@@ -19,7 +20,7 @@ import type { AdminUser, RoleOption } from './userTypes'
 /** Checkbox picker of RBAC roles (assign at create/invite time). */
 function RolePicker(props: { value: string[]; onChange: (v: string[]) => void; testId?: string }) {
   const { value, onChange, testId } = props
-  const { data } = useApiQuery<RoleOption[]>(['admin-roles-picker'], '/api/rbac/roles')
+  const { data } = useApiQuery<RoleOption[]>(queryKeys.users.rolesPicker, '/api/rbac/roles')
   const options = Array.isArray(data) ? data : []
   const toggle = (name: string) =>
     onChange(value.includes(name) ? value.filter((n) => n !== name) : [...value, name])
@@ -89,7 +90,7 @@ export function AdminUsersPage() {
   if (mfaFilter !== 'all') queryParams.set('mfa_enabled', mfaFilter === 'enabled' ? 'true' : 'false')
   if (verifiedFilter !== 'all') queryParams.set('email_verified', verifiedFilter === 'verified' ? 'true' : 'false')
 
-  const queryKey = ['admin-users', search, String(page), statusFilter, mfaFilter, verifiedFilter]
+  const queryKey = queryKeys.users.admin(search, String(page), statusFilter, mfaFilter, verifiedFilter)
   const queryUrl = `/api/admin/users/search?${queryParams.toString()}`
   const { data, refetch, isLoading } = useApiQuery<{ items: AdminUser[]; total: number; limit: number; offset: number }>(
     queryKey, queryUrl, { enabled: true },
