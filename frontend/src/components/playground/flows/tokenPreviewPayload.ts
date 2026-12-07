@@ -1,47 +1,10 @@
-interface ClaimSourceConfig {
-  user_field?: string | null
-  value?: unknown
-  jwt_meta?: string | null
-  api_key_field?: string | null
-}
+import type { ClaimRulePayload } from '../../../types/claimPolicy'
+import type { AdminApiKeyData } from '../../../types/apiKey'
 
-export interface ClaimRule {
-  claim_name: string
-  source: 'user_field' | 'rbac_roles' | 'rbac_permissions' | 'static' | 'jwt_meta' | 'api_key_field'
-  source_config: ClaimSourceConfig
-  include_in: Array<'access_token' | 'id_token' | 'userinfo'>
-  required_scope?: string | null
-  description?: string | null
-}
-
-export interface ClaimPolicyResponse {
-  client_id: string
-  is_custom: boolean
-  rules: ClaimRule[]
-  default_rules: ClaimRule[]
-  updated_at?: string | null
-}
-
-export interface OAuthClient {
-  client_id: string
-  client_name?: string
-  name?: string
-  scopes?: string[]
-  allowed_scopes?: string[]
-}
-
-export interface ApiKey {
-  key_id: string
-  user_id: string
-  user_email: string
-  name: string
-  description: string | null
-  key_prefix: string
-  scopes: string[]
-  tier: string | null
-  is_active: boolean
-  allowed_ips: string[]
-}
+export type { ClaimPolicyResponse } from '../../../types/claimPolicy'
+export type { OAuthClient } from '../../../types/oauthClient'
+export type ClaimRule = ClaimRulePayload
+export type ApiKey = AdminApiKeyData
 
 export type TokenKind = 'client' | 'api_key'
 
