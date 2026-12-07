@@ -404,7 +404,6 @@ class TestDeactivateSafewordFlow:
         with (
             patch("authglow.services.user_profile.get_settings", return_value=test_settings),
             patch("authglow.services.user.get_settings", return_value=test_settings),
-            patch("authglow.api.user_profile.get_settings", return_value=test_settings),
         ):
             yield
 

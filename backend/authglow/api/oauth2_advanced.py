@@ -5,10 +5,11 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import JSONResponse
 
+from authglow.api.dependencies import get_settings_dep
 from authglow.api.oauth_errors import INVALID_CLIENT, INVALID_REQUEST, OAuth2Error
 from authglow.api.oauth_helpers import _extract_basic_auth
 from authglow.api.oauth_shared import get_current_user
-from authglow.core.config import get_settings
+from authglow.core.config import Settings
 from authglow.core.datetime import utcnow
 from authglow.core.jwt_singleton import get_jwt_service
 from authglow.core.rate_limit import limiter
@@ -77,6 +78,7 @@ async def revoke_token(
     jwt_service: JWTService = Depends(get_jwt_service),
     oauth2_service: OAuth2Service = Depends(get_oauth2_service),
     audit_service: AuditService = Depends(get_audit_service),
+    settings: Settings = Depends(get_settings_dep),
 ):
     """RFC 7009: Token Revocation Endpoint.
 
@@ -158,7 +160,6 @@ async def revoke_token(
             #     first-party client may revoke them.
             # Disallowed combinations are silently ignored and the
             # endpoint still answers 200 per RFC 7009 §2.2.
-            settings = get_settings()
             if not _audience_allowed(token_data.aud, resolved_client_id, settings):
                 return JSONResponse(status_code=200, content={})
             # Actually revoke: add jti to in-process blacklist
@@ -196,6 +197,7 @@ async def introspect_token(
     user_storage: UserStorage = Depends(get_user_storage),
     oauth2_service: OAuth2Service = Depends(get_oauth2_service),
     audit_service: AuditService = Depends(get_audit_service),
+    settings: Settings = Depends(get_settings_dep),
 ):
     """RFC 7662: Token Introspection Endpoint.
 
@@ -288,7 +290,7 @@ async def introspect_token(
             # tokens are only introspectable by their audience, and
             # aud-less tokens only by the configured first-party
             # client.
-            if not _audience_allowed(token_data.aud, resolved_client_id, get_settings()):
+            if not _audience_allowed(token_data.aud, resolved_client_id, settings):
                 return {"active": False}
 
             active = utcnow() < token_data.exp

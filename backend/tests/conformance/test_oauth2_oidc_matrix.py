@@ -127,9 +127,6 @@ def matrix_app(test_settings, storage, jwt_service, oauth2_service, mfa_service,
 
     with ExitStack() as stack:
         stack.enter_context(
-            patch("authglow.api.oauth2_advanced.get_settings", return_value=test_settings)
-        )
-        stack.enter_context(
             patch("authglow.services.device_auth.get_settings", return_value=test_settings)
         )
         stack.enter_context(
@@ -149,9 +146,6 @@ def matrix_app(test_settings, storage, jwt_service, oauth2_service, mfa_service,
             patch("authglow.services.oauth2.OAuth2Service", return_value=oauth2_service)
         )
         stack.enter_context(patch("authglow.services.user.UserService", return_value=storage))
-        stack.enter_context(
-            patch("authglow.api.oauth_shared.AuditService", return_value=mock_audit)
-        )
         stack.enter_context(
             patch(
                 "authglow.services.auth.token_blacklist.get_token_blacklist_repository",

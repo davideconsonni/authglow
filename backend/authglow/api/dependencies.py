@@ -12,6 +12,7 @@ from authglow.services.email_verification import EmailVerificationService
 from authglow.services.oauth_client import OAuth2ClientStorage
 from authglow.services.oidc import OIDCService
 from authglow.services.password_reset import PasswordResetService
+from authglow.services.security_notifications import SecurityNotificationService
 
 
 def get_settings_dep() -> Settings:
@@ -61,3 +62,8 @@ def get_oauth2_client_storage() -> OAuth2ClientStorage:
 def get_oidc_service() -> OIDCService:
     """Per-request OIDC service (UserInfo claim assembly)."""
     return OIDCService()
+
+
+def get_security_notification_service() -> SecurityNotificationService:
+    """Per-request security-notification service."""
+    return SecurityNotificationService()
