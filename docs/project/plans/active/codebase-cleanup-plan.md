@@ -27,8 +27,9 @@ ids: CLEAN-NN
 > `api/dependencies.py`, 14 `Depends(lambda:)` eliminati e settings dei
 > middleware in una classe base; resta duplicata solo `get_passkey_service`
 > (eccezione documentata). **CLEAN-18 chiusa** (tappe 1-4): `api` ora ha
-> `disallow_untyped_defs` (192 firme annotate). Prossimo: CLEAN-19 (riduzione
-> degli `Any`) e Wave 3 frontend.
+> `disallow_untyped_defs` (192 firme annotate). **CLEAN-19 chiusa**:
+> `Any` testuali 374 → 114 (AST 287 → 69), grazie a `JsonDict` e alla
+> tipizzazione di cache/async I/O. Prossimo: Wave 3 frontend (CLEAN-13…17).
 > **Source**: `architecture-map` su indice CodeGraph (schema 11, indexer 1.6.2) +
 > misure dirette su `backend/authglow/**` e `frontend/src/**`.
 > **Scope misurato a**: commit `8c495bc9eade9bb72cdc6e3e964b41dc28ee8a6f`, indice non stale.
@@ -1001,7 +1002,7 @@ il task è stato fatto male.
   almeno `disallow_untyped_defs`.
 - **Risk**: medio per volume di correzioni, nullo per il runtime (annotazioni).
 
-### [~] CLEAN-19 — Ridurre gli `Any` — **fette 1-2 in corso**
+### [x] CLEAN-19 — Ridurre gli `Any` *(fette 1-2, 2026-12-07)*
 - **Progresso**
   - **Fetta 1 (fatta, 2026-12-07)**: nuovo `core/json_types.py` con
     `JsonDict = Dict[str, Any]`, documentato come alias unico per i payload
@@ -1010,6 +1011,18 @@ il task è stato fatto male.
     nessun cambio di runtime (`JsonDict` è intercambiabile). Import
     ripuliti e ordinati con ruff. Misura: `Any` testuali **374 → 153**,
     AST **287 → 107**. `mypy` verde (215 file), OpenAPI identico.
+  - **Fetta 2 (fatta, 2026-12-07)**: `core/cache.py` isola i valori
+    eterogenei dietro `CacheValue = Any` documentato e tipizza il client
+    Redis (`redis.asyncio.Redis`, opzionale, aggiunto a
+    `ignore_missing_imports`); `core/async_io.py` usa `JsonDict`,
+    `AbstractFileSystem`, `Callable[[object], object]` e `Union[List[str],
+    List[JsonDict]]` per `ls`. Misura finale: `Any` testuali **114**,
+    AST **69** (obiettivo <150), nessun nuovo `type: ignore`.
+    `mypy` verde (215 file), ruff pulito, test mirati verdi.
+  - **Fetta 3 non necessaria**: l'obiettivo del *Done when* è raggiunto.
+    Resta documentato `JWTService._build_repository -> Any` (il keyring usa
+    membri privati del repository); promuoverli nel protocollo resta un
+    lavoro separato, non richiesto per la soglia.
 - **Goal**: 300 occorrenze di `Any` nel backend sono il vero limite del type checking.
 - **Files**: partire dai moduli a più alta densità (`services/claim_policy.py`,
   `api/*`, `repositories/file/*`).
