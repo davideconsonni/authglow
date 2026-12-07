@@ -53,7 +53,7 @@ async def create_oauth_client(
     current_user: User = require_user_with_permission("clients.manage"),
     storage: OAuth2ClientStorage = Depends(get_client_storage),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> OAuth2ClientWithSecret:
     """
     Create a new OAuth2 client (admin only).
 
@@ -146,7 +146,7 @@ async def list_oauth_clients(
     active_only: bool = False,
     current_user: User = require_user_with_permission(["clients.manage", "admin.read"]),
     storage: OAuth2ClientStorage = Depends(get_client_storage),
-):
+) -> List[OAuth2ClientResponse]:
     """List all OAuth2 clients (admin only)."""
     clients = await storage.list_clients(limit=limit, offset=offset, active_only=active_only)
 
@@ -158,7 +158,7 @@ async def get_oauth_client(
     client_id: str,
     current_user: User = require_user_with_permission(["clients.manage", "admin.read"]),
     storage: OAuth2ClientStorage = Depends(get_client_storage),
-):
+) -> OAuth2ClientResponse:
     """Get a specific OAuth2 client (admin only)."""
     client = await storage.get_client(client_id)
 
@@ -177,7 +177,7 @@ async def update_oauth_client(
     current_user: User = require_user_with_permission("clients.manage"),
     storage: OAuth2ClientStorage = Depends(get_client_storage),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> OAuth2ClientResponse:
     """Update an OAuth2 client (admin only)."""
     client = await storage.get_client(client_id)
 
@@ -211,7 +211,7 @@ async def update_oauth_client(
     return _client_response_from_model(client)
 
 
-@router.delete("/{client_id}")
+@router.delete("/{client_id}", response_model=None)
 @limiter.limit("60/hour")  # Max 20 client deletions per hour
 async def delete_oauth_client(
     request: Request,
@@ -219,7 +219,7 @@ async def delete_oauth_client(
     current_user: User = require_user_with_permission("clients.manage"),
     storage: OAuth2ClientStorage = Depends(get_client_storage),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> dict:
     """Delete an OAuth2 client (admin only)."""
     client = await storage.get_client(client_id)
 
@@ -254,7 +254,7 @@ async def request_rotate_secret_challenge(
     current_user: User = require_user_with_permission("clients.manage"),
     storage: OAuth2ClientStorage = Depends(get_client_storage),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> RotateSecretChallenge:
     """
     Issue a single-use safeword challenge for ``rotate-secret``.
 
@@ -297,7 +297,7 @@ async def request_rotate_jwt_key_challenge(
     current_user: User = require_user_with_permission("clients.manage"),
     storage: OAuth2ClientStorage = Depends(get_client_storage),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> RotateSecretChallenge:
     """
     Issue a single-use safeword challenge for ``rotate-jwt-key``.
 
@@ -347,7 +347,7 @@ async def rotate_client_secret(
     current_user: User = require_user_with_permission("clients.manage"),
     storage: OAuth2ClientStorage = Depends(get_client_storage),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> OAuth2ClientSecretRotation:
     """
     Rotate OAuth2 client secret (admin only).
 
@@ -383,7 +383,7 @@ async def rotate_client_jwt_key(
     current_user: User = require_user_with_permission("clients.manage"),
     storage: OAuth2ClientStorage = Depends(get_client_storage),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> OAuth2ClientSecretRotation:
     """
     Rotate the symmetric key used by ``token_endpoint_auth_method=client_secret_jwt``.
 
@@ -422,13 +422,13 @@ async def rotate_client_jwt_key(
     return OAuth2ClientSecretRotation(client_id=client_id, new_client_secret=new_key)
 
 
-@router.post("/{client_id}/activate")
+@router.post("/{client_id}/activate", response_model=None)
 async def activate_oauth_client(
     client_id: str,
     current_user: User = require_user_with_permission("clients.manage"),
     storage: OAuth2ClientStorage = Depends(get_client_storage),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> dict:
     """Activate an OAuth2 client (admin only)."""
     client = await storage.get_client(client_id)
 
@@ -449,13 +449,13 @@ async def activate_oauth_client(
     return {"message": "OAuth2 client activated"}
 
 
-@router.post("/{client_id}/deactivate")
+@router.post("/{client_id}/deactivate", response_model=None)
 async def deactivate_oauth_client(
     client_id: str,
     current_user: User = require_user_with_permission("clients.manage"),
     storage: OAuth2ClientStorage = Depends(get_client_storage),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> dict:
     """Deactivate an OAuth2 client (admin only)."""
     client = await storage.get_client(client_id)
 

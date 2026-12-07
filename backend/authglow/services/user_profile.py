@@ -427,7 +427,7 @@ class UserProfileService:
 
     # User Preferences
 
-    async def get_user_preferences(self, user_id: str) -> Optional[UserPreferences]:
+    async def get_user_preferences(self, user_id: str) -> UserPreferences:
         """Get user preferences.
 
         Returns the persisted ``UserPreferences`` if available,

@@ -25,6 +25,7 @@ from authglow.api.dependencies import (
 )
 from authglow.core.config import get_settings
 from authglow.core.rate_limit import limiter
+from authglow.models.api_key_claim_policy import APIKeyClaimPolicy
 from authglow.models.claim_policy import (
     ClaimRule,
     ClaimSource,
@@ -197,7 +198,7 @@ async def get_claim_policy(
     _: User = require_user_with_permission(["clients.manage", "admin.read"]),
     policy_service: ClaimPolicyService = Depends(get_claim_policy_service),
     storage: OAuth2ClientStorage = Depends(get_client_storage),
-):
+) -> ClaimPolicyResponse:
     """Return the saved claim policy for *client_id*, or the
     default rule set if no policy is configured.
 
@@ -230,7 +231,7 @@ async def put_claim_policy(
     policy_service: ClaimPolicyService = Depends(get_claim_policy_service),
     storage: OAuth2ClientStorage = Depends(get_client_storage),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> ClaimPolicyResponse:
     """Replace the saved policy for *client_id*. Empty
     ``rules`` deletes the saved policy (revert to default).
     """
@@ -302,7 +303,7 @@ async def delete_claim_policy(
     policy_service: ClaimPolicyService = Depends(get_claim_policy_service),
     storage: OAuth2ClientStorage = Depends(get_client_storage),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> None:
     """Remove the saved policy for *client_id* (revert to the
     default first-party rule set)."""
     client = await storage.get_client(client_id)
@@ -331,7 +332,7 @@ async def list_claim_templates(
     request: Request,
     _: User = require_user_with_permission(["clients.manage", "admin.read"]),
     policy_service: ClaimPolicyService = Depends(get_claim_policy_service),
-):
+) -> List[ClaimTemplateResponse]:
     """List the built-in claim rule templates. The admin UI
     shows these as one-click cards the admin can apply to a
     client policy.
@@ -376,9 +377,7 @@ async def list_claim_templates(
 # ---------------------------------------------------------------------------
 
 
-def _to_response_payload_api_key(policy) -> ClaimPolicyResponse:
-    from authglow.models.api_key_claim_policy import APIKeyClaimPolicy
-
+def _to_response_payload_api_key(policy: APIKeyClaimPolicy) -> ClaimPolicyResponse:
     assert isinstance(policy, APIKeyClaimPolicy)
     return ClaimPolicyResponse(
         client_id=policy.api_key_id,
@@ -430,7 +429,7 @@ async def get_api_key_claim_policy(
     _: User = require_user_with_permission(["clients.manage", "admin.read"]),
     policy_service: ClaimPolicyService = Depends(get_claim_policy_service),
     api_key_service: APIKeyService = Depends(get_api_key_service),
-):
+) -> ClaimPolicyResponse:
     """Return the saved claim policy for *key_id*, or the
     default rule set if no policy is configured.
 
@@ -463,7 +462,7 @@ async def put_api_key_claim_policy(
     policy_service: ClaimPolicyService = Depends(get_claim_policy_service),
     api_key_service: APIKeyService = Depends(get_api_key_service),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> ClaimPolicyResponse:
     """Replace the saved policy for *key_id*. Empty
     ``rules`` deletes the saved policy (the API key emits
     no extra claims until the admin saves explicit rules —
@@ -526,7 +525,7 @@ async def delete_api_key_claim_policy(
     policy_service: ClaimPolicyService = Depends(get_claim_policy_service),
     api_key_service: APIKeyService = Depends(get_api_key_service),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> None:
     """Remove the saved policy for *key_id* (revert to the
     default first-party rule set)."""
     key = await api_key_service.get_key(key_id)

@@ -974,6 +974,12 @@ il task è stato fatto male.
     `_logout_session_targets`, `_record_bulk_user_event`) e spostato
     `_BulkResults` a livello di modulo. `mypy` verde (214 file), OpenAPI
     identico, 33 suite mirate verdi.
+    **Commit 2/3**: `oauth_client`, `user_profile`, `federation`, `mfa`,
+    `password_reset`, `webhooks`, `claim_policy` (65 firme). Corrette
+    anche due annotazioni emerse dal controllo: `get_user_preferences`
+    del service non restituisce mai `None` (restituisce il default), e
+    `_to_response_payload_api_key` riceve `APIKeyClaimPolicy`.
+    `mypy` verde, OpenAPI identico, 28 suite mirate verdi.
 
 - **Goal**: alzare la copertura senza congelare il progetto con un errore unico.
 - **Stato attuale**: `backend/pyproject.toml:26` — `strict = false`, con
