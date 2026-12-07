@@ -1,0 +1,271 @@
+session,title,start,start_ts,archetype,hours,commits,files,loc_add,loc_del,share_of_session,plan_ids,shas,has_commit
+ses_1ca70614dffeA5SgEIZntHlz6D,Fix C2 MFA trusted device fingerprint,2026-05-17 10:51,1779015065266,Endpoint API,0.02,1,3,553,79,0.29,,49a490c,True
+ses_1ca70614dffeA5SgEIZntHlz6D,Fix C2 MFA trusted device fingerprint,2026-05-17 10:51,1779015065266,Modulo / servizio backend,0.0,1,3,33,35,0.03,,ecff1fb,True
+ses_1ca70614dffeA5SgEIZntHlz6D,Fix C2 MFA trusted device fingerprint,2026-05-17 10:51,1779015065266,Test e QA,0.05,1,24,2598,93,0.68,,aaec4f5,True
+ses_1ca606442ffe3BoJ60P9pyWHua,Secondo main per test utente locali,2026-05-17 11:08,1779016113085,Attività mista,0.9,1,7,2185,28,1.0,,29afc6f,True
+ses_1ca20cbebffefm4F1N7oAkfMt3,Fix C6: sostituire UUID4 con secrets.token_urlsafe,2026-05-17 12:18,1779020280852,Endpoint API,0.24,1,11,255,117,1.0,,d482c89,True
+ses_1ca12a23bffeqm72Y7zyxtZ63t,REMEDIATION.md punto C7 fix e test,2026-05-17 12:33,1779021209028,Endpoint API,0.3,1,17,536,389,1.0,,6a19e8d,True
+ses_1c9f55d8cffesqlGUnt3HyzxcP,Fix H3: API key validazione O(n) + test,2026-05-17 13:05,1779023127155,Modulo / servizio backend,0.1,2,5,235,121,1.0,,36e9f22 42b687b,True
+ses_1c9e8b0e8ffeZtRPlnABhINrFL,H4: Setup endpoint rate limit,2026-05-17 13:19,1779023957783,Modulo / servizio backend,0.07,1,4,86,84,1.0,,f5d8ea9,True
+ses_1c9e349e3ffeFmOD5xDJoawUmO,Fix CORS headers parsing H5,2026-05-17 13:25,1779024311836,Modulo / servizio backend,0.15,2,6,246,80,1.0,,fc3b6a5 f0ef9f4,True
+ses_1c9c2d306ffexOqzcVyJ3G4Wo2,Fix M3: Mount oauth2_advanced router,2026-05-17 14:00,1779026439417,Componente e UI frontend,0.11,1,2,4,2,1.0,,8b203b2,True
+ses_1c9b94657ffe3np2ckImmHyY1Z,Fix M4: Timezone handling inconsistente,2026-05-17 14:11,1779027065256,Modulo / servizio backend,0.4,1,41,456,396,1.0,,ab60c16,True
+ses_1c9a17d86ffeR3t4qVfIW4W4V4,Authglow Jinja2 template TypeError,2026-05-17 14:37,1779028623993,Modulo / servizio backend,0.25,1,8,58,97,1.0,,6ba79ac,True
+ses_1c953c65fffeRrWdGYqkqaBY5T,Fix M5: async fsspec I/O,2026-05-17 16:01,1779033717152,Performance,0.42,1,20,835,620,1.0,,58ac290,True
+ses_1c8f8a284ffe5tKpG1d8q4nKS7,Fix M7: Admin pagination anti-OOM,2026-05-17 17:41,1779039690107,Modulo / servizio backend,0.22,1,16,971,349,1.0,,baba7ae,True
+ses_1c8d4ffc2ffeOB0OTBvdikdiWt,"M8: aggiunta test unitari JWT, OAuth2, MFA, passkey",2026-05-17 18:20,1779042025533,Test e QA,0.34,1,16,2904,7,0.67,,ed36ea4,True
+ses_1c8d4ffc2ffeOB0OTBvdikdiWt,"M8: aggiunta test unitari JWT, OAuth2, MFA, passkey",2026-05-17 18:20,1779042025533,Endpoint API,0.17,1,10,589,156,0.33,,70dc704,True
+ses_1c894b5ddffeWWt9s3GRe4u38D,D1: Aggiornamento dipendenze uv compile,2026-05-17 19:30,1779046238754,Endpoint API,0.31,1,4,371,1,0.92,,2c9973b,True
+ses_1c894b5ddffeWWt9s3GRe4u38D,D1: Aggiornamento dipendenze uv compile,2026-05-17 19:30,1779046238754,Componente e UI frontend,0.03,1,4,9,23,0.08,,9b1a848,True
+ses_1c65df941ffexl3AuDfd81DgTB,New session - 2026-05-18T05:49:40.414Z,2026-05-18 05:49,1779083380414,Attività mista,0.74,1,4,301,31,1.0,,dfc4f36,True
+ses_17c9c9f56ffesakXElwoF9LIrt,Remediation S1: proteggere endpoint introspection,2026-06-01 13:33,1780320788649,Modulo / servizio backend,0.19,1,4,267,123,1.0,,edb1a60,True
+ses_17c6b7abaffeG6MRbNH08XDyed,Remediation S5: cifratura chiave RSA su disco,2026-06-01 14:26,1780324009285,Sicurezza e conformità,0.17,1,15,980,68,1.0,,2e5f600,True
+ses_17c0d7893ffegTTpsC1U8T4EKv,Correzione S7: bug change_password e test,2026-06-01 16:09,1780330170220,Sicurezza e conformità,0.07,1,8,615,2,1.0,,462ca0e,True
+ses_17c09281effe2lSuyLBJEs4Nhd,S8 remediation - limite dimensione body richieste,2026-06-01 16:14,1780330452961,Sicurezza e conformità,0.05,1,4,115,5,0.15,,13d770d,True
+ses_17c09281effe2lSuyLBJEs4Nhd,S8 remediation - limite dimensione body richieste,2026-06-01 16:14,1780330452961,Modulo / servizio backend,0.29,1,9,682,8,0.85,,cdf4385,True
+ses_17befe32cffeWjzDwUDFkJZXvX,Remediation S10: audit log PII/GDPR,2026-06-01 16:41,1780332109011,Modulo / servizio backend,0.24,1,8,219,301,0.4,,20ca0ca,True
+ses_17befe32cffeWjzDwUDFkJZXvX,Remediation S10: audit log PII/GDPR,2026-06-01 16:41,1780332109011,Endpoint API,0.36,1,6,351,435,0.6,,13f5ed6,True
+ses_17bcab8b1ffeHl6Yaf1KB5LU93,Remediation S11: HTTPS enforcement e test,2026-06-01 17:22,1780334544718,Modulo / servizio backend,0.34,1,9,672,12,1.0,,e340042,True
+ses_17b981869ffeCwcDbmwWO7ENJg,Remediation performance e sicurezza AuthGlow,2026-06-01 18:17,1780337862551,Modulo / servizio backend,0.4,1,17,880,126,1.0,,0e1557a,True
+ses_17b50a0b7ffeL6uVJ8n878qB2j,Remediation P2: indici audit log mensili,2026-06-01 19:35,1780342546248,Modulo / servizio backend,0.23,1,5,264,63,1.0,,ff8f81d,True
+ses_17b0b8683ffeMtwO9M1fr1vbkH,Implementazione P4: indice sessioni admin,2026-06-01 20:51,1780347074940,Modulo / servizio backend,1.04,2,14,933,142,1.0,,2acdede 0ec136c,True
+ses_17ab71f81ffeNVSxCQzqmQQKbq,Primo punto remediation da REMEDIATION.md,2026-06-01 22:23,1780352606334,Performance,0.27,1,13,395,52,1.0,,0ac4e39,True
+ses_17aa2c268ffeohc3M6bT7X0lpZ,Remediation P7: OAuth2ClientStorage e test,2026-06-01 22:45,1780353940887,Modulo / servizio backend,0.25,1,4,259,98,1.0,,8871c95,True
+ses_17a8fd85cffe3h59jlsXGu5q72,Primo punto remediation: D3 mypy e ruff,2026-06-01 23:06,1780355180451,Componente e UI frontend,0.1,1,3,100,86,0.13,,89eb03a,True
+ses_17a8fd85cffe3h59jlsXGu5q72,Primo punto remediation: D3 mypy e ruff,2026-06-01 23:06,1780355180451,Refactor,0.67,1,60,566,631,0.87,,91e0c88,True
+ses_1793015beffeY9YMaeJPLGd3La,Errore 400 WebAuthn: origin 6060 vs 8001,2026-06-02 05:30,1780378233409,Endpoint API,0.71,1,18,1519,172,0.74,,5f20845,True
+ses_1793015beffeY9YMaeJPLGd3La,Errore 400 WebAuthn: origin 6060 vs 8001,2026-06-02 05:30,1780378233409,Modulo / servizio backend,0.25,1,10,135,393,0.26,,4dbcfb9,True
+ses_178df7c9bffe0MyDjM0CKJSdLp,Remediation D5: backup codes rate limit,2026-06-02 06:58,1780383515492,Documentazione,0.14,1,1,0,406,0.48,,8bba897,True
+ses_178df7c9bffe0MyDjM0CKJSdLp,Remediation D5: backup codes rate limit,2026-06-02 06:58,1780383515492,Modulo / servizio backend,0.15,1,8,392,44,0.52,,82332fc,True
+ses_178ca91d9ffeAQ9nkCzDOWsI0s,Rifare documentazione e interfaccia React da zero,2026-06-02 07:21,1780384886310,Attività mista,0.38,1,3,1005,5041,1.0,,1274c73,True
+ses_178b1bacbffeUZ2W6MCuJSeEoL,Riprogettare UI user_test_app.py con DESIGN.md,2026-06-02 07:48,1780386514228,Sicurezza e conformità,0.0,1,1,4,1,0.0,,140ab13,True
+ses_178b1bacbffeUZ2W6MCuJSeEoL,Riprogettare UI user_test_app.py con DESIGN.md,2026-06-02 07:48,1780386514228,Attività mista,1.18,1,5,1690,259,1.0,,1a106b2,True
+ses_17860e2f4ffeF6vi1jfldDXNYM,Eliminare il frontend per riscriverlo da zero,2026-06-02 09:16,1780391812363,Attività mista,0.05,1,6,426,0,0.07,,9e7c37e,True
+ses_17860e2f4ffeF6vi1jfldDXNYM,Eliminare il frontend per riscriverlo da zero,2026-06-02 09:16,1780391812363,Documentazione,0.1,1,1,818,0,0.14,,97957e7,True
+ses_17860e2f4ffeF6vi1jfldDXNYM,Eliminare il frontend per riscriverlo da zero,2026-06-02 09:16,1780391812363,Endpoint API,0.38,2,217,36517,12057,0.52,,825dd30 6a2a15e,True
+ses_17860e2f4ffeF6vi1jfldDXNYM,Eliminare il frontend per riscriverlo da zero,2026-06-02 09:16,1780391812363,Modulo / servizio backend,0.19,1,150,6,34238,0.26,,80f3031,True
+ses_177c29865ffe704iCWF6UoUT4M,Sviluppo frontend AuthGlow (primo task),2026-06-02 12:09,1780402186138,Componente e UI frontend,1.63,5,66,6740,990,0.44,,d42e162 9155cf0 59cb799 6e27182 51c4eaa,True
+ses_177c29865ffe704iCWF6UoUT4M,Sviluppo frontend AuthGlow (primo task),2026-06-02 12:09,1780402186138,Feature full-stack,0.4,1,4,241,707,0.11,,71da0e1,True
+ses_177c29865ffe704iCWF6UoUT4M,Sviluppo frontend AuthGlow (primo task),2026-06-02 12:09,1780402186138,Pagina / schermata frontend,1.07,2,74,5564,194,0.29,,71e03d3 a63719b,True
+ses_177c29865ffe704iCWF6UoUT4M,Sviluppo frontend AuthGlow (primo task),2026-06-02 12:09,1780402186138,Attività mista,0.63,1,405,103950,21,0.17,,7f81f97,True
+ses_176f43668ffen987A8IwhicNFq,Sviluppo frontend rimanente,2026-06-02 15:55,1780415711639,Componente e UI frontend,1.2,4,37,2145,819,0.63,,98e8e16 e448d77 538b271 0730d58,True
+ses_176f43668ffen987A8IwhicNFq,Sviluppo frontend rimanente,2026-06-02 15:55,1780415711639,Feature full-stack,0.69,2,46,2175,9092,0.37,,3c59429 ac0bc32,True
+ses_17659772bffe7hpKPtuSQhQwJo,New session - 2026-06-02T18:44:13.141Z,2026-06-02 18:44,1780425853141,Feature full-stack,0.62,2,15,995,214,0.75,,c601585 262d00a,True
+ses_17659772bffe7hpKPtuSQhQwJo,New session - 2026-06-02T18:44:13.141Z,2026-06-02 18:44,1780425853141,Endpoint API,0.21,1,3,405,2,0.25,,7b4672d,True
+ses_1741b2383ffeuNrw5a1cuQ5C3r,AGENTS.md creation and guidelines for codebase analysis,2026-06-03 05:11,1780463492220,Feature full-stack,3.22,4,71,2768,562,0.74,,4f460dd 9d335c1 0cb607a 7923c80,True
+ses_1741b2383ffeuNrw5a1cuQ5C3r,AGENTS.md creation and guidelines for codebase analysis,2026-06-03 05:11,1780463492220,Documentazione,0.39,2,2,207,194,0.09,,6f5be37 1c51281,True
+ses_1741b2383ffeuNrw5a1cuQ5C3r,AGENTS.md creation and guidelines for codebase analysis,2026-06-03 05:11,1780463492220,Componente e UI frontend,0.1,1,4,59,41,0.02,,325532b,True
+ses_1741b2383ffeuNrw5a1cuQ5C3r,AGENTS.md creation and guidelines for codebase analysis,2026-06-03 05:11,1780463492220,Setup harness agentico,0.67,1,2,692,0,0.15,,9acef1a,True
+ses_170ea565bffeDPwrxkUCRvalpB,"Dashboard issues: email box, logins counter, layout",2026-06-03 20:03,1780517022116,Componente e UI frontend,0.1,2,8,145,61,0.22,,bf2a18f 0a30c2d,True
+ses_170ea565bffeDPwrxkUCRvalpB,"Dashboard issues: email box, logins counter, layout",2026-06-03 20:03,1780517022116,Modulo / servizio backend,0.37,1,25,311,428,0.78,,fb451d1,True
+ses_170bbaf3effeE65wyIQWRPgT4T,Piano Frontend:  FRON END_REMAINING.md fase 14-18 task e test backend/frontend,2026-06-03 20:54,1780520079553,Pagina / schermata frontend,0.21,1,34,399,159,0.27,,dbfe6ad,True
+ses_170bbaf3effeE65wyIQWRPgT4T,Piano Frontend:  FRON END_REMAINING.md fase 14-18 task e test backend/frontend,2026-06-03 20:54,1780520079553,Componente e UI frontend,0.56,2,18,1499,19,0.73,,5aca877 f40ee8d,True
+ses_1708f3abdffejiYRsZs220ZOI2,"Gestione avanzata utenti admin: inviti, password, reset, permessi",2026-06-03 21:43,1780522992962,Endpoint API,0.38,1,10,1048,8,0.48,,1a56d82,True
+ses_1708f3abdffejiYRsZs220ZOI2,"Gestione avanzata utenti admin: inviti, password, reset, permessi",2026-06-03 21:43,1780522992962,Modulo / servizio backend,0.41,1,7,1102,52,0.52,,f1779e7,True
+ses_17059a5dfffeZZpDkZE3v3kwUd,Italian Admin User Features Plan progress overview,2026-06-03 22:41,1780526504480,Endpoint API,0.43,2,13,1218,24,0.46,,1d38c1f 302dba4,True
+ses_17059a5dfffeZZpDkZE3v3kwUd,Italian Admin User Features Plan progress overview,2026-06-03 22:41,1780526504480,Sicurezza e conformità,0.28,1,10,798,6,0.3,,bef4c99,True
+ses_17059a5dfffeZZpDkZE3v3kwUd,Italian Admin User Features Plan progress overview,2026-06-03 22:41,1780526504480,Feature full-stack,0.23,2,6,649,21,0.25,,16b7311 dda918b,True
+ses_16f120056ffejgxCSbLGHv484R,Gestire secret hardcoded in test,2026-06-04 04:39,1780547977129,Modulo / servizio backend,1.4,2,24,1839,144,0.61,,65e28d0 4a89c13,True
+ses_16f120056ffejgxCSbLGHv484R,Gestire secret hardcoded in test,2026-06-04 04:39,1780547977129,Test e QA,0.14,3,8,74,120,0.06,,887761b 1419f68 b41c7fc,True
+ses_16f120056ffejgxCSbLGHv484R,Gestire secret hardcoded in test,2026-06-04 04:39,1780547977129,Setup harness agentico,0.06,2,1,78,0,0.02,,828dccc c5b9f73,True
+ses_16f120056ffejgxCSbLGHv484R,Gestire secret hardcoded in test,2026-06-04 04:39,1780547977129,Sicurezza e conformità,0.53,1,7,731,13,0.23,,8b54fc3,True
+ses_16f120056ffejgxCSbLGHv484R,Gestire secret hardcoded in test,2026-06-04 04:39,1780547977129,Componente e UI frontend,0.07,1,2,92,12,0.03,,b5026f5,True
+ses_16f120056ffejgxCSbLGHv484R,Gestire secret hardcoded in test,2026-06-04 04:39,1780547977129,Attività mista,0.11,1,3,154,0,0.05,,517fac4,True
+ses_16e387eb7ffeYmEOe4Qb3ef2Bs,Risoluzione VAPT-001: token in localStorage,2026-06-04 08:37,1780562231624,Feature full-stack,1.75,2,22,976,809,0.65,,08f2de5 00a2fdd,True
+ses_16e387eb7ffeYmEOe4Qb3ef2Bs,Risoluzione VAPT-001: token in localStorage,2026-06-04 08:37,1780562231624,Componente e UI frontend,0.03,1,1,25,2,0.01,,7b09231,True
+ses_16e387eb7ffeYmEOe4Qb3ef2Bs,Risoluzione VAPT-001: token in localStorage,2026-06-04 08:37,1780562231624,Modulo / servizio backend,0.91,4,18,564,239,0.34,,278a747 4d37aca 086051d a52a99f,True
+ses_16c80fdfcffe23O1j05B6upZqw,"CORS blocca login: fetch su 8000, backend su 8001",2026-06-04 16:37,1780591034883,Modulo / servizio backend,0.1,1,4,56,5,0.18,,e51e9d9,True
+ses_16c80fdfcffe23O1j05B6upZqw,"CORS blocca login: fetch su 8000, backend su 8001",2026-06-04 16:37,1780591034883,Feature full-stack,0.47,1,11,212,69,0.82,,7c3cd1c,True
+ses_16c0621dfffeBdZsu1udUWJEhT,Proseguire analisi VAPT_RESULTS,2026-06-04 18:51,1780599086624,Attività mista,0.12,3,3,116,3,0.16,,104a024 f44e9bf 535ae1f,True
+ses_16c0621dfffeBdZsu1udUWJEhT,Proseguire analisi VAPT_RESULTS,2026-06-04 18:51,1780599086624,Modulo / servizio backend,0.63,1,16,501,104,0.84,,ba7c5e7,True
+ses_16bb58baaffebn4lPDTZZPzHGT,Linee guida test anti-regressione in AGENTS.md,2026-06-04 20:19,1780604367957,Attività mista,0.04,2,1,7,7,0.05,,2ea5f4a 8ba5d54,True
+ses_16bb58baaffebn4lPDTZZPzHGT,Linee guida test anti-regressione in AGENTS.md,2026-06-04 20:19,1780604367957,Modulo / servizio backend,0.85,1,3,274,9,0.95,,d9c9659,True
+ses_16b9486e7ffe4mjEenPsGCHFI8,Continuare a lavorare su VAPT_RESULTS,2026-06-04 20:55,1780606531864,Modulo / servizio backend,0.58,1,3,335,8,1.0,,7b7b28a,True
+ses_16b4069e0ffeYlZe7AInDNpm69,New session - 2026-06-04T22:27:24.319Z,2026-06-04 22:27,1780612044319,Test e QA,0.86,1,11,183,219,1.0,,6f55dd8,True
+ses_167c999b4ffepPvnvmVuV8nI7W,Sistemare VAPT_RESULTS dal primo disponibile,2026-06-05 14:36,1780670162507,Feature full-stack,4.48,4,32,1801,228,0.7,,7ba5af0 748c0d1 ffc7d77 d0f243d,True
+ses_167c999b4ffepPvnvmVuV8nI7W,Sistemare VAPT_RESULTS dal primo disponibile,2026-06-05 14:36,1780670162507,Componente e UI frontend,0.05,1,1,5,18,0.01,,aa850ad,True
+ses_167c999b4ffepPvnvmVuV8nI7W,Sistemare VAPT_RESULTS dal primo disponibile,2026-06-05 14:36,1780670162507,Modulo / servizio backend,1.84,2,13,733,71,0.29,,976a4c2 17abff0,True
+ses_16494397cffelK87bPo7idDBGT,Errore OAuth2: client_id e redirect_uri mancanti,2026-06-06 05:33,1780723992195,Documentazione,0.51,4,3,101,48,0.17,,3e01e37 f26af6a bbedf56 238927b,True
+ses_16494397cffelK87bPo7idDBGT,Errore OAuth2: client_id e redirect_uri mancanti,2026-06-06 05:33,1780723992195,Feature full-stack,2.54,5,27,604,137,0.82,,86944b9 f1557bd 3889545 9e142dc 150721a,True
+ses_16494397cffelK87bPo7idDBGT,Errore OAuth2: client_id e redirect_uri mancanti,2026-06-06 05:33,1780723992195,Componente e UI frontend,0.04,1,1,10,1,0.01,,6f29abe,True
+ses_161c8aca5ffewzUfWUEhlXL1mX,Revoca sessione non funziona su /sessions,2026-06-06 18:34,1780770886490,Bug fix,0.02,1,2,2,2,0.06,,ddc1801,True
+ses_161c8aca5ffewzUfWUEhlXL1mX,Revoca sessione non funziona su /sessions,2026-06-06 18:34,1780770886490,Feature full-stack,0.33,1,3,58,0,0.94,,952a496,True
+ses_1406a2f25ffeqIaFxVhwxHT6En,Assessment conformità OAuth2 e OIDC,2026-06-13 06:05,1781330727130,Documentazione,0.25,1,4,1481,13,1.0,,1ee1f43,True
+ses_13fe21a41ffe23DmAP5EZj5FbS,Link onboarding non funzionanti (localhost),2026-06-13 08:34,1781339645374,Componente e UI frontend,0.04,1,3,54,13,0.06,,81c34ce,True
+ses_13fe21a41ffe23DmAP5EZj5FbS,Link onboarding non funzionanti (localhost),2026-06-13 08:34,1781339645374,Modulo / servizio backend,0.65,1,21,919,184,0.94,,de9548c,True
+ses_13fae01b3ffeNqQoVfrfYTVRgX,Completare VAPT HIGH con fix e test,2026-06-13 09:30,1781343059532,Bug fix,0.09,6,5,51,36,0.07,,f31fac1 4800957 31be48b 80f1019 ed4194f 5c604a6,True
+ses_13fae01b3ffeNqQoVfrfYTVRgX,Completare VAPT HIGH con fix e test,2026-06-13 09:30,1781343059532,Modulo / servizio backend,1.19,2,12,1133,40,0.93,,55f7efb 408d5f6,True
+ses_13d76924bffekw2tPmWjsBotqr,# VAPT Results - High Priority Remediation Plan,2026-06-13 19:50,1781380246965,Refactor,1.14,2,16,354,247,0.54,,adba2d1 f735782,True
+ses_13d76924bffekw2tPmWjsBotqr,# VAPT Results - High Priority Remediation Plan,2026-06-13 19:50,1781380246965,Test e QA,0.06,1,8,17,13,0.03,,bb11285,True
+ses_13d76924bffekw2tPmWjsBotqr,# VAPT Results - High Priority Remediation Plan,2026-06-13 19:50,1781380246965,Sicurezza e conformità,0.88,3,14,336,127,0.41,,ca56834 2c3e989 47affd6,True
+ses_13d76924bffekw2tPmWjsBotqr,# VAPT Results - High Priority Remediation Plan,2026-06-13 19:50,1781380246965,Bug fix,0.05,1,2,15,13,0.02,,d4d6ff3,True
+ses_13cd36273ffeDtHU6608Qr8vaP,Ruff lint errors in authglow API,2026-06-13 22:49,1781390941580,Dipendenze e tooling,0.66,1,1,1271,1068,0.78,,2a4ca9c,True
+ses_13cd36273ffeDtHU6608Qr8vaP,Ruff lint errors in authglow API,2026-06-13 22:49,1781390941580,Refactor,0.19,2,38,243,178,0.22,,2d73351 47a57f0,True
+ses_13b6d6ec5ffefREM1w9whg3aE6,Plan mypy type error fixes,2026-06-14 05:20,1781414400314,Refactor,0.39,1,15,63,40,1.0,,a1882d1,True
+ses_13b4eb576ffeZRyw9P6to1vpVv,OAuth2/OIDC conformance remediation plan,2026-06-14 05:53,1781416413833,Refactor,2.27,4,35,1183,545,0.98,,00fb80f 843565e 13a0e24 0bb22c4,True
+ses_13b4eb576ffeZRyw9P6to1vpVv,OAuth2/OIDC conformance remediation plan,2026-06-14 05:53,1781416413833,Documentazione,0.04,1,1,15,13,0.02,,27df1ed,True
+ses_1364d28d4ffenmGbuTiOaetYXA,Errore verifica email link scaduto,2026-06-15 05:13,1781500401451,Dipendenze e tooling,0.03,2,4,18,7,0.03,,4e13861 fcf2bca,True
+ses_1364d28d4ffenmGbuTiOaetYXA,Errore verifica email link scaduto,2026-06-15 05:13,1781500401451,Refactor,0.84,1,20,556,190,0.97,,e7de5dd,True
+ses_1364d28d4ffenmGbuTiOaetYXA,Errore verifica email link scaduto,2026-06-15 05:13,1781500401451,Attività mista,0.0,2,1,1,1,0.0,,39bcd61 f49eff3,True
+ses_13617e13bffe7YXxnpRJwOaCzh,Vite import path resolution failure,2026-06-15 06:11,1781503893188,Dipendenze e tooling,0.82,5,4,73,40,0.88,,37aada8 e4ab57d 21e302b aada93e 72679f0,True
+ses_13617e13bffe7YXxnpRJwOaCzh,Vite import path resolution failure,2026-06-15 06:11,1781503893188,Test e QA,0.12,1,1,12,4,0.12,,971eb01,True
+ses_126d12df6ffeyJom9o4rfjOuwH,Workstream R: JWKS status disclosure,2026-06-18 05:23,1781760184841,Dipendenze e tooling,0.09,1,1,24,22,0.03,,b07781e,True
+ses_126d12df6ffeyJom9o4rfjOuwH,Workstream R: JWKS status disclosure,2026-06-18 05:23,1781760184841,Refactor,2.82,1,48,5321,1626,0.97,,e6ac05b,True
+ses_11e2ed5b1ffeZr7Oac5ocOlyds,Verifica gestione frontend OAuth/OIDC,2026-06-19 21:37,1781905041998,Feature full-stack,0.88,1,40,2669,68,1.0,,8a7151f,True
+ses_11c8854e7ffeGwjTfZHxhKzecb,Verifica affermazioni su storage backend JWT,2026-06-20 05:18,1781932731160,Documentazione,0.4,1,1,544,0,0.27,,9ce176f,True
+ses_11c8854e7ffeGwjTfZHxhKzecb,Verifica affermazioni su storage backend JWT,2026-06-20 05:18,1781932731160,Attività mista,1.11,1,356,1777,89328,0.73,,498be2e,True
+ses_11c0351feffegcK1QMWPJwUP3o,Primo punto PERFORMANCE_OPTIMIZATION_PLAN.md,2026-06-20 07:44,1781941448193,Documentazione,0.02,1,1,13,5,0.01,,59d5288,True
+ses_11c0351feffegcK1QMWPJwUP3o,Primo punto PERFORMANCE_OPTIMIZATION_PLAN.md,2026-06-20 07:44,1781941448193,Test e QA,0.09,1,1,48,32,0.04,,15a2c69,True
+ses_11c0351feffegcK1QMWPJwUP3o,Primo punto PERFORMANCE_OPTIMIZATION_PLAN.md,2026-06-20 07:44,1781941448193,Performance,0.58,2,23,443,67,0.25,,d0bfcb7 3f53ba4,True
+ses_11c0351feffegcK1QMWPJwUP3o,Primo punto PERFORMANCE_OPTIMIZATION_PLAN.md,2026-06-20 07:44,1781941448193,Modulo / servizio backend,1.62,2,27,1256,182,0.7,,b706ed3 2b0e006,True
+ses_0f8559707ffeCRvDyQjjb9x2st,Piano CONFORMANCE: implementazione disciplinata,2026-06-27 06:00,1782540036344,Documentazione,0.21,1,10,1332,2,1.0,,e04a384,True
+ses_0f849537cffefOBDI6gaAwxzT4,Implementazione piano CONFORMANCE,2026-06-27 06:14,1782540840067,Modulo / servizio backend,0.77,1,15,2185,8,0.5,,f7c0100,True
+ses_0f849537cffefOBDI6gaAwxzT4,Implementazione piano CONFORMANCE,2026-06-27 06:14,1782540840067,Endpoint API,0.77,1,15,3008,80,0.5,,034bac1,True
+ses_0f6b36c29ffe1SVLmA0FFp0z7u,Performance plan implementer skill,2026-06-27 13:37,1782567441366,Documentazione,0.14,1,1,10,9,1.0,,a56a952,True
+ses_0f346c39fffepwFjcZxAF6jDuY,Rimozione dipendenze da piano performance,2026-06-28 05:34,1782624894048,Modulo / servizio backend,3.66,5,37,1809,752,0.84,,e2c8884 88fa81e 42d3e1b 129964d bb77f28,True
+ses_0f346c39fffepwFjcZxAF6jDuY,Rimozione dipendenze da piano performance,2026-06-28 05:34,1782624894048,Documentazione,0.71,3,2,115,382,0.16,,28a551b 22f5436 ff3f372,True
+ses_0f21d2f35ffe0RrmXGrAGaqoWm,Continua piano VAPT,2026-06-28 10:59,1782644396234,Sicurezza e conformità,1.3,5,29,2697,108,0.83,"VAPT-039,VAPT-040,VAPT-041,VAPT-046",3e096e9 8dd46b4 b0e7f7e 5a43f8a 2371d8b,True
+ses_0f21d2f35ffe0RrmXGrAGaqoWm,Continua piano VAPT,2026-06-28 10:59,1782644396234,Modulo / servizio backend,0.27,1,12,574,11,0.17,,3055416,True
+ses_0d5fcf91bffexwpQUJdHS5seTy,Assessment conformità OAuth2/OIDC e API key,2026-07-03 22:04,1783116269284,Test e QA,1.85,3,11,457,9,0.34,,73c2b4f 4878de2 2567b95,True
+ses_0d5fcf91bffexwpQUJdHS5seTy,Assessment conformità OAuth2/OIDC e API key,2026-07-03 22:04,1783116269284,Componente e UI frontend,0.05,1,2,6,6,0.01,,2431564,True
+ses_0d5fcf91bffexwpQUJdHS5seTy,Assessment conformità OAuth2/OIDC e API key,2026-07-03 22:04,1783116269284,Attività mista,0.14,1,1,0,36,0.03,,9af2f36,True
+ses_0d5fcf91bffexwpQUJdHS5seTy,Assessment conformità OAuth2/OIDC e API key,2026-07-03 22:04,1783116269284,Bug fix,3.47,1,10,828,47,0.63,,dffc051,True
+ses_0d4aebf67ffe0gVInZG1b71vvC,Gestione claim JWT in OIDC/OAuth2,2026-07-04 04:09,1783138173080,Endpoint API,4.78,1,50,9613,187,1.0,,0281d20,True
+ses_07eae80efffef11w7uqn55zjXT,Errore di deploy: secret_key mancante,2026-07-20 20:57,1784581029648,Documentazione,0.12,1,3,13,226,0.81,,94cad6d,True
+ses_07eae80efffef11w7uqn55zjXT,Errore di deploy: secret_key mancante,2026-07-20 20:57,1784581029648,Modulo / servizio backend,0.03,1,3,55,1,0.19,,89b2ea1,True
+ses_07ea1dbe9ffehgRdMPujG9iOO2,Chiamare API con secret key del backend,2026-07-20 21:10,1784581858326,Feature full-stack,0.38,1,102,408,431,0.2,,657e627,True
+ses_07ea1dbe9ffehgRdMPujG9iOO2,Chiamare API con secret key del backend,2026-07-20 21:10,1784581858326,Dipendenze e tooling,0.76,15,3,1140,920,0.4,,ecec476 2ef872c e688947 3059547 fd2d51e 40551c7 b78cdf3 922468d 56ccae5 db06b18 66cce9c edaf607 e632245 5793469 84f60df,True
+ses_07ea1dbe9ffehgRdMPujG9iOO2,Chiamare API con secret key del backend,2026-07-20 21:10,1784581858326,Componente e UI frontend,0.67,1,78,6,14609,0.35,,94e0a69,True
+ses_07ea1dbe9ffehgRdMPujG9iOO2,Chiamare API con secret key del backend,2026-07-20 21:10,1784581858326,Documentazione,0.1,1,3,218,8,0.05,,9d7fa42,True
+ses_069e5aceeffeKaNlFOvaZfk54U,Verifica piani sviluppo da terminare,2026-07-24 21:48,1784929735441,Attività mista,0.24,1,5,240,1,1.0,,9d6be3b,True
+ses_0436913beffeTaSD6EFxZuMugE,Cambio password frontend bloccato in attesa,2026-08-01 09:10,1785575435329,Feature full-stack,0.62,1,39,2837,2102,1.0,,3756236,True
+ses_03e61c449ffe5R1pZ03NBaDpPo,Aggiornare file .md in root per riflettere il progetto,2026-08-02 08:36,1785659800502,Documentazione,0.65,3,17,1518,523,0.58,,445b4c9 b9c5348 8e4148f,True
+ses_03e61c449ffe5R1pZ03NBaDpPo,Aggiornare file .md in root per riflettere il progetto,2026-08-02 08:36,1785659800502,Refactor,0.48,1,33,1298,2199,0.42,,62d938c,True
+ses_03ddbe2d9ffeW7ilhlJVAyf5rb,Deploy unico e porta unica per app frontend+backend,2026-08-02 11:02,1785668574502,Ambienti e CI/CD,1.29,3,7,272,3,0.96,,44199ea 164177a 66b9654,True
+ses_03ddbe2d9ffeW7ilhlJVAyf5rb,Deploy unico e porta unica per app frontend+backend,2026-08-02 11:02,1785668574502,Documentazione,0.05,1,1,3,7,0.04,,ad24520,True
+ses_03a018dbbffepWxeR9IeU8S14j,Pytest fallite: router oauth2_advanced e rate limit 429,2026-08-03 05:00,1785733214788,Test e QA,0.67,2,5,31,60,1.0,,73bd4af adaf9d3,True
+ses_039da8569ffeNVyPcrqYmd1QAI,New session - 2026-08-03T05:42:52.822Z,2026-08-03 05:42,1785735772822,Documentazione,0.12,2,1,3,98,0.06,,0d98589 949874f,True
+ses_039da8569ffeNVyPcrqYmd1QAI,New session - 2026-08-03T05:42:52.822Z,2026-08-03 05:42,1785735772822,Bug fix,0.01,2,1,4,2,0.0,,2ad2c16 70882f1,True
+ses_039da8569ffeNVyPcrqYmd1QAI,New session - 2026-08-03T05:42:52.822Z,2026-08-03 05:42,1785735772822,Test e QA,0.09,5,4,33,43,0.05,,02fd177 446a4ec 776425d d99f2e4 748a7c7,True
+ses_039da8569ffeNVyPcrqYmd1QAI,New session - 2026-08-03T05:42:52.822Z,2026-08-03 05:42,1785735772822,Componente e UI frontend,1.71,1,16,2512,3197,0.89,,0be475c,True
+ses_01594cdc4ffeIvxv09O7ZbMbAn,Scelta di una cache custom rispetto a un framework di mercato,2026-08-10 06:45,1786344321595,Feature full-stack,0.35,1,8,152,115,0.22,,a164043,True
+ses_01594cdc4ffeIvxv09O7ZbMbAn,Scelta di una cache custom rispetto a un framework di mercato,2026-08-10 06:45,1786344321595,Modulo / servizio backend,1.29,2,22,676,294,0.78,,3d7deaf d035978,True
+ses_0005a50e4ffeUJaTEs13bfLQvR,New session - 2026-08-14T09:41:16.187Z,2026-08-14 09:41,1786700476187,Sicurezza e conformità,1.06,1,35,452,704,0.39,,1718105,True
+ses_0005a50e4ffeUJaTEs13bfLQvR,New session - 2026-08-14T09:41:16.187Z,2026-08-14 09:41,1786700476187,Pagina / schermata frontend,0.26,1,12,260,28,0.1,,0965d2a,True
+ses_0005a50e4ffeUJaTEs13bfLQvR,New session - 2026-08-14T09:41:16.187Z,2026-08-14 09:41,1786700476187,Documentazione,0.42,1,9,455,0,0.15,,e9012e2,True
+ses_0005a50e4ffeUJaTEs13bfLQvR,New session - 2026-08-14T09:41:16.187Z,2026-08-14 09:41,1786700476187,Componente e UI frontend,0.71,1,14,701,75,0.26,,a81c292,True
+ses_0005a50e4ffeUJaTEs13bfLQvR,New session - 2026-08-14T09:41:16.187Z,2026-08-14 09:41,1786700476187,Feature full-stack,0.26,1,9,227,51,0.09,,2c3743e,True
+ses_fe91325c1ffe6a22U3sDZRYQEm,New session - 2026-08-18T22:10:16.254Z,2026-08-18 22:10,1787091016254,Feature full-stack,1.03,1,11,676,40,0.66,,ab60edb,True
+ses_fe91325c1ffe6a22U3sDZRYQEm,New session - 2026-08-18T22:10:16.254Z,2026-08-18 22:10,1787091016254,Endpoint API,0.53,1,10,352,17,0.34,,072bf6f,True
+ses_fe739c4ffffeDka8tu86hxW2b5,New session - 2026-08-19T06:47:19.552Z,2026-08-19 06:47,1787122039552,Documentazione,0.1,1,3,5,4,0.26,,9164919,True
+ses_fe739c4ffffeDka8tu86hxW2b5,New session - 2026-08-19T06:47:19.552Z,2026-08-19 06:47,1787122039552,Feature full-stack,0.3,1,4,19,7,0.74,,c3cf7a1,True
+ses_fe720c347ffeZsr0K4j71hRmV6,New session - 2026-08-19T07:14:38.392Z,2026-08-19 07:14,1787123678392,Feature full-stack,2.23,3,32,960,60,0.9,,695aec6 04ae407 ecd51f9,True
+ses_fe720c347ffeZsr0K4j71hRmV6,New session - 2026-08-19T07:14:38.392Z,2026-08-19 07:14,1787123678392,Componente e UI frontend,0.26,3,9,105,14,0.1,,06c1d45 9e86941 9657529,True
+ses_fc88dc0f9ffe5MmMYtvrkKdTp1,Analisi copertura funzionalità frontend,2026-08-25 05:43,1787636629254,Documentazione,0.64,3,5,35,415,0.09,,9d83aeb 2a9dbb5 77ca83b,True
+ses_fc88dc0f9ffe5MmMYtvrkKdTp1,Analisi copertura funzionalità frontend,2026-08-25 05:43,1787636629254,Endpoint API,4.26,2,56,4841,312,0.57,,13eaac4 3e895f1,True
+ses_fc88dc0f9ffe5MmMYtvrkKdTp1,Analisi copertura funzionalità frontend,2026-08-25 05:43,1787636629254,Modulo / servizio backend,0.37,1,10,106,154,0.05,,1abd0f7,True
+ses_fc88dc0f9ffe5MmMYtvrkKdTp1,Analisi copertura funzionalità frontend,2026-08-25 05:43,1787636629254,Componente e UI frontend,1.69,4,17,1071,116,0.23,,e8ea956 3ccccf7 d907c06 b0ae71b,True
+ses_fc88dc0f9ffe5MmMYtvrkKdTp1,Analisi copertura funzionalità frontend,2026-08-25 05:43,1787636629254,Feature full-stack,0.52,1,5,355,9,0.07,,e5c4fcd,True
+ses_fc31c69b7ffevAjdbFEfhNE4aq,Webhook URL validation missing in admin,2026-08-26 07:05,1787727943240,Feature full-stack,1.06,2,21,414,62,0.42,,3a1bff8 a0f300f,True
+ses_fc31c69b7ffevAjdbFEfhNE4aq,Webhook URL validation missing in admin,2026-08-26 07:05,1787727943240,Modulo / servizio backend,1.49,2,12,610,58,0.58,,c3b6254 d4e6b7f,True
+ses_fbe62853fffe2kS5JhffeqfXDM,OAuth2/OIDC logout URI nei client webapp,2026-08-27 05:07,1787807234752,Feature full-stack,0.4,1,4,55,15,1.0,,b33d35d,True
+ses_fbd775969ffek7hcFSjjIWPZFU,Sostituzione immagini README 01-04.png,2026-08-27 09:24,1787822646934,Bug fix,0.35,1,4,65,8,0.77,,d2a5979,True
+ses_fbd775969ffek7hcFSjjIWPZFU,Sostituzione immagini README 01-04.png,2026-08-27 09:24,1787822646934,Documentazione,0.07,2,1,12,2,0.15,,9e8e20f 5271cef,True
+ses_fbd775969ffek7hcFSjjIWPZFU,Sostituzione immagini README 01-04.png,2026-08-27 09:24,1787822646934,Sicurezza e conformità,0.04,1,7,6,2,0.08,,2cb594b,True
+ses_fb079bbb2ffempLOwoUuY18lCl,Framework CSS del frontend,2026-08-29 21:56,1788040594509,Componente e UI frontend,6.76,2,19,733,171,1.0,,1480a5f 2e2093d,True
+ses_fa96e635cffe9Y2R1hRe7ZjvdH,Risoluzione bug abilitazione e wizard MFA,2026-08-31 06:46,1788158778531,Feature full-stack,4.1,1,20,2819,108,0.85,,af2684e,True
+ses_fa96e635cffe9Y2R1hRe7ZjvdH,Risoluzione bug abilitazione e wizard MFA,2026-08-31 06:46,1788158778531,Componente e UI frontend,0.71,1,8,235,25,0.15,,65eafeb,True
+ses_fa646cb6fffexlfJnqF4v4PXed,Rate limits admin page con persistenza,2026-08-31 21:28,1788211704976,Test e QA,0.08,1,1,66,0,0.04,,776a4ba,True
+ses_fa646cb6fffexlfJnqF4v4PXed,Rate limits admin page con persistenza,2026-08-31 21:28,1788211704976,Endpoint API,1.77,1,23,2870,75,0.96,,6b5758f,True
+ses_fa46f5683ffetoVWAFBESUGUvK,Funzionamento rotazione automatica chiavi JWT,2026-09-01 06:03,1788242602364,Sicurezza e conformità,0.16,1,2,98,0,0.06,,891221b,True
+ses_fa46f5683ffetoVWAFBESUGUvK,Funzionamento rotazione automatica chiavi JWT,2026-09-01 06:03,1788242602364,Modulo / servizio backend,2.65,5,33,1275,308,0.94,,46fcf05 eb26675 e5c2b3b 28866c0 b312639,True
+ses_f9a56dd52ffey7wsvDhm6zqot9,Assessment supporto SAML frontend e backend,2026-09-03 05:06,1788411978413,Documentazione,1.0,1,3,522,28,0.97,,6aaf8b1,True
+ses_f9a56dd52ffey7wsvDhm6zqot9,Assessment supporto SAML frontend e backend,2026-09-03 05:06,1788411978413,Test e QA,0.03,1,1,9,9,0.03,,9f26aa9,True
+ses_f9a0df5faffezZF9cY1Yu8sPHi,Piano readiness produzione PRODUCTION_READINESS_PLAN,2026-09-03 06:25,1788416756229,Sicurezza e conformità,1.02,1,27,1201,139,0.46,,b55e189,True
+ses_f9a0df5faffezZF9cY1Yu8sPHi,Piano readiness produzione PRODUCTION_READINESS_PLAN,2026-09-03 06:25,1788416756229,Modulo / servizio backend,0.06,1,3,84,0,0.03,,3911bd4,True
+ses_f9a0df5faffezZF9cY1Yu8sPHi,Piano readiness produzione PRODUCTION_READINESS_PLAN,2026-09-03 06:25,1788416756229,Documentazione,1.14,1,5,1631,0,0.51,,2682b20,True
+ses_f97fc3528ffetrpvSf82We8zYj,CSP blocca QR code MFA in produzione,2026-09-03 16:04,1788451474135,Performance,0.17,1,3,56,3,0.54,,2fc749f,True
+ses_f97fc3528ffetrpvSf82We8zYj,CSP blocca QR code MFA in produzione,2026-09-03 16:04,1788451474135,Sicurezza e conformità,0.14,1,4,47,3,0.46,,3c71733,True
+ses_f97487e52ffefhRfyECtHzCr7w,Revisione tema light mode UI,2026-09-03 19:20,1788463251885,Componente e UI frontend,0.56,1,52,190,153,1.0,,d9bc31c,True
+ses_f96832fb0ffexpVL5E90p7BVqC,Tema non persiste dopo login,2026-09-03 22:56,1788476182607,Documentazione,1.21,1,1,1124,0,0.65,,1ad68ee,True
+ses_f96832fb0ffexpVL5E90p7BVqC,Tema non persiste dopo login,2026-09-03 22:56,1788476182607,Componente e UI frontend,0.23,3,9,156,57,0.12,,43919b5 8f888b8 2f440eb,True
+ses_f96832fb0ffexpVL5E90p7BVqC,Tema non persiste dopo login,2026-09-03 22:56,1788476182607,Endpoint API,0.42,1,9,245,142,0.22,,5f882c7,True
+ses_f913a9272ffedjORaoWom1Yc15,Guida creazione client OAuth nell’admin console,2026-09-04 23:33,1788564827533,Componente e UI frontend,3.49,2,1,945,103,1.0,,9b46a61 dfe1d30,True
+ses_f8f557264ffe4bThUMBGuWnbCk,Migliorare audit per tracciare le azioni utenti,2026-09-05 08:23,1788596620699,Bug fix,2.47,6,14,490,171,0.17,,1f26420 f6bad0b 7c19404 a3ee4aa b80132d ff43825,True
+ses_f8f557264ffe4bThUMBGuWnbCk,Migliorare audit per tracciare le azioni utenti,2026-09-05 08:23,1788596620699,Test e QA,0.93,3,4,167,82,0.07,,48c2cd6 8099174 0f29405,True
+ses_f8f557264ffe4bThUMBGuWnbCk,Migliorare audit per tracciare le azioni utenti,2026-09-05 08:23,1788596620699,Documentazione,1.72,3,4,447,15,0.12,,43a84f6 e3dda1f f97cb10,True
+ses_f8f557264ffe4bThUMBGuWnbCk,Migliorare audit per tracciare le azioni utenti,2026-09-05 08:23,1788596620699,Modulo / servizio backend,8.92,6,24,2688,213,0.63,,e88c027 cc8658c e232e2d f3278ce 2b439de 3bb6ea3,True
+ses_f8f557264ffe4bThUMBGuWnbCk,Migliorare audit per tracciare le azioni utenti,2026-09-05 08:23,1788596620699,Sicurezza e conformità,0.21,1,2,50,5,0.01,,caeb856,True
+ses_f806836f1ffenrLS96vJots4a3,Debug codici MFA non validi,2026-09-08 05:57,1788847048974,Attività mista,0.0,1,1,2,0,0.0,,708817a,True
+ses_f806836f1ffenrLS96vJots4a3,Debug codici MFA non validi,2026-09-08 05:57,1788847048974,Modulo / servizio backend,1.54,1,8,660,41,1.0,,3c1977e,True
+ses_f7615fe0effeN6scze7ygI5nyu,Implementazione phone verification OIDC plugin Infobip,2026-09-10 06:03,1789020209649,Endpoint API,1.52,1,34,2175,16,1.0,,fa2461e,True
+ses_f758af287ffelFcNb5nRVwp02Q,Candidati plugin: repositories e backend storage config-driven,2026-09-10 08:35,1789029322104,Modulo / servizio backend,1.2,3,16,1268,669,0.99,,efe672c d4b14b0 2d1c49f,True
+ses_f758af287ffelFcNb5nRVwp02Q,Candidati plugin: repositories e backend storage config-driven,2026-09-10 08:35,1789029322104,Bug fix,0.01,1,2,11,4,0.01,,5f7ffac,True
+ses_f758af287ffelFcNb5nRVwp02Q,Candidati plugin: repositories e backend storage config-driven,2026-09-10 08:35,1789029322104,Documentazione,0.0,1,1,2,0,0.0,,d61e82c,True
+ses_f74a08b2effeJqmTiZwhGam2DB,Fix error TS2322 and VITE_* env types,2026-09-10 12:51,1789044683985,Pagina / schermata frontend,0.36,1,14,482,254,1.0,,17c6dc3,True
+ses_f746d8671ffeBFk1UVShwNw9Zc,Riordino documentazione .md: naming e piani passati/aperti,2026-09-10 13:47,1789048027534,Documentazione,0.3,2,34,247,816,1.0,,8786dd2 0c80577,True
+ses_f7453820bffe8I51dZpshqN7eU,Assessment compliance OAuth2/OIDC e anomalie app,2026-09-10 14:15,1789049732596,Setup harness agentico,0.03,1,2,22,9,0.07,,d5c5eb0,True
+ses_f7453820bffe8I51dZpshqN7eU,Assessment compliance OAuth2/OIDC e anomalie app,2026-09-10 14:15,1789049732596,Documentazione,0.35,1,1,407,0,0.93,,8ecaa39,True
+ses_f72f16e00ffeuZkTcfqaMv9Hkl,Aggiornamento librerie frontend all'ultima versione,2026-09-10 20:42,1789072937471,Componente e UI frontend,0.39,1,10,728,630,1.0,,b3c93fc,True
+ses_f72db6e2effeVkUenvtfzKcqQO,Aggiornamento librerie frontend,2026-09-10 21:06,1789074379217,Modulo / servizio backend,0.39,1,1,1,0,1.0,,ef54cd8,True
+ses_f72bca510ffesSaIK5IZODUEZ9,VAPT locale con OWASP ZAP,2026-09-10 21:39,1789076396784,Bug fix,0.07,1,4,21,25,0.03,,42ee8f2,True
+ses_f72bca510ffesSaIK5IZODUEZ9,VAPT locale con OWASP ZAP,2026-09-10 21:39,1789076396784,Modulo / servizio backend,2.5,2,28,15666,11,0.97,,f67f3d7 7677c83,True
+ses_f72203dd6ffeYLcGbh4HYJCMru,Badge Codecov per repository GitHub,2026-09-11 00:30,1789086646825,Componente e UI frontend,0.27,2,12,217,3,1.0,,81d6b92 2b2d868,True
+ses_f70c2c598ffeE3I1fKIZQTCKT6,ZAP VAPT Remediation Plan Execution,2026-09-11 06:52,1789109549671,Bug fix,0.56,1,8,322,50,1.0,,e9bd927,True
+ses_f6ddbf04bffeUP7f4hhzCjCN8p,Piano remediation ZAP VAPT per dev locale,2026-09-11 20:23,1789158231988,Documentazione,0.0,2,2,1,2,0.01,,b31896e cb51681,True
+ses_f6ddbf04bffeUP7f4hhzCjCN8p,Piano remediation ZAP VAPT per dev locale,2026-09-11 20:23,1789158231988,Endpoint API,0.37,1,7,264,12,0.51,,717d330,True
+ses_f6ddbf04bffeUP7f4hhzCjCN8p,Piano remediation ZAP VAPT per dev locale,2026-09-11 20:23,1789158231988,Test e QA,0.19,2,3,133,9,0.26,,b955356 576b3de,True
+ses_f6ddbf04bffeUP7f4hhzCjCN8p,Piano remediation ZAP VAPT per dev locale,2026-09-11 20:23,1789158231988,Modulo / servizio backend,0.16,1,4,115,5,0.22,,a692cbd,True
+ses_f6daf1e7effeQtB2LMutng9Psu,Piano compliance OAuth2/OIDC OA-xxx,2026-09-11 21:12,1789161169281,Modulo / servizio backend,1.0,1,8,807,9,1.0,,b37043d,True
+ses_f6b5cf865ffe8IRoRDdfuQ1GFj,Piano compliance OAuth2/OIDC AuthGlow,2026-09-12 08:01,1789200107418,Modulo / servizio backend,1.16,2,14,857,271,0.98,OA-202,b7d16b6 6b9ffc3,True
+ses_f6b5cf865ffe8IRoRDdfuQ1GFj,Piano compliance OAuth2/OIDC AuthGlow,2026-09-12 08:01,1789200107418,Documentazione,0.02,1,1,17,1,0.02,,3d2bf64,True
+ses_f6b1bd652ffeqQLgaZ94Fi01Jg,Piano compliance OAuth2/OIDC: OA-202 OA-203,2026-09-12 09:12,1789204375981,Endpoint API,1.96,1,21,1066,12,0.45,OA-501,8bbf483,True
+ses_f6b1bd652ffeqQLgaZ94Fi01Jg,Piano compliance OAuth2/OIDC: OA-202 OA-203,2026-09-12 09:12,1789204375981,Documentazione,0.75,3,5,406,6,0.17,"OA-206,OA-401,OA-404",daf59c5 911b9d3 9547fb7,True
+ses_f6b1bd652ffeqQLgaZ94Fi01Jg,Piano compliance OAuth2/OIDC: OA-202 OA-203,2026-09-12 09:12,1789204375981,Modulo / servizio backend,1.09,9,14,510,91,0.25,"OA-203,OA-204,OA-205,OA-302,OA-303,OA-304,OA-305,OA-306,OA-403",43a2aaa 07fd85a 6beba1f b1daf89 5ad5e22 e63bba8 e3dcf2f ba7d319 34a0514,True
+ses_f6b1bd652ffeqQLgaZ94Fi01Jg,Piano compliance OAuth2/OIDC: OA-202 OA-203,2026-09-12 09:12,1789204375981,Test e QA,0.42,2,4,224,10,0.1,OA-402,e2481b7 7bf4404,True
+ses_f6b1bd652ffeqQLgaZ94Fi01Jg,Piano compliance OAuth2/OIDC: OA-202 OA-203,2026-09-12 09:12,1789204375981,Feature full-stack,0.1,1,5,25,30,0.02,OA-301,4471ad2,True
+ses_f66b1be08ffe5hg0jW10LTk54I,Piano compliance OAuth2/OIDC e prossimi step,2026-09-13 05:47,1789278437879,Documentazione,1.19,10,14,1441,204,0.78,"OA-502,OA-505,OA-601,OA-602,OA-603,OA-604",9461437 2dcc35c e0f8bd6 e6488e7 5e9a529 d9029ff 22e06ac 8f9ad4a 2ebf3f1 aa205c9,True
+ses_f66b1be08ffe5hg0jW10LTk54I,Piano compliance OAuth2/OIDC e prossimi step,2026-09-13 05:47,1789278437879,Modulo / servizio backend,0.34,4,17,442,26,0.22,"OA-502,OA-503,OA-504",2ee11f8 84044a4 cecca4a 5090571,True
+ses_f62e9d07cffeOrfivGr6kakhjq,Revisione README GitHub user-friendly,2026-09-13 23:24,1789341872003,Documentazione,0.19,1,6,101,5,0.23,,fdbf5d9,True
+ses_f62e9d07cffeOrfivGr6kakhjq,Revisione README GitHub user-friendly,2026-09-13 23:24,1789341872003,Attività mista,0.63,2,19,168,188,0.77,,64d7f95 6ab311d,True
+ses_f62b81878ffeNyw84VvGy1BuGl,Trunk-based Git con branch release e versioni semantiche,2026-09-14 00:18,1789345130375,Documentazione,0.26,3,2,138,6,1.0,,9ab17eb 8862417 5f45300,True
+ses_f62a700c9ffeEH5q8dkSsbf0pY,Primo tag e pianificazione sviluppo app,2026-09-14 00:37,1789346250550,Documentazione,0.35,1,1,5,0,1.0,,c1cdb36,True
+ses_f5e72afe7ffeleatmfV2NDF0Zx,Piani in docs/plans: lettura e pianificazione,2026-09-14 20:13,1789416787992,Bug fix,0.64,1,5,144,15,1.0,,fe2f760,True
+ses_f5e2f7182ffePL11jyel0L4BFP,VAPT plan item triage: select first ID,2026-09-14 21:26,1789421194877,Documentazione,0.21,1,2,111,81,0.64,,2de07f0,True
+ses_f5e2f7182ffePL11jyel0L4BFP,VAPT plan item triage: select first ID,2026-09-14 21:26,1789421194877,Sicurezza e conformità,0.11,1,3,92,15,0.36,VAPT-049,0eb7728,True
+ses_f53e5783dffeBV9np416GxbRYV,New session - 2026-09-16T21:23:34.978Z,2026-09-16 21:23,1789593814978,Test e QA,2.1,8,10,3094,8,0.53,,a856bd6 4741a09 1626d5b 026ab4b a7f3be0 7998f97 3399543 c28bab7,True
+ses_f53e5783dffeBV9np416GxbRYV,New session - 2026-09-16T21:23:34.978Z,2026-09-16 21:23,1789593814978,Bug fix,1.55,5,28,1963,327,0.39,,57ce0c4 b6af081 086bf1e 7bb49e4 42a0135,True
+ses_f53e5783dffeBV9np416GxbRYV,New session - 2026-09-16T21:23:34.978Z,2026-09-16 21:23,1789593814978,Documentazione,0.0,1,1,3,2,0.0,,b418342,True
+ses_f53e5783dffeBV9np416GxbRYV,New session - 2026-09-16T21:23:34.978Z,2026-09-16 21:23,1789593814978,Sicurezza e conformità,0.28,3,5,399,7,0.07,,666b4a1 5ffdb11 ffebf00,True
+ses_f1cf4fb42ffeNYtn8oN3sCnk1u,New session - 2026-09-27T13:25:45.277Z,2026-09-27 13:25,1790515545277,Test e QA,0.7,3,7,0,74,1.0,,48bde66 08c7f99 8b46a18,True
+ses_f17b53a8bffeGXYOMZVy9h8IV1,Errore curl checktool: URL rejected e Bearer,2026-09-28 13:53,1790603609460,Ambienti e CI/CD,0.18,1,54,6147,0,1.0,,a24a4af,True
+ses_f148b8886ffeOF0BtiodoCu5l2,Piano test coverage: item COV-BE-009,2026-09-29 04:37,1790656673657,Documentazione,0.01,2,1,12,11,0.0,,8b770ca 6b9c341,True
+ses_f148b8886ffeOF0BtiodoCu5l2,Piano test coverage: item COV-BE-009,2026-09-29 04:37,1790656673657,Test e QA,1.2,6,31,4388,23,0.66,,26cff80 bcb150f 4fe0630 6f6e80e 252f14d 7cff1b0,True
+ses_f148b8886ffeOF0BtiodoCu5l2,Piano test coverage: item COV-BE-009,2026-09-29 04:37,1790656673657,Componente e UI frontend,0.4,3,4,1177,7,0.22,,a6fe719 f36af7f 9840e3b,True
+ses_f148b8886ffeOF0BtiodoCu5l2,Piano test coverage: item COV-BE-009,2026-09-29 04:37,1790656673657,Bug fix,0.2,2,3,580,9,0.11,,94c2e2f 6eddee3,True
+ses_eff2c9c8dffeGfnJ59Std2fAB3,Working test-coverage-plan.md plan item,2026-10-03 08:13,1791015215986,Test e QA,1.48,14,36,6048,0,0.99,,35d643e 25ba91f c19e81f 6674c37 efdeadf 460eb2d 57dea4a 4f70a4c 8b37cbc 61728e4 389c620 c393f1f a12154e 853d707,True
+ses_eff2c9c8dffeGfnJ59Std2fAB3,Working test-coverage-plan.md plan item,2026-10-03 08:13,1791015215986,Componente e UI frontend,0.0,1,3,12,0,0.0,,6140d0b,True
+ses_eff2c9c8dffeGfnJ59Std2fAB3,Working test-coverage-plan.md plan item,2026-10-03 08:13,1791015215986,Documentazione,0.01,8,3,20,8,0.0,,e037df7 5069d29 5fb889e 9ede6d6 e73b117 af28f86 369b699 7b20609,True
+ses_efa621ccfffeucBLj8srRs88CM,Aggiornare dipendenze backend e frontend,2026-10-04 06:33,1791095595825,Dipendenze e tooling,0.09,4,12,824,858,0.09,,bb94f1d 14335cb 3376dc3 eaa3a91,True
+ses_efa621ccfffeucBLj8srRs88CM,Aggiornare dipendenze backend e frontend,2026-10-04 06:33,1791095595825,Bug fix,0.05,5,8,683,152,0.05,,8909761 0d2cb7b d7ccd40 57f0b87 32844c0,True
+ses_efa621ccfffeucBLj8srRs88CM,Aggiornare dipendenze backend e frontend,2026-10-04 06:33,1791095595825,Test e QA,0.71,31,81,13530,105,0.69,,3ffd18f dffcc43 1baec0b 48a0e16 ee92686 8347cfc 76410a2 6897034 385b4a9 59ed985 69beb0d b33c90d 4039f2b 6452e25 aef9028 41e57d7 c70f3ae 486e092 3909ec7 a0c3aaa d747c29 7016984 9e4b7c3 32a37ec 81a2c83 e96688c ec8111f e5ee255 4c17574 12007b3 6061804,True
+ses_efa621ccfffeucBLj8srRs88CM,Aggiornare dipendenze backend e frontend,2026-10-04 06:33,1791095595825,Componente e UI frontend,0.07,4,7,1189,7,0.06,,0b8fcfd 977a9ac 46f8fca ec41283,True
+ses_efa621ccfffeucBLj8srRs88CM,Aggiornare dipendenze backend e frontend,2026-10-04 06:33,1791095595825,Documentazione,0.0,16,6,51,36,0.0,,a56221a 3cb2506 c1be02c b7a3127 2226e65 431a109 f4d6479 ea2ba7d 865344a 8a165c1 bfe85a9 8a2bc0a 033aaf4 bec2277 b937733 f0e495d,True
+ses_efa621ccfffeucBLj8srRs88CM,Aggiornare dipendenze backend e frontend,2026-10-04 06:33,1791095595825,Ambienti e CI/CD,0.08,1,54,6147,0,0.08,,8b7314f,True
+ses_efa621ccfffeucBLj8srRs88CM,Aggiornare dipendenze backend e frontend,2026-10-04 06:33,1791095595825,Sicurezza e conformità,0.02,3,5,399,7,0.02,,9983c23 1ebba55 795725c,True
+ses_eb1bf5bc8ffeq49IkgyaR62OTD,Creazione agente di code review con controlli prioritari,2026-10-18 09:03,1792314221742,Documentazione,0.37,1,29,474,29,1.0,,afd9920,True
+ses_e4a7bf484ffenv7BWI8PHBHda5,PERF-001 performance fix plan,2026-11-07 10:18,1794046692229,Setup harness agentico,0.17,1,2,260,1,0.44,,8cc42fd,True
+ses_e4a7bf484ffenv7BWI8PHBHda5,PERF-001 performance fix plan,2026-11-07 10:18,1794046692229,Bug fix,0.22,1,5,308,25,0.56,,50d7601,True
+ses_e49ec0f61ffeH8eU2Zh14LOwo8,Implement PERF-002 performance fix,2026-11-07 12:55,1794056122645,Bug fix,0.01,1,1,5,0,0.01,,43b4afb,True
+ses_e49ec0f61ffeH8eU2Zh14LOwo8,Implement PERF-002 performance fix,2026-11-07 12:55,1794056122645,Test e QA,0.14,1,4,44,14,0.07,,65fd9f6,True
+ses_e49ec0f61ffeH8eU2Zh14LOwo8,Implement PERF-002 performance fix,2026-11-07 12:55,1794056122645,Performance,1.73,1,11,606,129,0.92,,52b3353,True
+ses_e487dc70cffex99Lz58n2Ezqmo,Implement PERF-003 performance plan,2026-11-07 19:35,1794080127335,Test e QA,1.39,2,13,1180,24,0.65,PERF-011,fa9f189 32e0213,True
+ses_e487dc70cffex99Lz58n2Ezqmo,Implement PERF-003 performance plan,2026-11-07 19:35,1794080127335,Documentazione,0.0,1,1,2,0,0.0,,82d838b,True
+ses_e487dc70cffex99Lz58n2Ezqmo,Implement PERF-003 performance plan,2026-11-07 19:35,1794080127335,Bug fix,0.56,2,16,442,42,0.26,,04a7625 12a5744,True
+ses_e487dc70cffex99Lz58n2Ezqmo,Implement PERF-003 performance plan,2026-11-07 19:35,1794080127335,Sicurezza e conformità,0.18,1,5,142,11,0.08,VAPT-050,59dfec9,True
+ses_e4759f66bffeQnpiVtB5sMlItd,Perf-012,2026-11-08 00:54,1794099251722,Documentazione,0.0,1,1,1,1,0.0,PERF-012,94fde83,True
+ses_e4759f66bffeQnpiVtB5sMlItd,Perf-012,2026-11-08 00:54,1794099251722,Performance,0.92,1,7,407,74,1.0,PERF-012,4022010,True
+ses_e460a5fcdffeQHSwExLLgBabMV,Repository pronto per agentic AI,2026-11-08 07:00,1794121244734,Documentazione,0.03,1,1,7,6,0.2,PERF-004,25f9b45,True
+ses_e460a5fcdffeQHSwExLLgBabMV,Repository pronto per agentic AI,2026-11-08 07:00,1794121244734,Ambienti e CI/CD,0.12,1,5,50,2,0.8,PERF-004,da18ff3,True
+ses_e46007f1effeXbtFDmrUSXngWR,PERF-004 performance fix plan,2026-11-08 07:11,1794121892174,Documentazione,0.04,1,1,6,5,0.05,PERF-009,42ea7a6,True
+ses_e46007f1effeXbtFDmrUSXngWR,PERF-004 performance fix plan,2026-11-08 07:11,1794121892174,Performance,0.63,1,4,167,27,0.95,PERF-009,3df4b33,True

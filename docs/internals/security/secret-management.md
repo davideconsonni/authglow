@@ -12,8 +12,8 @@ This document defines the secrets policy, rotation procedures, and GitGuardian l
 - **Dynamic Test Keys**: RSA signing keys are generated at test runtime in `backend/tests/conftest.py:_generate_rsa_keys()` inside session-scoped temporary directories.
 - **Template Configuration**: `.env.example` provides canonical templates with placeholder values only.
 - **Automated Scanning**:
-  - Pre-commit `gitleaks` hook (`.pre-commit-config.yaml`) prevents accidental commits containing key material.
-  - Repository-level `.gitguardian.yaml` allowlists test-specific patterns to minimize false-positive alerts.
+  - GitGuardian runs on every pull request and blocks merges on detected secrets; `.gitguardian.yaml` allowlists test-only patterns to keep false positives out of the way.
+  - `backend/tests/.gitleaks.toml` carries the same allowlist for optional local `gitleaks` scans.
 
 ## Generating Secrets for Development
 
@@ -59,8 +59,10 @@ When writing tests:
 
 ## Contributor Setup
 
+The authoritative secret scan runs in CI through GitGuardian on every pull
+request. A local scan is optional:
+
 ```bash
-pip install pre-commit
-pre-commit install
-pre-commit run gitleaks --all-files   # Initial scan
+# Same allowlist as the CI check; scan the working tree
+gitleaks detect --config backend/tests/.gitleaks.toml
 ```
