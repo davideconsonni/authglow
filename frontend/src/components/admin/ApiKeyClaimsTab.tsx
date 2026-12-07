@@ -14,19 +14,7 @@ import {
   BASE_SOURCES,
   USER_FIELD_PICKER,
 } from './claimPolicyConfig'
-
-interface ApiKeyData {
-  key_id: string
-  user_id: string
-  user_email: string
-  name: string
-  description: string | null
-  key_prefix: string
-  scopes: string[]
-  tier: string | null
-  is_active: boolean
-  allowed_ips: string[]
-}
+import type { AdminApiKeyData as ApiKeyData } from '../../types/apiKey'
 
 interface ApiKeyClaimsTabProps {
   keyId: string
