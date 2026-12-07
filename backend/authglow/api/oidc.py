@@ -17,6 +17,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, field_validator
 
+from authglow.api.dependencies import get_oauth2_client_storage
+from authglow.api.oauth_shared import get_audit_service
 from authglow.core.config import Settings, get_settings
 from authglow.core.jwt_singleton import get_jwt_service
 from authglow.core.rate_limit import limiter
@@ -810,8 +812,8 @@ def _validate_redirect_uri(uri: str) -> None:
 async def register_oauth_client(
     request: Request,
     payload: ClientRegistrationRequest,
-    storage: OAuth2ClientStorage = Depends(lambda: OAuth2ClientStorage()),
-    audit_service: AuditService = Depends(lambda: AuditService()),
+    storage: OAuth2ClientStorage = Depends(get_oauth2_client_storage),
+    audit_service: AuditService = Depends(get_audit_service),
 ):
     """OAuth 2.0 Dynamic Client Registration endpoint (RFC 7591).
 
@@ -1118,7 +1120,7 @@ async def _authenticate_client_for_dcr(
 async def get_oauth_client_registration(
     client_id: str,
     request: Request,
-    storage: OAuth2ClientStorage = Depends(lambda: OAuth2ClientStorage()),
+    storage: OAuth2ClientStorage = Depends(get_oauth2_client_storage),
 ):
     """RFC 7592: Read the client's registration.
 
@@ -1135,8 +1137,8 @@ async def update_oauth_client_registration(
     client_id: str,
     request: Request,
     update: OAuth2ClientUpdate,
-    storage: OAuth2ClientStorage = Depends(lambda: OAuth2ClientStorage()),
-    audit_service: AuditService = Depends(lambda: AuditService()),
+    storage: OAuth2ClientStorage = Depends(get_oauth2_client_storage),
+    audit_service: AuditService = Depends(get_audit_service),
 ):
     """RFC 7592: Update the client's registration.
 
@@ -1175,8 +1177,8 @@ async def update_oauth_client_registration(
 async def delete_oauth_client_registration(
     client_id: str,
     request: Request,
-    storage: OAuth2ClientStorage = Depends(lambda: OAuth2ClientStorage()),
-    audit_service: AuditService = Depends(lambda: AuditService()),
+    storage: OAuth2ClientStorage = Depends(get_oauth2_client_storage),
+    audit_service: AuditService = Depends(get_audit_service),
 ):
     """RFC 7592: Delete the client's registration.
 

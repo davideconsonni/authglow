@@ -9,21 +9,20 @@ authenticated either via HTTP Basic (legacy) or ``Authorization: Bearer
 import base64
 import json
 import time
-from contextlib import ExitStack
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import jwt
-import pytest
 from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from authglow.api.dependencies import get_oauth2_client_storage
+from authglow.api.oauth_shared import get_audit_service
+
 
 def _rsa_keypair():
-    return rsa.generate_private_key(
-        public_exponent=65537, key_size=2048, backend=default_backend()
-    )
+    return rsa.generate_private_key(public_exponent=65537, key_size=2048, backend=default_backend())
 
 
 def _jwk_dict(private_key) -> dict:
@@ -83,6 +82,8 @@ def _build_app_and_client(
 
     app = FastAPI()
     app.include_router(router)
+    app.dependency_overrides[get_oauth2_client_storage] = lambda: storage
+    app.dependency_overrides[get_audit_service] = lambda: audit
     from authglow.api.oauth_errors import register_oauth2_error_handler
 
     register_oauth2_error_handler(app)
@@ -107,14 +108,10 @@ class TestDcrManagementBearer:
             jti=f"jti-get-{time.time_ns()}",
         )
         http = TestClient(app)
-        with (
-            patch("authglow.api.oidc.OAuth2ClientStorage", return_value=storage),
-            patch("authglow.api.oidc.AuditService", return_value=audit),
-        ):
-            res = http.get(
-                f"/oauth2/register/{client.client_id}",
-                headers={"Authorization": f"Bearer {token}"},
-            )
+        res = http.get(
+            f"/oauth2/register/{client.client_id}",
+            headers={"Authorization": f"Bearer {token}"},
+        )
         assert res.status_code == 200, res.text
         body = res.json()
         assert body["client_id"] == client.client_id
@@ -139,15 +136,11 @@ class TestDcrManagementBearer:
             jti=f"jti-put-{time.time_ns()}",
         )
         http = TestClient(app)
-        with (
-            patch("authglow.api.oidc.OAuth2ClientStorage", return_value=storage),
-            patch("authglow.api.oidc.AuditService", return_value=audit),
-        ):
-            res = http.put(
-                f"/oauth2/register/{client.client_id}",
-                headers={"Authorization": f"Bearer {token}"},
-                json={"client_name": "Updated Name"},
-            )
+        res = http.put(
+            f"/oauth2/register/{client.client_id}",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"client_name": "Updated Name"},
+        )
         assert res.status_code == 200, res.text
         body = res.json()
         assert body["client_name"] == "Updated Name"
@@ -168,14 +161,10 @@ class TestDcrManagementBearer:
             jti=f"jti-del-{time.time_ns()}",
         )
         http = TestClient(app)
-        with (
-            patch("authglow.api.oidc.OAuth2ClientStorage", return_value=storage),
-            patch("authglow.api.oidc.AuditService", return_value=audit),
-        ):
-            res = http.delete(
-                f"/oauth2/register/{client.client_id}",
-                headers={"Authorization": f"Bearer {token}"},
-            )
+        res = http.delete(
+            f"/oauth2/register/{client.client_id}",
+            headers={"Authorization": f"Bearer {token}"},
+        )
         assert res.status_code == 204, res.text
         storage.delete_client.assert_awaited_once_with(client.client_id)
 
@@ -192,14 +181,10 @@ class TestDcrManagementBearer:
             jti=f"jti-rsa-{time.time_ns()}",
         )
         http = TestClient(app)
-        with (
-            patch("authglow.api.oidc.OAuth2ClientStorage", return_value=storage),
-            patch("authglow.api.oidc.AuditService", return_value=audit),
-        ):
-            res = http.get(
-                f"/oauth2/register/{client.client_id}",
-                headers={"Authorization": f"Bearer {token}"},
-            )
+        res = http.get(
+            f"/oauth2/register/{client.client_id}",
+            headers={"Authorization": f"Bearer {token}"},
+        )
         assert res.status_code == 200, res.text
         body = res.json()
         assert body["token_endpoint_auth_method"] == "private_key_jwt"
@@ -223,14 +208,10 @@ class TestDcrManagementBearer:
             jti=f"jti-wrong-{time.time_ns()}",
         )
         http = TestClient(app)
-        with (
-            patch("authglow.api.oidc.OAuth2ClientStorage", return_value=storage),
-            patch("authglow.api.oidc.AuditService", return_value=audit),
-        ):
-            res = http.get(
-                f"/oauth2/register/{client.client_id}",
-                headers={"Authorization": f"Bearer {token}"},
-            )
+        res = http.get(
+            f"/oauth2/register/{client.client_id}",
+            headers={"Authorization": f"Bearer {token}"},
+        )
         assert res.status_code == 401, res.text
         assert res.json()["error_code"] in (
             "invalid_token",
@@ -253,14 +234,10 @@ class TestDcrManagementBearer:
             jti=f"jti-mismatch-{time.time_ns()}",
         )
         http = TestClient(app)
-        with (
-            patch("authglow.api.oidc.OAuth2ClientStorage", return_value=storage),
-            patch("authglow.api.oidc.AuditService", return_value=audit),
-        ):
-            res = http.get(
-                f"/oauth2/register/{client.client_id}",
-                headers={"Authorization": f"Bearer {token}"},
-            )
+        res = http.get(
+            f"/oauth2/register/{client.client_id}",
+            headers={"Authorization": f"Bearer {token}"},
+        )
         # Mismatch is caught by the pre-verification client-id
         # check in ``_authenticate_client_for_dcr`` — the
         # response detail is a plain string (pre-verify, not
@@ -270,11 +247,7 @@ class TestDcrManagementBearer:
     def test_no_auth_rejected(self):
         app, storage, audit, client = _build_app_and_client()
         http = TestClient(app)
-        with (
-            patch("authglow.api.oidc.OAuth2ClientStorage", return_value=storage),
-            patch("authglow.api.oidc.AuditService", return_value=audit),
-        ):
-            res = http.get(f"/oauth2/register/{client.client_id}")
+        res = http.get(f"/oauth2/register/{client.client_id}")
         assert res.status_code == 401
         # ``WWW-Authenticate`` advertises both Basic and Bearer.
         www = res.headers.get("www-authenticate", "")
@@ -297,17 +270,11 @@ class TestDcrManagementBasicStillWorks:
         # ``verify_password_async`` mock returns True.
         client.client_secret = hash_password(plaintext)
         http = TestClient(app)
-        creds = base64.b64encode(
-            f"{client.client_id}:{plaintext}".encode()
-        ).decode()
-        with (
-            patch("authglow.api.oidc.OAuth2ClientStorage", return_value=storage),
-            patch("authglow.api.oidc.AuditService", return_value=audit),
-        ):
-            res = http.get(
-                f"/oauth2/register/{client.client_id}",
-                headers={"Authorization": f"Basic {creds}"},
-            )
+        creds = base64.b64encode(f"{client.client_id}:{plaintext}".encode()).decode()
+        res = http.get(
+            f"/oauth2/register/{client.client_id}",
+            headers={"Authorization": f"Basic {creds}"},
+        )
         assert res.status_code == 200, res.text
         body = res.json()
         assert body["client_id"] == client.client_id

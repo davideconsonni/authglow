@@ -8,21 +8,20 @@ values are rejected with HTTP 400.
 """
 
 import json
-from contextlib import ExitStack
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import jwt
-import pytest
 from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from authglow.api.dependencies import get_oauth2_client_storage
+from authglow.api.oauth_shared import get_audit_service
+
 
 def _rsa_keypair():
-    return rsa.generate_private_key(
-        public_exponent=65537, key_size=2048, backend=default_backend()
-    )
+    return rsa.generate_private_key(public_exponent=65537, key_size=2048, backend=default_backend())
 
 
 def _jwk_dict(private_key) -> dict:
@@ -49,9 +48,7 @@ def _build_app_and_storage():
 
     storage.create_client = AsyncMock(side_effect=_create)
     storage.get_client = AsyncMock(
-        side_effect=lambda cid: next(
-            (c for c in created_clients if c.client_id == cid), None
-        )
+        side_effect=lambda cid: next((c for c in created_clients if c.client_id == cid), None)
     )
     storage._created = created_clients
 
@@ -60,6 +57,8 @@ def _build_app_and_storage():
 
     app = FastAPI()
     app.include_router(router)
+    app.dependency_overrides[get_oauth2_client_storage] = lambda: storage
+    app.dependency_overrides[get_audit_service] = lambda: audit
     return app, storage, audit
 
 
@@ -69,17 +68,13 @@ class TestDcrAuthMethodValidation:
     def test_invalid_method_rejected(self):
         app, storage, audit = _build_app_and_storage()
         http = TestClient(app)
-        with (
-            patch("authglow.api.oidc.OAuth2ClientStorage", return_value=storage),
-            patch("authglow.api.oidc.AuditService", return_value=audit),
-        ):
-            res = http.post(
-                "/oauth2/register",
-                json={
-                    "redirect_uris": ["https://example.com/cb"],
-                    "token_endpoint_auth_method": "client_secret_tea",
-                },
-            )
+        res = http.post(
+            "/oauth2/register",
+            json={
+                "redirect_uris": ["https://example.com/cb"],
+                "token_endpoint_auth_method": "client_secret_tea",
+            },
+        )
         assert res.status_code == 422, res.text
         body = res.json()
         # Pydantic validation error mentions the offending field.
@@ -88,14 +83,10 @@ class TestDcrAuthMethodValidation:
     def test_default_method_is_client_secret_basic(self):
         app, storage, audit = _build_app_and_storage()
         http = TestClient(app)
-        with (
-            patch("authglow.api.oidc.OAuth2ClientStorage", return_value=storage),
-            patch("authglow.api.oidc.AuditService", return_value=audit),
-        ):
-            res = http.post(
-                "/oauth2/register",
-                json={"redirect_uris": ["https://example.com/cb"]},
-            )
+        res = http.post(
+            "/oauth2/register",
+            json={"redirect_uris": ["https://example.com/cb"]},
+        )
         assert res.status_code == 201, res.text
         body = res.json()
         assert body["token_endpoint_auth_method"] == "client_secret_basic"
@@ -109,17 +100,13 @@ class TestDcrClientSecretJwt:
     def test_jwt_key_generated_and_returned(self):
         app, storage, audit = _build_app_and_storage()
         http = TestClient(app)
-        with (
-            patch("authglow.api.oidc.OAuth2ClientStorage", return_value=storage),
-            patch("authglow.api.oidc.AuditService", return_value=audit),
-        ):
-            res = http.post(
-                "/oauth2/register",
-                json={
-                    "redirect_uris": ["https://example.com/cb"],
-                    "token_endpoint_auth_method": "client_secret_jwt",
-                },
-            )
+        res = http.post(
+            "/oauth2/register",
+            json={
+                "redirect_uris": ["https://example.com/cb"],
+                "token_endpoint_auth_method": "client_secret_jwt",
+            },
+        )
         assert res.status_code == 201, res.text
         body = res.json()
         assert body["token_endpoint_auth_method"] == "client_secret_jwt"
@@ -141,17 +128,13 @@ class TestDcrClientSecretJwt:
     def test_jwt_key_not_returned_for_legacy_method(self):
         app, storage, audit = _build_app_and_storage()
         http = TestClient(app)
-        with (
-            patch("authglow.api.oidc.OAuth2ClientStorage", return_value=storage),
-            patch("authglow.api.oidc.AuditService", return_value=audit),
-        ):
-            res = http.post(
-                "/oauth2/register",
-                json={
-                    "redirect_uris": ["https://example.com/cb"],
-                    "token_endpoint_auth_method": "client_secret_post",
-                },
-            )
+        res = http.post(
+            "/oauth2/register",
+            json={
+                "redirect_uris": ["https://example.com/cb"],
+                "token_endpoint_auth_method": "client_secret_post",
+            },
+        )
         assert res.status_code == 201, res.text
         body = res.json()
         assert body.get("client_secret_jwt_key") is None
@@ -165,18 +148,14 @@ class TestDcrPrivateKeyJwt:
         priv = _rsa_keypair()
         jwk = _jwk_dict(priv)
         http = TestClient(app)
-        with (
-            patch("authglow.api.oidc.OAuth2ClientStorage", return_value=storage),
-            patch("authglow.api.oidc.AuditService", return_value=audit),
-        ):
-            res = http.post(
-                "/oauth2/register",
-                json={
-                    "redirect_uris": ["https://example.com/cb"],
-                    "token_endpoint_auth_method": "private_key_jwt",
-                    "public_jwk": jwk,
-                },
-            )
+        res = http.post(
+            "/oauth2/register",
+            json={
+                "redirect_uris": ["https://example.com/cb"],
+                "token_endpoint_auth_method": "private_key_jwt",
+                "public_jwk": jwk,
+            },
+        )
         assert res.status_code == 201, res.text
         body = res.json()
         assert body["token_endpoint_auth_method"] == "private_key_jwt"
@@ -191,18 +170,14 @@ class TestDcrPrivateKeyJwt:
     def test_invalid_jwk_shape_rejected(self):
         app, storage, audit = _build_app_and_storage()
         http = TestClient(app)
-        with (
-            patch("authglow.api.oidc.OAuth2ClientStorage", return_value=storage),
-            patch("authglow.api.oidc.AuditService", return_value=audit),
-        ):
-            res = http.post(
-                "/oauth2/register",
-                json={
-                    "redirect_uris": ["https://example.com/cb"],
-                    "token_endpoint_auth_method": "private_key_jwt",
-                    "public_jwk": {"kty": "oct", "k": "not-a-rsa-key"},
-                },
-            )
+        res = http.post(
+            "/oauth2/register",
+            json={
+                "redirect_uris": ["https://example.com/cb"],
+                "token_endpoint_auth_method": "private_key_jwt",
+                "public_jwk": {"kty": "oct", "k": "not-a-rsa-key"},
+            },
+        )
         # Pydantic ValidationError → 422.
         assert res.status_code == 422, res.text
         assert "public_jwk" in str(res.json())
@@ -210,18 +185,14 @@ class TestDcrPrivateKeyJwt:
     def test_jwk_dict_required(self):
         app, storage, audit = _build_app_and_storage()
         http = TestClient(app)
-        with (
-            patch("authglow.api.oidc.OAuth2ClientStorage", return_value=storage),
-            patch("authglow.api.oidc.AuditService", return_value=audit),
-        ):
-            res = http.post(
-                "/oauth2/register",
-                json={
-                    "redirect_uris": ["https://example.com/cb"],
-                    "token_endpoint_auth_method": "private_key_jwt",
-                    "public_jwk": "not-a-dict",
-                },
-            )
+        res = http.post(
+            "/oauth2/register",
+            json={
+                "redirect_uris": ["https://example.com/cb"],
+                "token_endpoint_auth_method": "private_key_jwt",
+                "public_jwk": "not-a-dict",
+            },
+        )
         assert res.status_code == 422
         assert "public_jwk" in str(res.json())
 
@@ -232,17 +203,13 @@ class TestDcrAuthMethodAuditLogging:
     def test_audit_event_records_method(self):
         app, storage, audit = _build_app_and_storage()
         http = TestClient(app)
-        with (
-            patch("authglow.api.oidc.OAuth2ClientStorage", return_value=storage),
-            patch("authglow.api.oidc.AuditService", return_value=audit),
-        ):
-            res = http.post(
-                "/oauth2/register",
-                json={
-                    "redirect_uris": ["https://example.com/cb"],
-                    "token_endpoint_auth_method": "client_secret_jwt",
-                },
-            )
+        res = http.post(
+            "/oauth2/register",
+            json={
+                "redirect_uris": ["https://example.com/cb"],
+                "token_endpoint_auth_method": "client_secret_jwt",
+            },
+        )
         assert res.status_code == 201
         # Inspect the audit call metadata.
         assert audit.log_event.await_count >= 1

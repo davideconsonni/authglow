@@ -9,6 +9,8 @@ from authglow.core import config
 from authglow.core.config import Settings
 from authglow.services.claim_policy import ClaimPolicyService
 from authglow.services.email_verification import EmailVerificationService
+from authglow.services.oauth_client import OAuth2ClientStorage
+from authglow.services.oidc import OIDCService
 from authglow.services.password_reset import PasswordResetService
 
 
@@ -49,3 +51,13 @@ def get_email_verification_service() -> EmailVerificationService:
 def get_password_reset_service() -> PasswordResetService:
     """Per-request password-reset service (CLEAN-23), see above."""
     return PasswordResetService()
+
+
+def get_oauth2_client_storage() -> OAuth2ClientStorage:
+    """Per-request OAuth-client storage used by the DCR endpoints."""
+    return OAuth2ClientStorage()
+
+
+def get_oidc_service() -> OIDCService:
+    """Per-request OIDC service (UserInfo claim assembly)."""
+    return OIDCService()
