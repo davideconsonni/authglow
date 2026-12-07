@@ -11,6 +11,7 @@ from fastapi.responses import RedirectResponse
 
 from authglow.api.admin import require_user_with_permission
 from authglow.api.oauth_helpers import _suspension_detail
+from authglow.api.oauth_shared import get_session_service
 from authglow.core.config import Settings, get_settings
 from authglow.core.jwt_singleton import get_jwt_service
 from authglow.core.rate_limit import limiter
@@ -57,6 +58,14 @@ def get_user_storage() -> UserStorage:
     return UserStorage()
 
 
+def get_federation_service() -> FederationService:
+    return FederationService()
+
+
+def get_login_history_service() -> LoginHistoryService:
+    return LoginHistoryService()
+
+
 # ---------------------------------------------------------------------------
 # Public endpoints — used by the OAuth authorize / login page
 # ---------------------------------------------------------------------------
@@ -68,6 +77,7 @@ async def list_public_providers(
     request: Request,
     context: Optional[str] = Query(default=None),
     storage: FederationStorage = Depends(get_federation_storage),
+    service: FederationService = Depends(get_federation_service),
 ):
     """Return the list of enabled external IdPs for the login UI.
 
@@ -75,7 +85,6 @@ async def list_public_providers(
     providers whose ``visible_contexts`` includes that value are
     returned.  Without ``context``, all enabled providers are returned.
     """
-    service = FederationService()
     return await service.get_providers_for_ui(context=context)
 
 
@@ -95,6 +104,8 @@ async def federation_login(
     response_type: Optional[str] = Query(default=None),
     oidc_nonce: Optional[str] = Query(default=None),
     storage: FederationStorage = Depends(get_federation_storage),
+    audit_service: AuditService = Depends(get_audit_service),
+    service: FederationService = Depends(get_federation_service),
 ):
     """Initiate federated login — redirect user to the external IdP.
 
@@ -142,7 +153,6 @@ async def federation_login(
     )
 
     # Audit: federation login initiated
-    audit_service = AuditService()
     await audit_service.log_event(
         event_type=AuditEventType.FEDERATED_LOGIN_INITIATED,
         user_id=None,
@@ -158,7 +168,6 @@ async def federation_login(
     )
 
     try:
-        service = FederationService()
         auth_url, _state, _nonce = await service.get_authorization_url(
             provider,
             redirect_uri=callback_uri,
@@ -195,6 +204,9 @@ async def federation_callback(
     storage: FederationStorage = Depends(get_federation_storage),
     audit_service: AuditService = Depends(get_audit_service),
     user_storage: UserStorage = Depends(get_user_storage),
+    federation_service: FederationService = Depends(get_federation_service),
+    login_history_service: LoginHistoryService = Depends(get_login_history_service),
+    session_service: SessionService = Depends(get_session_service),
 ):
     """Handle the redirect callback from the external IdP.
 
@@ -246,7 +258,7 @@ async def federation_callback(
     if not provider or not provider.enabled:
         raise HTTPException(status_code=404, detail="Provider not found or disabled")
 
-    service = FederationService()
+    service = federation_service
     redirect_uri = state_claims["redirect_uri"]
     settings = get_settings()
     client_ip = request.client.host if request.client else None
@@ -258,8 +270,8 @@ async def federation_callback(
             federation_service=service,
             user_storage=user_storage,
             audit_service=audit_service,
-            login_history_service=LoginHistoryService(),
-            session_service=SessionService(),
+            login_history_service=login_history_service,
+            session_service=session_service,
             jwt_service=await get_jwt_service(),
             settings=settings,
             provider=provider,
@@ -365,7 +377,7 @@ def _set_consent_session_cookie(response: RedirectResponse, session_token: str) 
 @router.post("/api/oauth2/federated-consent")
 async def federated_consent_check(
     request: Request,
-    session_service: SessionService = Depends(lambda: SessionService()),
+    session_service: SessionService = Depends(get_session_service),
 ):
     """Check for a pending federated-login consent session.
 
