@@ -27,11 +27,9 @@ ids: CLEAN-NN
 > `api/auth_public.py`, helper e factory in `api/oauth_shared.py` /
 > `api/oauth_helpers.py`. **CLEAN-23 chiusa**: migrazione D6 completa (patch sui
 > namespace dei router 55 → 4, tutte eccezioni documentate). **CLEAN-02** in
-> corso: fette 1-2 fatte (`get_audit_service`, `get_user_storage`,
-> `get_mfa_service`, `get_oauth2_service`, `get_refresh_token_service`,
-> `get_api_key_service`, `get_par_service`, `get_client_storage` e
-> `get_claim_policy_service` uniche in `api/dependencies.py`); restano le
-> fette 3-4. Prossimo: chiusura CLEAN-02 e CLEAN-18 tappa 4 su `api`.
+> corso: fette 1-3 fatte (nove factory condivise in `api/dependencies.py` e
+> 14 `Depends(lambda:)` eliminati); resta la fetta 4 (settings nei
+> middleware). Prossimo: chiusura CLEAN-02 e CLEAN-18 tappa 4 su `api`.
 > **Source**: `architecture-map` su indice CodeGraph (schema 11, indexer 1.6.2) +
 > misure dirette su `backend/authglow/**` e `frontend/src/**`.
 > **Scope misurato a**: commit `8c495bc9eade9bb72cdc6e3e964b41dc28ee8a6f`, indice non stale.
@@ -241,9 +239,17 @@ Regole trasversali:
     (`test_mfa_api`, `test_par_api` ×2, `test_admin_api_coverage`) ora
     patchano `authglow.api.dependencies` e verificano l'identità del
     re-export. OpenAPI identico, suite completa e mypy verdi.
-  - **Residuo**: fetta 3 (i 14 `Depends(lambda: X())`) e fetta 4
-    (`_get_settings` dei middleware). Le fette D6 1-3b-2 sono chiuse in
-    CLEAN-23.
+  - **Fetta 3 (fatta, 2026-12-07)**: sostituiti i **14**
+    `Depends(lambda: X())` (`oauth_consent_handler` 10, `mfa` 4) con le
+    factory condivise; nuove in `api/dependencies.py`
+    `get_session_service` (spostata da `oauth_shared`, che la riesporta) e
+    `get_oauth2_consent_service`. Queste dipendenze prima non erano
+    sovrascrivibili: ora lo sono tramite `dependency_overrides`.
+    `test_consent_check_transport.py` passa da 4 patch di classe a override
+    (i lambda risolvevano le classi patchate a call time). OpenAPI identico,
+    suite completa e mypy verdi.
+  - **Residuo**: fetta 4 (`_get_settings` dei middleware). Le fette D6
+    1-3b-2 sono chiuse in CLEAN-23.
 - **Eccezione verificata**: `get_passkey_service` **non** è duplicato.
   `api/passkey.py:44` ricava `origin`/`rp_id` dall'header `Origin` della request
   (firma `request: Request`); `api/admin_services.py:28` usa i valori statici di

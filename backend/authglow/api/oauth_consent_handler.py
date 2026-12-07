@@ -2,7 +2,15 @@
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 
-from authglow.api.dependencies import UserStorage
+from authglow.api.dependencies import (
+    UserStorage,
+    get_audit_service,
+    get_client_storage,
+    get_oauth2_consent_service,
+    get_oauth2_service,
+    get_session_service,
+    get_user_storage,
+)
 from authglow.api.oauth_helpers import _build_oauth_redirect, _first_party_oauth_client
 from authglow.core.config import get_settings
 from authglow.core.rate_limit import limiter
@@ -29,7 +37,7 @@ SCOPE_DESCRIPTIONS = {
 @router.get("/api/oauth2/authorize-info")
 async def get_authorize_info(
     client_id: str,
-    client_storage: OAuth2ClientStorage = Depends(lambda: OAuth2ClientStorage()),
+    client_storage: OAuth2ClientStorage = Depends(get_client_storage),
 ):
     """Return public client info for the OAuth authorize page."""
     client = await client_storage.get_client(client_id)
@@ -54,10 +62,10 @@ async def get_authorize_info(
 async def check_consent_auto(
     request: Request,
     session_token: str = Form(...),
-    session_service: SessionService = Depends(lambda: SessionService()),
-    consent_service: OAuth2ConsentService = Depends(lambda: OAuth2ConsentService()),
-    user_storage: UserStorage = Depends(lambda: UserStorage()),
-    client_storage: OAuth2ClientStorage = Depends(lambda: OAuth2ClientStorage()),
+    session_service: SessionService = Depends(get_session_service),
+    consent_service: OAuth2ConsentService = Depends(get_oauth2_consent_service),
+    user_storage: UserStorage = Depends(get_user_storage),
+    client_storage: OAuth2ClientStorage = Depends(get_client_storage),
 ):
     """Check if user has already consented and auto-create auth code if so.
 
@@ -139,10 +147,10 @@ async def process_consent(
     session_token: str = Form(...),
     approved: str = Form(...),
     remember: str = Form("false"),
-    session_service: SessionService = Depends(lambda: SessionService()),
-    consent_service: OAuth2ConsentService = Depends(lambda: OAuth2ConsentService()),
-    oauth2_service: OAuth2Service = Depends(lambda: OAuth2Service()),
-    audit_service: AuditService = Depends(lambda: AuditService()),
+    session_service: SessionService = Depends(get_session_service),
+    consent_service: OAuth2ConsentService = Depends(get_oauth2_consent_service),
+    oauth2_service: OAuth2Service = Depends(get_oauth2_service),
+    audit_service: AuditService = Depends(get_audit_service),
 ):
     """Process user's consent decision."""
     session = await session_service.get_consent_session(session_token)

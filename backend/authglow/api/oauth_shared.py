@@ -31,6 +31,9 @@ from authglow.api.dependencies import (
     get_par_service as get_par_service,
 )
 from authglow.api.dependencies import (
+    get_session_service as get_session_service,
+)
+from authglow.api.dependencies import (
     get_user_storage as get_user_storage,
 )
 from authglow.api.oauth_helpers import (
@@ -88,7 +91,6 @@ from authglow.services.oauth2 import OAuth2Service
 from authglow.services.password import (
     PasswordValidator,
 )
-from authglow.services.session import SessionService
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/oauth2/token", auto_error=False)
 FIRST_PARTY_BROWSER_CLIENT_ID = "password_grant"
@@ -97,11 +99,6 @@ FIRST_PARTY_BROWSER_CLIENT_ID = "password_grant"
 def get_password_validator():
     """Get password validator instance."""
     return PasswordValidator()
-
-
-def get_session_service():
-    """Get session service instance."""
-    return SessionService()
 
 
 async def get_current_user(
