@@ -23,6 +23,7 @@ Each file uses the same structure:
 | Flow | File | Standard | Main difference from the standard |
 |------|------|----------|------------------------------------|
 | Authorization Code + PKCE | [`authorization-code-pkce.md`](authorization-code-pkce.md) | RFC 6749 §4.1, RFC 7636 | PKCE **mandatory** for ALL clients (incl. confidential), `S256` only |
+| Pushed Authorization Requests (PAR) | [`par.md`](par.md) | RFC 9126 | `request_uri` only, single-use and bound to the pushing client; `require_par` is opt-in |
 | Client Credentials | [`client-credentials.md`](client-credentials.md) | RFC 6749 §4.4 | Scopes strictly validated; supports `client_assertion` (RFC 7523) |
 | Refresh Token Rotation | [`refresh-token-rotation.md`](refresh-token-rotation.md) | RFC 6749 §6, OAuth BCP | Automatic rotation + **reuse detection** (family revocation) |
 | Device Authorization Grant | [`device-authorization.md`](device-authorization.md) | RFC 8628 | Approval endpoints require an authenticated user session |
@@ -40,12 +41,14 @@ Each file uses the same structure:
 
 ## Common conventions (apply to every flow)
 
-- **UTC on concile** — no naive datetimes anywhere.
+- **UTC on every timestamp** — no naive datetimes anywhere.
 - **Token storage**: JWT access token (per-client lifetime), refresh token
   with rotation, short-lived authorization code.
 - **Rate limiting** per IP (or per token) on every flow endpoint.
 - **Audit logging** (structlog) on every consent/revoke/token event.
-- Time-based expiry everywhere; no persistent server-side session.
+- Time-based expiry everywhere; sessions are short-lived records persisted
+  with an expiry (`repositories/file/session.py`), never long-lived
+  credentials beyond the httpOnly cookies.
 
 ---
 

@@ -129,10 +129,10 @@ stale/reused/foreign `request_uri`, `require_par` client without
 
 ---
 
-## Non-supportato: JAR `request=` e `response_mode=form_post` (OA-502)
+## Unsupported: JAR `request=` and `response_mode=form_post` (OA-502)
 
-JWT-secured request objects (`request=`, OIDC Core §6) e `request_uri`
-pre-registrati **non sono supportati**: `authorize` li rifiuta con 302
-`error=invalid_request` (mai ignorati in silenzio). L'unica via con
-integrità è PAR (direzione FAPI 2.0: JAR → PAR). Anche
-`response_mode=form_post` è rifiutato — l'unico modo emesso è `query`.
+JWT-secured request objects (`request=`, OIDC Core §6) and pre-registered
+`request_uri` values are **not supported**: `authorize` rejects them with a
+302 `error=invalid_request` (never silently ignored). The only integrity-
+preserving path is PAR (the FAPI 2.0 direction: JAR → PAR). `response_mode=form_post`
+is rejected as well — the only response mode issued is `query`.
