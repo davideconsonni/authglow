@@ -35,7 +35,7 @@ router = APIRouter(prefix="/api/rbac", tags=["RBAC"])
 @router.post("/permissions", response_model=PermissionResponse, status_code=status.HTTP_201_CREATED)
 async def create_permission(
     permission: PermissionCreate, _: str = require_permission("roles.manage")
-):
+) -> PermissionResponse:
     """Create a new permission (admin only)."""
     rbac_service = RBACService()
 
@@ -66,7 +66,7 @@ async def create_permission(
 @router.get("/permissions", response_model=List[PermissionResponse])
 async def list_permissions(
     _: str = require_permission(["roles.read", "roles.manage", "admin.read"]),
-):
+) -> List[PermissionResponse]:
     """List all permissions."""
     rbac_service = RBACService()
     permissions = await rbac_service.list_permissions()
@@ -77,7 +77,7 @@ async def list_permissions(
 @router.get("/permissions/{permission_id}", response_model=PermissionResponse)
 async def get_permission(
     permission_id: str, _: str = require_permission(["roles.read", "roles.manage", "admin.read"])
-):
+) -> PermissionResponse:
     """Get permission by ID."""
     rbac_service = RBACService()
     permission = await rbac_service.get_permission(permission_id)
@@ -89,7 +89,9 @@ async def get_permission(
 
 
 @router.delete("/permissions/{permission_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_permission(permission_id: str, _: str = require_permission("roles.manage")):
+async def delete_permission(
+    permission_id: str, _: str = require_permission("roles.manage")
+) -> None:
     """Delete a permission (admin only)."""
     rbac_service = RBACService()
     success = await rbac_service.delete_permission(permission_id)
@@ -102,7 +104,9 @@ async def delete_permission(permission_id: str, _: str = require_permission("rol
 
 
 @router.post("/roles", response_model=RoleResponse, status_code=status.HTTP_201_CREATED)
-async def create_role(role: RoleCreate, _: str = require_permission("roles.manage")):
+async def create_role(
+    role: RoleCreate, _: str = require_permission("roles.manage")
+) -> RoleResponse:
     """Create a new role."""
     rbac_service = RBACService()
 
@@ -131,7 +135,9 @@ async def create_role(role: RoleCreate, _: str = require_permission("roles.manag
 
 
 @router.get("/roles", response_model=List[RoleResponse])
-async def list_roles(_: str = require_permission(["roles.read", "roles.manage", "admin.read"])):
+async def list_roles(
+    _: str = require_permission(["roles.read", "roles.manage", "admin.read"]),
+) -> List[RoleResponse]:
     """List all roles."""
     rbac_service = RBACService()
     roles = await rbac_service.list_roles()
@@ -142,7 +148,7 @@ async def list_roles(_: str = require_permission(["roles.read", "roles.manage", 
 @router.get("/roles/{role_id}", response_model=RoleWithPermissions)
 async def get_role(
     role_id: str, _: str = require_permission(["roles.read", "roles.manage", "admin.read"])
-):
+) -> RoleWithPermissions:
     """Get role by ID with full permission details."""
     rbac_service = RBACService()
     role = await rbac_service.get_role(role_id)
@@ -166,7 +172,7 @@ async def get_role(
 @router.patch("/roles/{role_id}", response_model=RoleResponse)
 async def update_role(
     role_id: str, role_update: RoleUpdate, _: str = require_permission("roles.manage")
-):
+) -> RoleResponse:
     """Update a role."""
     rbac_service = RBACService()
     role = await rbac_service.get_role(role_id)
@@ -210,7 +216,7 @@ async def update_role(
 
 
 @router.delete("/roles/{role_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_role(role_id: str, _: str = require_permission("roles.manage")):
+async def delete_role(role_id: str, _: str = require_permission("roles.manage")) -> None:
     """Delete a role (cannot delete system roles)."""
     rbac_service = RBACService()
     success = await rbac_service.delete_role(role_id)
@@ -229,7 +235,7 @@ async def assign_role_to_user(
     assignment: AssignRoleRequest,
     current_user_id: str = require_permission("roles.manage"),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> UserRoleResponse:
     """Assign a role to a user."""
     rbac_service = RBACService()
     user_storage = UserStorage()
@@ -294,7 +300,7 @@ async def remove_role_from_user(
     role_id: str,
     current_user_id: str = require_permission("roles.manage"),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> None:
     """Remove a role from a user.
 
     Anti-lockout (D6): the ``Authglow Administrator`` role cannot be
@@ -347,7 +353,9 @@ async def remove_role_from_user(
 
 
 @router.get("/user-roles/{user_id}", response_model=List[UserRoleResponse])
-async def get_user_roles(user_id: str, current_user_id: str = Depends(get_current_user)):
+async def get_user_roles(
+    user_id: str, current_user_id: str = Depends(get_current_user)
+) -> List[UserRoleResponse]:
     """Get all roles assigned to a user (users can view their own roles)."""
     # Users can view their own roles, or need RBAC-view capability
     # (roles.read, roles.manage or the view-all admin.read) for others'.
@@ -390,7 +398,9 @@ async def get_user_roles(user_id: str, current_user_id: str = Depends(get_curren
 
 
 @router.get("/users/{user_id}/permissions", response_model=UserPermissions)
-async def get_user_permissions(user_id: str, current_user_id: str = Depends(get_current_user)):
+async def get_user_permissions(
+    user_id: str, current_user_id: str = Depends(get_current_user)
+) -> UserPermissions:
     """Get all permissions for a user (users can view their own permissions)."""
     # Users can view their own permissions, or need RBAC-view capability
     # (roles.read, roles.manage or the view-all admin.read) for others'.

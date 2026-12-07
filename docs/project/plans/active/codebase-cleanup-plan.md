@@ -964,6 +964,17 @@ il task è stato fatto male.
     helper nel protocollo è lavoro da CLEAN-19.
     Verifica: `mypy authglow/` verde, suite completa `tests/unit
     tests/integration` verde, ruff pulito.
+  - **Tappa 4 (in corso, 2026-12-07)**: override `disallow_untyped_defs`
+    per `authglow.api.*`; 192 firme da annotare in 32 file, in 3 commit.
+    **Commit 1/3**: `admin_users`, `rbac`, `api_key`, `oidc` (64 firme).
+    Le route senza `response_model` ricevono `response_model=None`
+    esplicito: FastAPI altrimenti inferisce il modello dall'annotazione
+    e cambia lo schema OpenAPI (verificato con un test mirato). Aggiunti
+    anche i tipi dei parametri rimasti scoperti (`int_to_base64`,
+    `_logout_session_targets`, `_record_bulk_user_event`) e spostato
+    `_BulkResults` a livello di modulo. `mypy` verde (214 file), OpenAPI
+    identico, 33 suite mirate verdi.
+
 - **Goal**: alzare la copertura senza congelare il progetto con un errore unico.
 - **Stato attuale**: `backend/pyproject.toml:26` — `strict = false`, con
   `check_untyped_defs`, `warn_return_any` attivi. Solo 5 `type: ignore` in

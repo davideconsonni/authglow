@@ -54,9 +54,8 @@ class TestLogoutRedirectStrictValidation:
     ):
         """Return an ``ExitStack`` that mocks JWT / OAuth2 / Audit services.
 
-        ``logout_get`` imports ``OAuth2Service`` and ``AuditService``
-        locally, so the patching target is each service's definition
-        module (``services.{jwt,oauth2,audit}``).
+        ``logout_get`` resolves ``OAuth2Service`` from the router module,
+        so the patching target is ``authglow.api.oidc``.
         ``frontchannel_uris`` is the list returned by
         ``client_storage.list_clients`` (drives the front-channel
         logout HTML branch; default empty → plain 303 redirect).
@@ -99,7 +98,7 @@ class TestLogoutRedirectStrictValidation:
             )
         )
         stack.enter_context(
-            patch("authglow.services.oauth2.OAuth2Service", return_value=oauth2_service_mock)
+            patch("authglow.api.oidc.OAuth2Service", return_value=oauth2_service_mock)
         )
         stack.enter_context(patch("authglow.services.audit.AuditService", return_value=audit_mock))
         stack.enter_context(
