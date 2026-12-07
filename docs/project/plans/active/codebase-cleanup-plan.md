@@ -889,12 +889,17 @@ il task è stato fatto male.
     `ApiKeyCreateDialog` (138), `ApiKeyEditDialog` (131),
     `ApiKeyCreatedDialog` (78), `ApiKeyRotatedDialog` (63) e
     `adminApiKeyTypes.ts` (69).
-  - **Resta**: `OAuthClientForm` (1251), `UserDrawer` (873), `ApiKeysPage`
-    (723), `OAuthAuthorizePage` (610), `AdminWebhooksPage` (545),
-    `TokenPreviewFlow` (467), `RotateSecretDialog` (449). Verranno spezzati
-    in una PR dedicata per non mescolare refactor strutturali e migrazione
-    alle primitive. Test esistenti verdi senza modifiche dopo entrambi gli
-    split.
+  - **Fatta (2026-12-07), OAuthClientForm**: il form scende da 1251 a 362
+    righe; stato, validazione e handler vivono in `useOAuthClientForm.ts`
+    (366), i passi del wizard in `OAuthClientWizardSteps.tsx` (162), i campi
+    in `OAuthClientFields.tsx` (112), `OAuthClientSecuritySection.tsx` (227)
+    e `OAuthClientAdvancedSection.tsx` (156). Il hook supera di poco le 300
+    righe: è logica di form, non markup, e resta sotto controllo.
+  - **Resta**: `UserDrawer` (873), `ApiKeysPage` (723), `OAuthAuthorizePage`
+    (610), `AdminWebhooksPage` (545), `TokenPreviewFlow` (467),
+    `RotateSecretDialog` (449). Verranno spezzati in una PR dedicata per non
+    mescolare refactor strutturali e migrazione alle primitive. Test esistenti
+    verdi senza modifiche dopo ogni split.
 - **Goal**: nessuna pagina oltre ~350 righe.
 - **Stato attuale**: `OAuthClientForm` 1.249, `AdminApiKeysPage` 894,
   `UserDrawer` 868, `ApiKeysPage` 723, `AdminRbacPage` 659,
