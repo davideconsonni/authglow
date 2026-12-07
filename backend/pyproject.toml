@@ -46,6 +46,7 @@ module = [
     "bcrypt.*",
     "jinja2.*",
     "qrcode.*",
+    "redis.*",
 ]
 ignore_missing_imports = true
 

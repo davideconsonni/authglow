@@ -9,25 +9,35 @@ selected with ``CACHE_BACKEND=redis``.
 from __future__ import annotations
 
 import pickle
-from typing import Any, Dict, Optional, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Dict, Optional, Protocol, cast, runtime_checkable
 
 from cachetools import TTLCache
+
+if TYPE_CHECKING:
+    from redis.asyncio import Redis
+
+    from authglow.core.config import Settings
+
+# Cached values are heterogeneous (Pydantic models, dicts, scalars) and the
+# concrete type is known at the call site; the storage layer stays
+# value-agnostic behind this alias (CLEAN-19).
+CacheValue = Any
 
 
 @runtime_checkable
 class CacheBackend(Protocol):
     """Asynchronous contract implemented by all cache backends."""
 
-    async def get(self, key: str, default: Any = None) -> Any:
+    async def get(self, key: str, default: CacheValue = None) -> CacheValue:
         """Return a cached value or ``default``."""
 
-    async def set(self, key: str, value: Any) -> None:
+    async def set(self, key: str, value: CacheValue) -> None:
         """Store a value using the namespace TTL."""
 
     async def delete(self, key: str) -> None:
         """Delete a key if present."""
 
-    async def set_if_absent(self, key: str, value: Any) -> bool:
+    async def set_if_absent(self, key: str, value: CacheValue) -> bool:
         """Store a value only when the key does not already exist."""
 
     async def contains(self, key: str) -> bool:
@@ -38,15 +48,15 @@ class InMemoryCacheBackend:
     """Bounded TTL cache for local development, tests, and single workers."""
 
     def __init__(self, maxsize: int, ttl: int) -> None:
-        self._cache: TTLCache[str, Any] = TTLCache(maxsize=maxsize, ttl=ttl)
+        self._cache: TTLCache[str, CacheValue] = TTLCache(maxsize=maxsize, ttl=ttl)
 
-    async def get(self, key: str, default: Any = None) -> Any:
+    async def get(self, key: str, default: CacheValue = None) -> CacheValue:
         return self._cache.get(key, default)
 
-    async def set(self, key: str, value: Any) -> None:
+    async def set(self, key: str, value: CacheValue) -> None:
         self._cache[key] = value
 
-    async def set_if_absent(self, key: str, value: Any) -> bool:
+    async def set_if_absent(self, key: str, value: CacheValue) -> bool:
         if key in self._cache:
             return False
         self._cache[key] = value
@@ -76,7 +86,7 @@ class RedisCacheBackend:
     protected as a trusted internal service.
     """
 
-    def __init__(self, redis_client: Any, prefix: str, ttl: int) -> None:
+    def __init__(self, redis_client: "Redis", prefix: str, ttl: int) -> None:
         self._redis = redis_client
         self._prefix = prefix
         self._ttl = ttl
@@ -84,19 +94,19 @@ class RedisCacheBackend:
     def _key(self, key: str) -> str:
         return f"{self._prefix}:{key}"
 
-    async def get(self, key: str, default: Any = None) -> Any:
+    async def get(self, key: str, default: CacheValue = None) -> CacheValue:
         value = await self._redis.get(self._key(key))
         if value is None:
             return default
-        return pickle.loads(value)
+        return pickle.loads(cast(bytes, value))
 
-    async def set(self, key: str, value: Any) -> None:
+    async def set(self, key: str, value: CacheValue) -> None:
         await self._redis.set(self._key(key), pickle.dumps(value), ex=self._ttl)
 
     async def delete(self, key: str) -> None:
         await self._redis.delete(self._key(key))
 
-    async def set_if_absent(self, key: str, value: Any) -> bool:
+    async def set_if_absent(self, key: str, value: CacheValue) -> bool:
         result = await self._redis.set(self._key(key), pickle.dumps(value), ex=self._ttl, nx=True)
         return bool(result)
 
@@ -113,19 +123,19 @@ class CacheNamespace:
     def __init__(self, backend: CacheBackend) -> None:
         self._backend = backend
 
-    async def get(self, key: str, default: Any = None) -> Any:
+    async def get(self, key: str, default: CacheValue = None) -> CacheValue:
         return await self._backend.get(key, default)
 
-    async def set(self, key: str, value: Any) -> None:
+    async def set(self, key: str, value: CacheValue) -> None:
         await self._backend.set(key, value)
 
-    async def set_if_absent(self, key: str, value: Any) -> bool:
+    async def set_if_absent(self, key: str, value: CacheValue) -> bool:
         return await self._backend.set_if_absent(key, value)
 
     async def delete(self, key: str) -> None:
         await self._backend.delete(key)
 
-    async def pop(self, key: str, default: Any = None) -> Any:
+    async def pop(self, key: str, default: CacheValue = None) -> CacheValue:
         value = await self._backend.get(key, default)
         await self._backend.delete(key)
         return value
@@ -143,7 +153,11 @@ class CacheNamespace:
 
 
 def _build_backend(
-    settings: Any, name: str, maxsize: int, ttl: int, redis_client: Any = None
+    settings: "Settings",
+    name: str,
+    maxsize: int,
+    ttl: int,
+    redis_client: Optional["Redis"] = None,
 ) -> CacheBackend:
     """Build one configured backend without importing Redis in memory mode."""
     if settings.cache_backend == "memory":
@@ -217,19 +231,19 @@ class _CacheProxy:
     def _resolve(self) -> CacheNamespace:
         return get_cache(self._name)
 
-    async def get(self, key: str, default: Any = None) -> Any:
+    async def get(self, key: str, default: CacheValue = None) -> CacheValue:
         return await self._resolve().get(key, default)
 
-    async def set(self, key: str, value: Any) -> None:
+    async def set(self, key: str, value: CacheValue) -> None:
         await self._resolve().set(key, value)
 
-    async def set_if_absent(self, key: str, value: Any) -> bool:
+    async def set_if_absent(self, key: str, value: CacheValue) -> bool:
         return await self._resolve().set_if_absent(key, value)
 
     async def delete(self, key: str) -> None:
         await self._resolve().delete(key)
 
-    async def pop(self, key: str, default: Any = None) -> Any:
+    async def pop(self, key: str, default: CacheValue = None) -> CacheValue:
         return await self._resolve().pop(key, default)
 
     async def contains(self, key: str) -> bool:
