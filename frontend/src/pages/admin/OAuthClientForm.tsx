@@ -5,7 +5,7 @@
 import { useState } from 'react'
 import {
   AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, ChevronDown,
-  ChevronRight, ExternalLink, Loader2, Save, Trash2, X,
+  ChevronRight, ExternalLink, Save, Trash2, X,
 } from 'lucide-react'
 import { api } from '../../lib/api'
 import { cn } from '../../lib/utils'
@@ -13,6 +13,8 @@ import { Banner } from '../../components/shared/Banner'
 import { FieldError } from '../../components/shared/FieldError'
 import { CopyButton } from '../../components/shared/CopyButton'
 import { ScopePicker } from '../../components/shared/ScopePicker'
+import { Button } from '../../components/ui/Button'
+import { IconButton } from '../../components/ui/IconButton'
 import { notify } from '../../stores/toastStore'
 import { ClientSnippetsList } from './ClientSnippetsList'
 import {
@@ -411,13 +413,14 @@ export function OAuthClientForm({ client, onClose, onSaved }: OAuthClientFormPro
               </p>
             )}
           </div>
-          <button
+          <IconButton
+            variant="ghost"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-text-muted hover:bg-surface-2 hover:text-text-secondary"
+            className="rounded-lg p-1.5 hover:bg-surface-2 hover:text-text-secondary"
             aria-label="Close"
           >
             <X size={16} />
-          </button>
+          </IconButton>
         </div>
         {/* Stepper */}
         {!editClientId && !showSuccess && (
@@ -430,12 +433,15 @@ export function OAuthClientForm({ client, onClose, onSaved }: OAuthClientFormPro
                 { num: 4, label: 'Tokens & Branding' },
               ].map((step, idx) => (
                 <div key={step.num} className="flex items-center gap-1">
-                  <button
+                  <Button
+                    key={step.num}
                     type="button"
+                    variant="ghost"
+                    size="sm"
                     onClick={() => step.num <= wizardStep && setWizardStep(step.num)}
                     disabled={step.num > wizardStep}
                     className={cn(
-                      'flex items-center gap-1.5 text-[11px] font-medium transition-colors',
+                      'min-h-0 gap-1.5 px-0 py-0 text-[11px] font-medium hover:bg-transparent',
                       step.num === wizardStep
                         ? 'text-brand-accent'
                         : step.num < wizardStep
@@ -455,7 +461,7 @@ export function OAuthClientForm({ client, onClose, onSaved }: OAuthClientFormPro
                       {step.num < wizardStep ? <CheckCircle2 size={10} /> : step.num}
                     </span>
                     <span className="hidden sm:inline">{step.label}</span>
-                  </button>
+                  </Button>
                   {idx < 3 && (
                     <div className={cn(
                       'flex-1 h-0.5 rounded',
@@ -485,15 +491,16 @@ export function OAuthClientForm({ client, onClose, onSaved }: OAuthClientFormPro
               <p className="mb-3 text-sm text-text-muted">Choose a template to pre-fill recommended settings</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {TEMPLATES.map(t => (
-                  <button
+                  <Button
                     key={t.id}
                     type="button"
+                    variant="ghost"
                     onClick={() => { applyTemplate(t); setWizardStep(2); }}
                     data-testid={`template-${t.id}`}
                     className={cn(
-                      'flex flex-col items-start gap-2 rounded-xl border p-4 transition-all text-left',
+                      'flex h-auto min-h-0 flex-col items-start justify-start gap-2 rounded-xl border bg-transparent p-4 text-left hover:bg-transparent',
                       selectedTemplate === t.id
-                        ? 'border-brand-accent bg-brand-wash shadow-glow-accent/20'
+                        ? 'border-brand-accent bg-brand-wash shadow-glow-accent/20 hover:bg-brand-wash'
                         : 'border-surface-2 hover:border-surface-3 hover:bg-surface-2'
                     )}
                   >
@@ -514,7 +521,7 @@ export function OAuthClientForm({ client, onClose, onSaved }: OAuthClientFormPro
                         <CheckCircle2 size={16} className="text-brand-accent" />
                       </div>
                     )}
-                  </button>
+                  </Button>
                 ))}
               </div>
             </div>
@@ -669,10 +676,9 @@ export function OAuthClientForm({ client, onClose, onSaved }: OAuthClientFormPro
           )}
 
           {/* Advanced (collapsible) */}
-          <button type="button" onClick={() => setShowAdvanced(!showAdvanced)} className="flex w-full items-center gap-1.5 text-xs font-medium text-text-muted hover:text-text-secondary transition-colors mb-5">
-            {showAdvanced ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          <Button type="button" variant="ghost" size="sm" onClick={() => setShowAdvanced(!showAdvanced)} className="mb-5 min-h-0 w-full justify-start gap-1.5 px-0 py-0 text-xs font-medium text-text-muted hover:bg-transparent hover:text-text-secondary" icon={showAdvanced ? <ChevronDown size={14} /> : <ChevronRight size={14} />}>
             Advanced: branding, scopes, token lifetimes
-          </button>
+          </Button>
 
           {showAdvanced && (
             <div className="space-y-4 rounded-xl border border-surface-2 bg-nested-panel p-4 mb-5">
@@ -704,32 +710,23 @@ export function OAuthClientForm({ client, onClose, onSaved }: OAuthClientFormPro
           {/* Wizard Footer */}
           {!editClientId && !showSuccess && (
             <div className="flex flex-shrink-0 gap-3 border-t border-surface-2 p-4">
-              <button
+              <Button type="button" variant="secondary" className="flex-1" onClick={prevStep} disabled={wizardStep === 1} icon={<ArrowLeft size={14} />}>
+                Back
+              </Button>
+              <Button type="button" variant="secondary" className="flex-1" onClick={nextStep} disabled={!canGoNext() || wizardStep === 4}>
+                Next <ArrowRight size={14} />
+              </Button>
+              <Button
                 type="button"
-                onClick={prevStep}
-                disabled={wizardStep === 1}
-                className="flex-1 rounded-xl border border-surface-2 px-4 py-2.5 text-sm text-text-secondary hover:bg-surface-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <ArrowLeft size={14} className="inline mr-1" /> Back
-              </button>
-              <button
-                type="button"
-                onClick={nextStep}
-                disabled={!canGoNext() || wizardStep === 4}
-                className="flex-1 rounded-xl border border-surface-2 px-4 py-2.5 text-sm text-text-secondary hover:bg-surface-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Next <ArrowRight size={14} className="inline ml-1" />
-              </button>
-              <button
-                type="button"
+                className="flex-1"
                 onClick={handleSubmit}
-                disabled={wizardStep !== 4 || saving || !checkFormValid()}
+                disabled={wizardStep !== 4 || !checkFormValid()}
+                loading={saving}
                 data-testid="create-client-submit"
-                className="btn-cta flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-cta px-4 py-2.5 text-sm font-semibold text-white shadow-glow-accent transition-all hover:scale-[1.02] disabled:hover:scale-100 disabled:opacity-50"
+                icon={<Save size={16} />}
               >
-                {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
                 Create
-              </button>
+              </Button>
             </div>
           )}
 
@@ -746,11 +743,10 @@ export function OAuthClientForm({ client, onClose, onSaved }: OAuthClientFormPro
           )}
           {editClientId && (
             <div className="flex flex-shrink-0 gap-3 border-t border-surface-2 p-4">
-              <button type="button" onClick={onClose} className="flex-1 rounded-xl border border-surface-2 px-4 py-2.5 text-sm text-text-secondary hover:bg-surface-2 transition-colors">Cancel</button>
-              <button type="button" onClick={handleSubmit} disabled={saving} data-testid="update-client-submit" className="btn-cta flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-cta px-4 py-2.5 text-sm font-semibold text-white shadow-glow-accent transition-all hover:scale-[1.02] disabled:hover:scale-100">
-                {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+              <Button type="button" variant="secondary" className="flex-1" onClick={onClose}>Cancel</Button>
+              <Button type="button" className="flex-1" onClick={handleSubmit} loading={saving} data-testid="update-client-submit" icon={<Save size={16} />}>
                 Update
-              </button>
+              </Button>
             </div>
           )}
 
@@ -805,9 +801,9 @@ export function OAuthClientForm({ client, onClose, onSaved }: OAuthClientFormPro
               </div>
 
               <div className="mt-6 flex gap-3">
-                <button onClick={() => { setShowSuccess(false); onClose() }} className="btn-cta flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-cta px-4 py-2.5 text-sm font-semibold text-white shadow-glow-accent transition-all hover:scale-[1.02]">
+                <Button className="flex-1" onClick={() => { setShowSuccess(false); onClose() }}>
                   Done
-                </button>
+                </Button>
                 <a href={`/admin/playground?client_id=${createdClientData.client_id}`} target="_blank" rel="noopener noreferrer" className="btn-cta flex-1 items-center justify-center gap-2 rounded-xl border border-surface-2 bg-surface-1 px-4 py-2.5 text-sm font-semibold text-text-primary shadow-glow-accent transition-all hover:scale-[1.02]">
                   <ExternalLink size={14} /> Test in Playground
                 </a>
@@ -940,28 +936,32 @@ function SecuritySection(props: SecuritySectionProps) {
       <div>
         <label className="mb-1.5 block text-[11px] font-medium text-text-muted">Client type</label>
         <div className="flex gap-1.5">
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={() => { setIsConfidential(true); setAuthMethod('client_secret_basic') }}
             data-testid="client-type-confidential"
             className={cn(
-              'flex-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors',
-              isConfidential ? 'border-brand-accent bg-brand-wash text-brand-accent' : 'border-surface-2 text-text-muted hover:bg-surface-1'
+              'min-h-0 flex-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium',
+              isConfidential ? 'border-brand-accent bg-brand-wash text-brand-accent hover:bg-brand-wash' : 'border-surface-2 text-text-muted hover:bg-surface-1'
             )}
           >
             Confidential
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={() => { setIsConfidential(false); setAuthMethod('none'); setRequirePkce(true) }}
             data-testid="client-type-public"
             className={cn(
-              'flex-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors',
-              !isConfidential ? 'border-brand-accent bg-brand-wash text-brand-accent' : 'border-surface-2 text-text-muted hover:bg-surface-1'
+              'min-h-0 flex-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium',
+              !isConfidential ? 'border-brand-accent bg-brand-wash text-brand-accent hover:bg-brand-wash' : 'border-surface-2 text-text-muted hover:bg-surface-1'
             )}
           >
             Public
-          </button>
+          </Button>
         </div>
         <p className="mt-1 text-[10px] text-text-muted">
           {isConfidential ? 'Has a client secret. Server-side apps.' : 'No secret. SPAs / mobile. PKCE required.'}
@@ -1025,11 +1025,11 @@ function SecuritySection(props: SecuritySectionProps) {
             {redirectUris.map((uri, i) => (
               <div key={i} className="flex items-center gap-1.5">
                 <input value={uri} onChange={e => updateRedirectUri(i, e.target.value)} placeholder={`https://app.example.com/cb${i+1}`} data-testid={`client-uri-input-${i}`} type="url" spellCheck={false} autoComplete="off" className="flex-1 rounded-lg border border-surface-2 bg-surface-1 px-2.5 py-1.5 text-[11px] font-mono text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none" />
-                {redirectUris.length > 1 && <button type="button" onClick={() => removeRedirectUri(i)} className="shrink-0 text-text-muted hover:text-semantic-error"><Trash2 size={12} /></button>}
+                {redirectUris.length > 1 && <IconButton type="button" variant="danger" onClick={() => removeRedirectUri(i)} aria-label={`Remove redirect URI ${i + 1}`} className="shrink-0 hover:bg-transparent"><Trash2 size={12} /></IconButton>}
               </div>
             ))}
           </div>
-          <button type="button" onClick={addRedirectUri} className="mt-1.5 text-[11px] text-brand-accent hover:text-brand-cool font-medium">+ Add URI</button>
+          <Button type="button" variant="ghost" size="sm" onClick={addRedirectUri} className="mt-1.5 min-h-0 gap-0 px-0 py-0 text-[11px] font-medium text-brand-accent hover:bg-transparent hover:text-brand-cool">+ Add URI</Button>
           {formErrors.redirect_uris && <FieldError id="client-redirect-uris-error">{formErrors.redirect_uris}</FieldError>}
         </div>
       )}
@@ -1042,11 +1042,11 @@ function SecuritySection(props: SecuritySectionProps) {
             {allowedPostLogoutRedirectUris.map((uri, i) => (
               <div key={i} className="flex items-center gap-1.5">
                 <input value={uri} onChange={e => updateLogoutUri(i, e.target.value)} placeholder={`https://app.example.com/logout${i+1}`} data-testid={`client-logout-uri-input-${i}`} autoComplete="off" className="flex-1 rounded-lg border border-surface-2 bg-surface-1 px-2.5 py-1.5 text-[11px] font-mono text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none" />
-                {allowedPostLogoutRedirectUris.length > 1 && <button type="button" onClick={() => removeLogoutUri(i)} className="shrink-0 text-text-muted hover:text-semantic-error"><Trash2 size={12} /></button>}
+                {allowedPostLogoutRedirectUris.length > 1 && <IconButton type="button" variant="danger" onClick={() => removeLogoutUri(i)} aria-label={`Remove logout URI ${i + 1}`} className="shrink-0 hover:bg-transparent"><Trash2 size={12} /></IconButton>}
               </div>
             ))}
           </div>
-          <button type="button" onClick={addLogoutUri} className="mt-1.5 text-[11px] text-brand-accent hover:text-brand-cool font-medium">+ Add URI</button>
+          <Button type="button" variant="ghost" size="sm" onClick={addLogoutUri} className="mt-1.5 min-h-0 gap-0 px-0 py-0 text-[11px] font-medium text-brand-accent hover:bg-transparent hover:text-brand-cool">+ Add URI</Button>
         </div>
       )}
 
@@ -1161,20 +1161,22 @@ function AdvancedSection(props: AdvancedSectionProps) {
           <h4 className="text-[11px] font-semibold text-text-muted uppercase tracking-wider">Consent Page Branding</h4>
           <div className="flex items-center gap-1" role="tablist" aria-label="Branding variant">
             {([['base', 'Shared'], ['light', 'Light'], ['dark', 'Dark']] as const).map(([m, l]) => (
-              <button
+              <Button
                 key={m}
                 type="button"
                 role="tab"
                 aria-selected={brandingMode === m}
                 data-testid={`branding-mode-${m}`}
                 onClick={() => setBrandingMode(m)}
+                variant="ghost"
+                size="sm"
                 className={cn(
-                  'rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors',
-                  brandingMode === m ? 'bg-brand-wash text-brand-accent' : 'text-text-muted hover:bg-surface-2',
+                  'min-h-0 rounded-lg px-2.5 py-1 text-[11px] font-medium',
+                  brandingMode === m ? 'bg-brand-wash text-brand-accent hover:bg-brand-wash' : 'text-text-muted hover:bg-surface-2',
                 )}
               >
                 {l}
-              </button>
+              </Button>
             ))}
           </div>
         </div>
