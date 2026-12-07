@@ -9,12 +9,7 @@ import { CopyButton } from '../../components/shared/CopyButton'
 import { ROUTES } from '../../lib/constants'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 import { notify } from '../../stores/toastStore'
-
-interface OAuthClient {
-  client_id: string
-  client_name?: string
-  name?: string
-}
+import type { OAuthClient } from '../../types/oauthClient'
 
 interface DeviceAuthResult {
   device_code: string

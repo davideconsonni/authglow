@@ -9,39 +9,18 @@ import { Database, KeyRound, Lock, Shield, User, type LucideIcon } from 'lucide-
 // Types
 // ---------------------------------------------------------------------------
 
-export type ClaimSource =
-  | 'user_field'
-  | 'rbac_roles'
-  | 'rbac_permissions'
-  | 'static'
-  | 'jwt_meta'
-  | 'api_key_field'
+import type {
+  ClaimSource,
+  ClaimTarget,
+} from '../../types/claimPolicy'
 
-export type ClaimTarget = 'access_token' | 'id_token' | 'userinfo'
-
-export interface ClaimSourceConfig {
-  user_field?: string | null
-  value?: unknown
-  jwt_meta?: string | null
-  api_key_field?: string | null
-}
-
-export interface ClaimRulePayload {
-  claim_name: string
-  source: ClaimSource
-  source_config: ClaimSourceConfig
-  include_in: ClaimTarget[]
-  required_scope?: string | null
-  description?: string | null
-}
-
-export interface ClaimPolicyResponse {
-  client_id: string
-  is_custom: boolean
-  rules: ClaimRulePayload[]
-  default_rules: ClaimRulePayload[]
-  updated_at?: string | null
-}
+export type {
+  ClaimPolicyResponse,
+  ClaimRulePayload,
+  ClaimSource,
+  ClaimSourceConfig,
+  ClaimTarget,
+} from '../../types/claimPolicy'
 
 export interface ClaimSourceOption {
   id: ClaimSource
