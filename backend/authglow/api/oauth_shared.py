@@ -1,9 +1,9 @@
 """Shared dependencies and helpers for the OAuth endpoints.
 
-Extracted from ``api/auth.py`` so the authorize, token, session and account
-routers can share them without importing each other. ``api/auth.py``
-re-exports everything defined here, which keeps the historical
-``from authglow.api.auth import get_current_user`` working.
+Extracted from the old ``api/auth.py`` monolith so the authorize, token,
+session and account routers can share them without importing each other.
+This module is now their canonical home: consumers import the factories and
+``get_current_user`` from here, not from ``api/auth.py``.
 """
 
 from typing import Optional

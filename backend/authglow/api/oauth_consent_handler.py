@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 
-from authglow.api.auth import _build_oauth_redirect, _first_party_oauth_client
+from authglow.api.oauth_helpers import _build_oauth_redirect, _first_party_oauth_client
 from authglow.core.config import get_settings
 from authglow.core.rate_limit import limiter
 from authglow.models.audit_events import AuditEventType

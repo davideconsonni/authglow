@@ -10,12 +10,10 @@ Context: OAuth 2.0 Security BCP §4.8.1, RFC 7636.
 import secrets
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from authglow.core.config import Settings
-
 
 # ---------------------------------------------------------------------------
 # Global Settings flag
@@ -74,13 +72,13 @@ def _build_authorize_app(
     session_service_mock,
     audit_service_mock,
 ) -> FastAPI:
-    from authglow.api.auth import (
+    from authglow.api.auth import router
+    from authglow.api.oauth_shared import (
         get_audit_service,
         get_mfa_service,
         get_oauth2_service,
         get_session_service,
         get_user_storage,
-        router,
     )
 
     app = FastAPI()

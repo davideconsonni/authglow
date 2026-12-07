@@ -78,7 +78,7 @@ class TestRegisterEndpointLogic:
     async def test_register_disabled_setting(self):
         from fastapi import HTTPException
 
-        from authglow.api.auth import register_user
+        from authglow.api.account import register_user
 
         self.mock_settings.allow_public_registration = False
         self.mock_validator.validate.return_value = (True, [])
@@ -105,7 +105,7 @@ class TestRegisterEndpointLogic:
     async def test_register_duplicate_email(self):
         from fastapi import HTTPException
 
-        from authglow.api.auth import register_user
+        from authglow.api.account import register_user
 
         self.mock_validator.validate.return_value = (True, [])
 
@@ -135,7 +135,7 @@ class TestRegisterEndpointLogic:
     async def test_register_weak_password(self):
         from fastapi import HTTPException
 
-        from authglow.api.auth import register_user
+        from authglow.api.account import register_user
 
         self.mock_validator.validate.return_value = (
             False,
@@ -163,7 +163,7 @@ class TestRegisterEndpointLogic:
 
     @pytest.mark.asyncio
     async def test_register_creates_user_with_correct_defaults(self):
-        from authglow.api.auth import register_user
+        from authglow.api.account import register_user
         from authglow.models.user import User
 
         self.mock_validator.validate.return_value = (True, [])
@@ -219,7 +219,7 @@ class TestRegisterEndpointLogic:
 
     @pytest.mark.asyncio
     async def test_register_logs_audit_event(self):
-        from authglow.api.auth import register_user
+        from authglow.api.account import register_user
         from authglow.models.user import User
 
         self.mock_validator.validate.return_value = (True, [])
@@ -274,11 +274,11 @@ class TestVapt039RegistrationRejectsLongPassword:
     def _build_app(self):
         from fastapi import FastAPI
 
-        from authglow.api.auth import (
+        from authglow.api.auth import router
+        from authglow.api.oauth_shared import (
             get_audit_service,
             get_password_validator,
             get_user_storage,
-            router,
         )
 
         app = FastAPI()

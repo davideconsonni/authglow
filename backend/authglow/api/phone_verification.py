@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from authglow.api.auth import get_current_user
+from authglow.api.oauth_shared import get_current_user
 from authglow.core.rate_limit import limiter
 from authglow.models.audit_events import AuditEventType
 from authglow.models.phone_verification import PhoneCodeRequest, PhoneVerifyRequest

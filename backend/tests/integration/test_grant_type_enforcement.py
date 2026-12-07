@@ -19,7 +19,9 @@ from authglow.api.admin_services import get_refresh_token_service
 GRANTS = ["authorization_code", "client_credentials", "refresh_token"]
 
 _VERIFIER = "a" * 43
-_CHALLENGE = base64.urlsafe_b64encode(hashlib.sha256(_VERIFIER.encode()).digest()).decode().rstrip("=")
+_CHALLENGE = (
+    base64.urlsafe_b64encode(hashlib.sha256(_VERIFIER.encode()).digest()).decode().rstrip("=")
+)
 
 
 def _request_data(grant: str) -> dict:
@@ -45,9 +47,9 @@ def _build_app(allowed: bool):
     All pre-guard steps (code lookup, client authentication) are stubbed
     to succeed so the grant guard is the only rejection point.
     """
-    from authglow.api.auth import get_oauth2_service
     from authglow.api.auth import router as auth_router
     from authglow.api.oauth_errors import register_oauth2_error_handler
+    from authglow.api.oauth_shared import get_oauth2_service
 
     public_client = MagicMock()
     public_client.is_confidential = True
@@ -86,9 +88,7 @@ def _basic_headers() -> dict:
 @pytest.mark.parametrize("grant", GRANTS)
 def test_unregistered_grant_rejected_with_unauthorized_client(grant):
     app = _build_app(allowed=False)
-    res = TestClient(app).post(
-        "/oauth2/token", data=_request_data(grant), headers=_basic_headers()
-    )
+    res = TestClient(app).post("/oauth2/token", data=_request_data(grant), headers=_basic_headers())
 
     assert res.status_code == 400, res.text
     body = res.json()
@@ -105,9 +105,7 @@ def test_registered_grant_passes_the_guard(grant):
     rt_svc = MagicMock()
     rt_svc.validate_and_rotate = AsyncMock(return_value=(None, "invalid refresh token"))
     app.dependency_overrides[get_refresh_token_service] = lambda: rt_svc
-    res = TestClient(app).post(
-        "/oauth2/token", data=_request_data(grant), headers=_basic_headers()
-    )
+    res = TestClient(app).post("/oauth2/token", data=_request_data(grant), headers=_basic_headers())
 
     body = res.json()
     assert res.status_code != 400 or body.get("error") != "unauthorized_client", res.text

@@ -10,7 +10,7 @@ from typing import Any, List, Optional, Union
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from authglow.api.auth import get_current_user
+from authglow.api.oauth_shared import get_current_user
 from authglow.core.permissions import PermissionChecker
 from authglow.models.rbac import ADMIN_ROLE_NAME
 from authglow.models.user import User

@@ -11,12 +11,13 @@ cannot regress.
 """
 
 import json
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from authglow.api.api_key import router as api_key_router
-from authglow.api.auth import get_current_user
+from authglow.api.oauth_shared import get_current_user
 from authglow.models.api_key import APIKey
 from authglow.models.user import User
 from authglow.services.password import hash_password
@@ -60,9 +61,7 @@ def admin_client():
     rbac = RBACService()
     role_id = asyncio.run(rbac.ensure_admin_role())
     asyncio.run(
-        rbac.assign_role_to_user_idempotent(
-            user_id=admin.id, role_id=role_id, actor_id=admin.id
-        )
+        rbac.assign_role_to_user_idempotent(user_id=admin.id, role_id=role_id, actor_id=admin.id)
     )
     app.dependency_overrides[get_current_user] = lambda: admin
     return TestClient(app)
@@ -191,6 +190,7 @@ class TestRotateApiKeySafeword:
         assert body["challenge_id"]
         assert body["word"]
         import re
+
         assert re.match(r"^[a-z]+-[a-z]+-[a-z]+-\d{2}$", body["word"])
 
     def test_rotate_challenge_owned_only_by_owner_or_admin(self, user_client):
@@ -202,7 +202,8 @@ class TestRotateApiKeySafeword:
         assert resp.status_code in (403, 404), resp.text
 
     def test_admin_can_rotate_any_key(self, admin_client):
-        from authglow.core.safeword_store import issue_challenge, SafewordPurpose
+        from authglow.core.safeword_store import SafewordPurpose, issue_challenge
+
         service = _FakeKeyService(key=_other_users_key())
         _wire_service(admin_client, service)
 
@@ -254,7 +255,8 @@ class TestRotateApiKeySafeword:
         straight to the consume path with a backend-issued
         challenge.
         """
-        from authglow.core.safeword_store import issue_challenge, SafewordPurpose
+        from authglow.core.safeword_store import SafewordPurpose, issue_challenge
+
         service = _FakeKeyService(key=None)
         _wire_service(user_client, service)
 
@@ -321,6 +323,7 @@ class TestDeleteApiKeySafeword:
         assert body["word"]
         # Safeword format: 3 lowercase words + 2 digits, dash-separated.
         import re
+
         assert re.match(r"^[a-z]+-[a-z]+-[a-z]+-\d{2}$", body["word"])
 
     def _delete_with_body(self, client, path, body):
@@ -406,9 +409,7 @@ class TestDeleteApiKeySafeword:
         service = _FakeKeyService(key=_other_users_key())
         _wire_service(admin_client, service)
 
-        challenge = admin_client.post(
-            "/api/keys/k-other/delete/challenge"
-        ).json()
+        challenge = admin_client.post("/api/keys/k-other/delete/challenge").json()
         resp = self._delete_with_body(
             admin_client,
             "/api/keys/k-other",
@@ -435,12 +436,15 @@ class TestDeleteApiKeySafeword:
         # server to delete a different id with that challenge.
         # The challenge is bound to its target id, so the server
         # must reject it as "not valid for this target" (400).
-        challenge = user_client.post(
-            "/api/keys/k-own/delete/challenge"
-        ).json() if user_client.post("/api/keys/k-own/delete/challenge").status_code == 200 else None
+        challenge = (
+            user_client.post("/api/keys/k-own/delete/challenge").json()
+            if user_client.post("/api/keys/k-own/delete/challenge").status_code == 200
+            else None
+        )
         # No owned key seeded in this test — generate a "passing"
         # challenge path by directly calling the safeword store.
-        from authglow.core.safeword_store import issue_challenge, SafewordPurpose
+        from authglow.core.safeword_store import SafewordPurpose, issue_challenge
+
         issued = issue_challenge("no-such-key", SafewordPurpose.API_KEY_DELETE)
         resp = self._delete_with_body(
             user_client,

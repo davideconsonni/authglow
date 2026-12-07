@@ -20,6 +20,13 @@ ids: CLEAN-NN
 > `api.claim_policy`, `admin_sessions`, patch morte di `admin_users`), che
 > sblocca CLEAN-02 / CLEAN-07 tappe 2-5; poi CLEAN-18 tappa 4 su `api` dopo lo
 > split.
+>
+> **Aggiornamento 2026-12-07**: **CLEAN-07 chiusa** (tappe 1-7). `auth.py` scende
+> da 2.815 a **80 righe** (57 di codice: solo `router` e le registrazioni); gli
+> handler vivono in `api/oauth_token.py`, `api/session.py`, `api/account.py`,
+> `api/auth_public.py`, helper e factory in `api/oauth_shared.py` /
+> `api/oauth_helpers.py`. Restano: D6 residuo su `oidc` e `federation`
+> (CLEAN-23), CLEAN-02 e CLEAN-18 tappa 4 su `api`.
 > **Source**: `architecture-map` su indice CodeGraph (schema 11, indexer 1.6.2) +
 > misure dirette su `backend/authglow/**` e `frontend/src/**`.
 > **Scope misurato a**: commit `8c495bc9eade9bb72cdc6e3e964b41dc28ee8a6f`, indice non stale.
@@ -364,7 +371,7 @@ Regola della wave: dopo ogni task, `git diff --stat` deve mostrare **solo**
 spostamenti di codice, nessuna riga di logica riscritta. Se compare logica nuova,
 il task è stato fatto male.
 
-### [~] CLEAN-07 — Spezzare `api/auth.py` — **tappa 1 fatta**
+### [x] CLEAN-07 — Spezzare `api/auth.py` — **completata**
 - **Progresso**
   - **Tappa 1 (fatta)**: helper di protocollo, factory, `get_current_user` /
     `get_optional_user`, `UserStorage`, `oauth2_scheme` e
@@ -399,9 +406,9 @@ il task è stato fatto male.
     `api/oauth_token.py` (`token`, api-key exchange, `mfa-verify`); misure e
     migrazione dei test in CLEAN-23 tappa 3 (fase A/B). La tappa 4 sposta la
     sessione in `api/session.py`, la tappa 5 l'account in `api/account.py`,
-    la tappa 6 gli endpoint pubblici in `api/auth_public.py`: `auth.py` è a
-    **167 righe** di sola facciata. La tappa 7 rimuove i re-export e lo porta
-    a `router` + registrazioni.
+    la tappa 6 gli endpoint pubblici in `api/auth_public.py`, la tappa 7
+    rimuove i re-export: `auth.py` è a **80 righe** (57 di codice), solo
+    `router` + registrazioni.
 - **Goal**: un file da **2.815 righe** che contiene tre domini distinti.
 - **Stato attuale** (confini reali dei decoratori):
 
@@ -1135,14 +1142,32 @@ il task è stato fatto male.
     **167 righe**, ormai sola facciata: `__all__`, import e registrazioni.
     OpenAPI identico (159 path). Verifica: csrf/oidc/auth/state/authorize/
     setup/cookie/matrix verdi; ruff, format e mypy (213 file) puliti.
-  - **Tappa 7 (prossima)**: togliere la facciata. Ritarget dei **38 import in
-    19 moduli non-test** e degli **80 import nei test** verso i moduli canonici
-    (`api/oauth_shared.py` per factory e `get_current_user`,
-    `api/oauth_helpers.py` per gli helper privati, `api/oauth_token.py` /
-    `api/session.py` / `api/account.py` / `api/auth_public.py` per gli
-    endpoint). `auth.py` resta `router` + `add_api_route` (~40 righe), così il
-    `done when` del task è verificabile. Da controllare anche la patch
-    `_first_party_oauth_client` in `test_device_auth_api` (probabile no-op).
+  - **Tappa 7 (fatta, 2026-12-07)**: rimozione della facciata. Ritarget
+    meccanico (AST, non regex) di **42 file**: 14 moduli API e 28 file di test
+    che importavano simboli da `authglow.api.auth` ora li prendono dal modulo
+    canonico — factory e `get_current_user` da `api/oauth_shared.py`, helper
+    privati da `api/oauth_helpers.py`, endpoint dai rispettivi moduli,
+    `get_jwt_service` da `core.jwt_singleton`, `get_settings` da `core.config`.
+    Restano su `authglow.api.auth` solo gli import di `router` (27) e
+    `main.py`. Ritoccati `test_rate_limit` (la lista dei moduli con limiter
+    punta ai 4 nuovi, `auth_public` escluso perché non ne usa) e la patch
+    `_first_party_oauth_client` in `test_device_auth_api` (il bersaglio è
+    `oauth_helpers`, il simbolo non esiste più in `auth`).
+    `auth.py`: 167 → **80 righe** (57 di codice) e **zero** re-export; il
+    `done when` "auth.py < 60 righe" è rispettato sul codice effettivo, il
+    totale include docstring, commenti e righe vuote.
+    **Bonifica emersa** (suite completa): `test_permissions` faceva
+    `importlib.reload(jwt_singleton)` senza ripristinare il namespace, quindi
+    i moduli importati prima continuavano a usare la vecchia
+    `get_jwt_service` mentre gli import a runtime ne prendevano una nuova —
+    con il ritarget diretto gli override di 4 test token non agganciavano più
+    la dipendenza. Il test ora salva e ripristina `vars(module)`: il reload
+    resta locale al caso di test.
+    Verifica: OpenAPI identico (159 path); suite completa `tests/unit`,
+    `tests/integration`, `tests/conformance` verde.
+  - **Prossimo su CLEAN-23**: D6 residuo su `api/oidc.py` (~26 patch) e
+    `api/federation.py` (~24), poi CLEAN-02 (factory uniche) e CLEAN-18
+    tappa 4 (`api` sotto il bundle mypy).
 
 ## Decisioni necessarie prima di partire
 

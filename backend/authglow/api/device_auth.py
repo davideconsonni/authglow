@@ -9,13 +9,13 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from pydantic import BaseModel
 
-from authglow.api.auth import get_current_user
 from authglow.api.oauth_errors import (
     INVALID_CLIENT,
     INVALID_SCOPE,
     UNAUTHORIZED_CLIENT,
     OAuth2Error,
 )
+from authglow.api.oauth_shared import get_current_user
 from authglow.core.config import get_settings
 from authglow.core.rate_limit import limiter
 from authglow.models.audit_events import AuditEventType
@@ -86,7 +86,7 @@ async def device_authorize(
     oauth2_service = OAuth2Service()
     client = await oauth2_service.client_storage.get_client(client_id)
     if client is None and client_id == settings.oauth2_client_id:
-        from authglow.api.auth import _first_party_oauth_client
+        from authglow.api.oauth_helpers import _first_party_oauth_client
 
         client = _first_party_oauth_client(settings)
     if not client or not getattr(client, "is_active", True):

@@ -6,22 +6,17 @@ issue a token for a DPoP-bound client without a valid DPoP proof.
 """
 
 import base64
-import hashlib
 import json
 import time
-from contextlib import ExitStack
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import jwt
-import pytest
 from cryptography.hazmat.backends import default_backend
-from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from authglow.api.admin_services import get_refresh_token_service
-
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -42,7 +37,9 @@ def _jwk(private_key) -> dict:
     return json.loads(jwt.algorithms.ECAlgorithm.to_jwk(private_key.public_key()))
 
 
-def _dpop_proof(*, private_key, htm: str = "POST", htu: str = None, jti: str = None, iat_offset: int = 0) -> str:
+def _dpop_proof(
+    *, private_key, htm: str = "POST", htu: str = None, jti: str = None, iat_offset: int = 0
+) -> str:
     from authglow.core.config import get_settings
 
     if htu is None:
@@ -68,7 +65,6 @@ def _build_app_and_client(*, dpop_bound: bool, jwt_key_ciphertext: str = None):
     scaffold)."""
     from authglow.api.auth import router as auth_router
     from authglow.models.oauth_client import OAuth2Client
-
     from authglow.services.password import hash_password
 
     client = OAuth2Client(
@@ -122,9 +118,7 @@ def _build_app_and_client(*, dpop_bound: bool, jwt_key_ciphertext: str = None):
     oauth2_service.verify_client = AsyncMock(return_value=True)
 
     refresh_token_service = MagicMock()
-    refresh_token_service.create_refresh_token = AsyncMock(
-        return_value=MagicMock(token="rt-fake")
-    )
+    refresh_token_service.create_refresh_token = AsyncMock(return_value=MagicMock(token="rt-fake"))
 
     audit_service = MagicMock()
     audit_service.log_event = AsyncMock()
@@ -147,9 +141,7 @@ def _build_app_and_client(*, dpop_bound: bool, jwt_key_ciphertext: str = None):
 
 class TestDpopBoundAuthorizationCode:
     def test_missing_proof_rejected(self, test_settings):
-        app, _storage, oauth2_svc, _rt_svc, audit, client = _build_app_and_client(
-            dpop_bound=True
-        )
+        app, _storage, oauth2_svc, _rt_svc, audit, client = _build_app_and_client(dpop_bound=True)
         http = TestClient(app)
         with (
             patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
@@ -171,9 +163,7 @@ class TestDpopBoundAuthorizationCode:
         assert body["error_code"] == "missing_dpop_proof"
 
     def test_valid_proof_returns_dpop_token_type(self, test_settings):
-        app, _storage, oauth2_svc, _rt_svc, audit, client = _build_app_and_client(
-            dpop_bound=True
-        )
+        app, _storage, oauth2_svc, _rt_svc, audit, client = _build_app_and_client(dpop_bound=True)
         priv = _ec_keypair()
         proof = _dpop_proof(private_key=priv, htm="POST")
         http = TestClient(app)
@@ -203,9 +193,7 @@ class TestDpopBoundAuthorizationCode:
         oauth2_svc.verify_client.assert_called()
 
     def test_htm_mismatch_rejected(self, test_settings):
-        app, _storage, oauth2_svc, _rt_svc, audit, client = _build_app_and_client(
-            dpop_bound=True
-        )
+        app, _storage, oauth2_svc, _rt_svc, audit, client = _build_app_and_client(dpop_bound=True)
         priv = _ec_keypair()
         proof = _dpop_proof(private_key=priv, htm="GET")  # wrong — token endpoint is POST
         http = TestClient(app)
@@ -235,9 +223,7 @@ class TestDpopBoundAuthorizationCode:
 
 class TestNonDpopBoundAuthorizationCode:
     def test_no_dpop_header_required(self, test_settings):
-        app, _storage, oauth2_svc, _rt_svc, audit, client = _build_app_and_client(
-            dpop_bound=False
-        )
+        app, _storage, oauth2_svc, _rt_svc, audit, client = _build_app_and_client(dpop_bound=False)
         http = TestClient(app)
         with (
             patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),

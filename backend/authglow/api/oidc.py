@@ -604,7 +604,7 @@ async def logout_get(
             settings=get_settings(),
         )
 
-        from authglow.api.auth import _clear_auth_cookies
+        from authglow.api.oauth_helpers import _clear_auth_cookies
 
         _clear_auth_cookies(response, get_settings())
 
@@ -689,7 +689,7 @@ async def logout_get(
                 settings=get_settings(),
             )
 
-    from authglow.api.auth import _clear_auth_cookies
+    from authglow.api.oauth_helpers import _clear_auth_cookies
 
     _clear_auth_cookies(response, get_settings())
     return {
@@ -1020,7 +1020,7 @@ async def _authenticate_client_for_dcr(
     401 is raised with a ``WWW-Authenticate`` header advertising
     the supported methods.
     """
-    from authglow.api.auth import _extract_basic_auth, _extract_bearer_auth
+    from authglow.api.oauth_helpers import _extract_basic_auth, _extract_bearer_auth
 
     # --- HTTP Basic path ---
     basic_id, basic_secret = _extract_basic_auth(request)

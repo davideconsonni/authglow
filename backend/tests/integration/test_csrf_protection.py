@@ -68,13 +68,13 @@ class TestCsrfTokenEndpoint:
 
 def _build_authorize_app_with_mocks(test_settings):
     """Build a FastAPI app with mocked dependencies for authorize_post."""
-    from authglow.api.auth import (
+    from authglow.api.auth import router
+    from authglow.api.oauth_shared import (
         get_audit_service,
         get_mfa_service,
         get_oauth2_service,
         get_session_service,
         get_user_storage,
-        router,
     )
     from authglow.models.oauth_client import OAuth2Client
 

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel
 
 from authglow.api.admin import user_has_any_permission, user_has_permission
-from authglow.api.auth import get_api_key_service, get_audit_service, get_current_user
+from authglow.api.oauth_shared import get_api_key_service, get_audit_service, get_current_user
 from authglow.core.rate_limit import limiter
 from authglow.core.safeword_store import (
     SafewordPurpose,

@@ -144,12 +144,9 @@ class TestVapt046InternalFlowsHaveAudience:
         from fastapi import FastAPI
 
         from authglow.api.admin_services import get_refresh_token_service
-        from authglow.api.auth import (
-            get_audit_service,
-            get_jwt_service,
-            get_user_storage,
-            router,
-        )
+        from authglow.api.auth import router
+        from authglow.api.oauth_shared import get_audit_service, get_user_storage
+        from authglow.core.jwt_singleton import get_jwt_service
         from authglow.models.refresh_token import RefreshToken
         from authglow.models.user import User
         from authglow.services.jwt import JWTService

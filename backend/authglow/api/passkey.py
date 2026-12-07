@@ -305,7 +305,7 @@ async def complete_authentication(
     and returns access + refresh token.
     """
     settings = get_settings()
-    from authglow.api.auth import _set_auth_cookies
+    from authglow.api.oauth_helpers import _set_auth_cookies
 
     account_rejection: Optional[HTTPException] = None
     user: Optional[User] = None
@@ -344,7 +344,7 @@ async def complete_authentication(
             raise account_rejection
 
         if user.suspended_until and utcnow() < user.suspended_until:
-            from authglow.api.auth import _suspension_detail
+            from authglow.api.oauth_helpers import _suspension_detail
 
             failure_reason = "account_suspended"
             account_rejection = HTTPException(

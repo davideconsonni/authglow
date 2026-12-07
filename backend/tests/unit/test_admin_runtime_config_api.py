@@ -22,8 +22,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from authglow.api.admin_settings import router as admin_settings_router
-from authglow.api.auth import get_current_user
-from authglow.core.config import get_settings
+from authglow.api.oauth_shared import get_current_user
 from authglow.core.rate_limit import limiter
 from authglow.models.token import TokenData
 from authglow.repositories.file.rate_limit_config import (
@@ -82,9 +81,7 @@ def client(test_admin_user):
 
 class TestPutRateLimitsConfig:
     def test_persists_and_applies_enabled_false(self, client, test_settings):
-        response = client.put(
-            "/api/admin/rate-limits/config", json={"enabled": False}
-        )
+        response = client.put("/api/admin/rate-limits/config", json={"enabled": False})
 
         assert response.status_code == 200
         body = response.json()
@@ -114,9 +111,7 @@ class TestPutRateLimitsConfig:
 
         import asyncio
 
-        persisted = asyncio.run(
-            FileRateLimitConfigRepository(settings=test_settings).load()
-        )
+        persisted = asyncio.run(FileRateLimitConfigRepository(settings=test_settings).load())
         assert persisted.overrides == {"/api/auth/login": "5/minute"}
 
     def test_invalid_limit_rejected_with_400(self, client):
@@ -162,9 +157,7 @@ class TestPutRateLimitsConfig:
 
 class TestPatchAdminSettings:
     def test_persists_and_applies_live(self, client, test_settings):
-        response = client.patch(
-            "/api/admin/settings", json={"app_name": "Renamed By Test"}
-        )
+        response = client.patch("/api/admin/settings", json={"app_name": "Renamed By Test"})
 
         assert response.status_code == 200
         body = response.json()
@@ -173,24 +166,18 @@ class TestPatchAdminSettings:
         # Live application onto the patched Settings singleton.
         assert test_settings.app_name == "Renamed By Test"
         # GET reflects the new value.
-        fields = {
-            f["key"]: f for f in client.get("/api/admin/settings").json()["settings"]
-        }
+        fields = {f["key"]: f for f in client.get("/api/admin/settings").json()["settings"]}
         assert fields["app_name"]["value"] == "Renamed By Test"
 
     def test_persists_restart_required_key(self, client, test_settings):
-        response = client.patch(
-            "/api/admin/settings", json={"debug": True}
-        )
+        response = client.patch("/api/admin/settings", json={"debug": True})
 
         assert response.status_code == 200
         assert response.json()["restart_required"] == ["debug"]
 
         import asyncio
 
-        persisted = asyncio.run(
-            FileSettingsOverrideRepository(settings=test_settings).load()
-        )
+        persisted = asyncio.run(FileSettingsOverrideRepository(settings=test_settings).load())
         assert persisted == {"debug": True}
         # Persisted overrides are applied at startup by the service.
         service = SettingsOverrideService(settings=test_settings)
@@ -201,22 +188,16 @@ class TestPatchAdminSettings:
         assert test_settings.debug is True
 
     def test_unknown_key_rejected_with_400(self, client):
-        response = client.patch(
-            "/api/admin/settings", json={"no_such_key": "x"}
-        )
+        response = client.patch("/api/admin/settings", json={"no_such_key": "x"})
         assert response.status_code == 400
 
     def test_secret_key_rejected_with_400(self, client):
         """``secret_key`` is in ``_EXCLUDED_FIELDS`` — never editable."""
-        response = client.patch(
-            "/api/admin/settings", json={"secret_key": "attacker-key"}
-        )
+        response = client.patch("/api/admin/settings", json={"secret_key": "attacker-key"})
         assert response.status_code == 400
 
     def test_type_mismatch_rejected_with_400(self, client):
-        response = client.patch(
-            "/api/admin/settings", json={"debug": "yes-please"}
-        )
+        response = client.patch("/api/admin/settings", json={"debug": "yes-please"})
         assert response.status_code == 400
 
     def test_fields_expose_editable_flag(self, client):

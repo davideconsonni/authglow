@@ -144,19 +144,11 @@ def _mfa_enroll_app(test_settings, jwt_service, storage):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from authglow.api.auth import (
-        get_api_key_service,
-        get_audit_service,
-        get_oauth2_service,
-    )
-    from authglow.api.auth import (
-        get_jwt_service as auth_get_jwt_service,
-    )
-    from authglow.api.auth import (
-        get_user_storage as auth_get_user_storage,
-    )
     from authglow.api.mfa import get_mfa_service, router
     from authglow.api.mfa import get_user_storage as mfa_get_user_storage
+    from authglow.api.oauth_shared import get_api_key_service, get_audit_service, get_oauth2_service
+    from authglow.api.oauth_shared import get_user_storage as auth_get_user_storage
+    from authglow.core.jwt_singleton import get_jwt_service as auth_get_jwt_service
     from authglow.services.mfa import MFAService
 
     app = FastAPI()
@@ -459,18 +451,6 @@ def _mfa_disable_app(test_settings, jwt_service, test_user):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from authglow.api.auth import (
-        get_api_key_service,
-        get_audit_service,
-        get_current_user,
-        get_oauth2_service,
-    )
-    from authglow.api.auth import (
-        get_jwt_service as auth_get_jwt_service,
-    )
-    from authglow.api.auth import (
-        get_user_storage as auth_get_user_storage,
-    )
     from authglow.api.mfa import (
         get_audit_service as mfa_get_audit_service,
     )
@@ -481,6 +461,14 @@ def _mfa_disable_app(test_settings, jwt_service, test_user):
     from authglow.api.mfa import (
         get_user_storage as mfa_get_user_storage,
     )
+    from authglow.api.oauth_shared import (
+        get_api_key_service,
+        get_audit_service,
+        get_current_user,
+        get_oauth2_service,
+    )
+    from authglow.api.oauth_shared import get_user_storage as auth_get_user_storage
+    from authglow.core.jwt_singleton import get_jwt_service as auth_get_jwt_service
 
     app = FastAPI()
     app.include_router(router)

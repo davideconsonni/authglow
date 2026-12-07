@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from authglow.api.auth import _clear_auth_cookies, _cookie_kwargs, _set_auth_cookies
+from authglow.api.oauth_helpers import _clear_auth_cookies, _cookie_kwargs, _set_auth_cookies
 from authglow.core.config import Settings
 
 
@@ -82,7 +82,7 @@ class TestCookiesSetOnLogin:
         """POST /api/token response includes Set-Cookie headers with httpOnly tokens."""
         from fastapi import Response
 
-        from authglow.api.auth import _set_auth_cookies
+        from authglow.api.oauth_helpers import _set_auth_cookies
         from authglow.models.token import Token
 
         response = Response()
@@ -104,7 +104,7 @@ class TestCookiesSetOnLogin:
 class TestGetCurrentUserReadsCookie:
     async def test_reads_token_from_cookie_when_no_auth_header(self, test_settings):
         """get_current_user falls back to access_token cookie."""
-        from authglow.api.auth import get_current_user
+        from authglow.api.oauth_shared import get_current_user
 
         request = MagicMock()
         request.headers.get.return_value = ""  # No auth header
@@ -145,7 +145,7 @@ class TestGetCurrentUserReadsCookie:
         """get_current_user raises 401 when both header and cookie are missing."""
         from fastapi import HTTPException
 
-        from authglow.api.auth import get_current_user
+        from authglow.api.oauth_shared import get_current_user
 
         request = MagicMock()
         request.headers.get.return_value = ""  # No auth header
@@ -174,7 +174,7 @@ class TestGetCurrentUserReadsCookie:
         """get_current_user raises 400 when user exists but is_active=False."""
         from fastapi import HTTPException
 
-        from authglow.api.auth import get_current_user
+        from authglow.api.oauth_shared import get_current_user
 
         request = MagicMock()
         request.headers.get.return_value = ""

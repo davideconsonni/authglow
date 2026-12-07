@@ -3,7 +3,8 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel
 
-from authglow.api.auth import _clear_auth_cookies, get_current_user
+from authglow.api.oauth_helpers import _clear_auth_cookies
+from authglow.api.oauth_shared import get_current_user
 from authglow.core.config import get_settings
 from authglow.core.jwt_singleton import get_jwt_service
 from authglow.core.rate_limit import limiter

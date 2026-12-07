@@ -34,7 +34,8 @@ tests below cover the locked-account response shape.
 
 import inspect
 import secrets
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
+
 
 # Generated per run so the scanner never sees a password-shaped literal.
 def _make_value() -> str:
@@ -64,7 +65,9 @@ class TestVapt048AuthorizePostOrdering:
         source = inspect.getsource(authenticate_with_password)
         lockout_pos = source.find("is_account_locked")
         verify_pwd_pos = source.find("verify_and_maybe_rehash_password")
-        assert lockout_pos != -1, "is_account_locked call missing from the password authentication step"
+        assert lockout_pos != -1, (
+            "is_account_locked call missing from the password authentication step"
+        )
         assert verify_pwd_pos != -1, (
             "verify_and_maybe_rehash_password call missing from the password authentication step"
         )
@@ -102,13 +105,13 @@ def _build_authorize_app_with_mocks(test_settings):
     ``test_csrf_protection._build_authorize_app_with_mocks`` —
     the auth + storage layers are stubbed so the endpoint
     resolves the dependencies without hitting disk."""
-    from authglow.api.auth import (
+    from authglow.api.auth import router
+    from authglow.api.oauth_shared import (
         get_audit_service,
         get_mfa_service,
         get_oauth2_service,
         get_session_service,
         get_user_storage,
-        router,
     )
     from authglow.models.oauth_client import OAuth2Client
 
