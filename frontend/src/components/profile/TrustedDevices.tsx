@@ -16,7 +16,7 @@ export function TrustedDevices() {
   const [error, setError] = useState('')
 
   const { data: devices, refetch } = useApiQuery<TrustedDevice[]>(
-    ['mfa-trusted-devices'],
+    queryKeys.security.trustedDevices,
     '/api/mfa/trusted-devices',
   )
 
@@ -93,3 +93,5 @@ export function TrustedDevices() {
     </div>
   )
 }
+
+import { queryKeys } from '../../lib/queryKeys'

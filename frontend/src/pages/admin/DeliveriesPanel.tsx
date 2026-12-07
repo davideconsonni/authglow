@@ -1,4 +1,5 @@
 import { useApiQuery } from '../../hooks/useApi'
+import { queryKeys } from '../../lib/queryKeys'
 import { Loader } from '../../components/ui/Loader'
 import { formatDateTime } from '../../lib/utils'
 import { Check, X } from 'lucide-react'
@@ -6,7 +7,7 @@ import type { Delivery } from './webhookTypes'
 
 export function DeliveriesPanel({ webhookId }: { webhookId: string }) {
   const { data: deliveries, isLoading } = useApiQuery<Delivery[]>(
-    ['webhook-deliveries', webhookId],
+    queryKeys.admin.webhookDeliveries(webhookId),
     `/api/admin/webhooks/${webhookId}/deliveries`,
   )
 

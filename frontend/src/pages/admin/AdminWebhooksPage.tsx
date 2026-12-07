@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Plus, Webhook as WebhookIcon } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useApiQuery } from '../../hooks/useApi'
+import { queryKeys } from '../../lib/queryKeys'
 import { Button } from '../../components/ui/Button'
 import { Loader } from '../../components/ui/Loader'
 import { ConfirmDialog } from '../../components/shared/ConfirmDialog'
@@ -20,7 +21,7 @@ export function AdminWebhooksPage() {
   const queryClient = useQueryClient()
 
   const { data: webhooks, isLoading } = useApiQuery<WebhookEndpointRow[]>(
-    ['admin-webhooks'],
+    queryKeys.admin.webhooks,
     '/api/admin/webhooks',
   )
 
@@ -41,8 +42,8 @@ export function AdminWebhooksPage() {
 
   const refresh = () =>
     Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['admin-webhooks'] }),
-      queryClient.invalidateQueries({ queryKey: ['webhook-deliveries'] }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin.webhooks }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.admin.webhookDeliveriesPrefix }),
     ])
 
   // Live validation drives the Save button; the inline alert appears only

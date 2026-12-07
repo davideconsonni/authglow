@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Plus, Loader2, Save, Trash2, Edit, Power, PowerOff } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useApiQuery } from '../../hooks/useApi'
+import { queryKeys } from '../../lib/queryKeys'
 import { PageHeader } from '../../components/layout/PageHeader'
 import { ConfirmDialog } from '../../components/shared/ConfirmDialog'
 import { Banner } from '../../components/shared/Banner'
@@ -71,7 +72,7 @@ export function AdminFederationPage() {
   const [clientSecret, setClientSecret] = useState('')
 
   const { data: providers, refetch } = useApiQuery<FederationProvider[]>(
-    ['federation', 'admin'],
+    queryKeys.admin.federation,
     '/api/federation/admin/providers',
   )
 

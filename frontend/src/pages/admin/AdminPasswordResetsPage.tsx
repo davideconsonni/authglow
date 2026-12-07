@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Ban, Loader2, Trash2, KeyRound } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useApiQuery } from '../../hooks/useApi'
+import { queryKeys } from '../../lib/queryKeys'
 import { ConfirmDialog } from '../../components/shared/ConfirmDialog'
 import { PageHeader } from '../../components/layout/PageHeader'
 import { CopyButton } from '../../components/shared/CopyButton'
@@ -33,10 +34,10 @@ export function AdminPasswordResetsPage() {
   const [revokeEmail, setRevokeEmail] = useState('')
   const [cleaning, setCleaning] = useState(false)
 
-  const { data, refetch, isLoading } = useApiQuery<ResetToken[] | { items?: ResetToken[]; tokens?: ResetToken[]; password_resets?: ResetToken[] }>(['admin-password-resets'], '/api/admin/password-resets')
+  const { data, refetch, isLoading } = useApiQuery<ResetToken[] | { items?: ResetToken[]; tokens?: ResetToken[]; password_resets?: ResetToken[] }>(queryKeys.admin.passwordResets, '/api/admin/password-resets')
   const tokens: ResetToken[] = Array.isArray(data) ? data : (data?.items || data?.tokens || data?.password_resets || [])
 
-  const { data: stats } = useApiQuery<ResetStats>(['admin-reset-stats'], '/api/admin/password-resets/stats')
+  const { data: stats } = useApiQuery<ResetStats>(queryKeys.admin.resetStats, '/api/admin/password-resets/stats')
 
   const handleRevokeForUser = async () => {
     if (!revokeEmail.trim()) return

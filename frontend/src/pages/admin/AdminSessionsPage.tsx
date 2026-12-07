@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Trash2, Loader2, Monitor } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useApiQuery } from '../../hooks/useApi'
+import { queryKeys } from '../../lib/queryKeys'
 import { ConfirmDialog } from '../../components/shared/ConfirmDialog'
 import { PageHeader } from '../../components/layout/PageHeader'
 import { formatDateTime } from '../../lib/utils'
@@ -23,7 +24,7 @@ export function AdminSessionsPage() {
   const [cleaning, setCleaning] = useState(false)
 
   const { data, refetch, isLoading } = useApiQuery<SessionData[] | { items?: SessionData[]; sessions?: SessionData[]; tokens?: SessionData[] }>(
-    ['admin-sessions'],
+    queryKeys.sessions.admin,
     '/api/admin/sessions',
   )
   const sessions: SessionData[] = Array.isArray(data) ? data : (data?.items || data?.sessions || data?.tokens || [])

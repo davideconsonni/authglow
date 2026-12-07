@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Ban, Loader2, Search, CheckCircle } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useApiQuery } from '../../hooks/useApi'
+import { queryKeys } from '../../lib/queryKeys'
 import { ConfirmDialog } from '../../components/shared/ConfirmDialog'
 import { PageHeader } from '../../components/layout/PageHeader'
 import { formatDateTime } from '../../lib/utils'
@@ -25,7 +26,7 @@ export function AdminConsentsPage() {
 
   const queryParam = search ? `?email=${encodeURIComponent(search)}` : ''
   const { data, refetch, isLoading } = useApiQuery<ConsentData[] | { items?: ConsentData[]; consents?: ConsentData[] }>(
-    ['admin-consents', search],
+    queryKeys.admin.consents(search),
     `/api/admin/oauth-consents${queryParam}`,
   )
   const consents: ConsentData[] = Array.isArray(data) ? data : (data?.items || data?.consents || [])
