@@ -27,6 +27,12 @@ from authglow.api.admin_services import (
     get_passkey_service,
     get_user_storage,
 )
+from authglow.api.dependencies import (
+    PasswordHasher,
+    get_email_verification_service,
+    get_password_hasher,
+    get_security_notification_service,
+)
 from authglow.core.config import get_settings
 from authglow.core.datetime import utcnow
 from authglow.core.rate_limit import limiter
@@ -176,6 +182,7 @@ async def update_user(
     current_user: User = require_user_with_permission("users.manage"),
     storage: UserStorage = Depends(get_user_storage),
     audit_service: AuditService = Depends(get_audit_service),
+    verification_service: EmailVerificationService = Depends(get_email_verification_service),
 ):
     """Update user details."""
     user = await storage.get_user(user_id)
@@ -220,7 +227,6 @@ async def update_user(
         user = updated_user
 
         if not update_data.email_verified:
-            verification_service = EmailVerificationService()
             token = await verification_service.create_verification_token(user)
             await verification_service.send_verification_email(user, token.verification_code)
     else:
@@ -282,6 +288,8 @@ async def create_user(
     current_user: User = require_user_with_permission("users.manage"),
     storage: UserStorage = Depends(get_user_storage),
     audit_service: AuditService = Depends(get_audit_service),
+    password_hasher: PasswordHasher = Depends(get_password_hasher),
+    verification_service: EmailVerificationService = Depends(get_email_verification_service),
 ):
     """Create a new user with a password (admin only)."""
     existing = await storage.get_user_by_email(body.email)
@@ -298,7 +306,7 @@ async def create_user(
 
     user = User(
         email=body.email,
-        hashed_password=await hash_password_async(body.password),
+        hashed_password=await password_hasher(body.password),
         first_name=body.first_name,
         last_name=body.last_name,
         phone=body.phone,
@@ -314,7 +322,6 @@ async def create_user(
         raise HTTPException(status_code=400, detail=str(e)) from e
 
     if not body.email_verified:
-        verification_service = EmailVerificationService()
         token = await verification_service.create_verification_token(user)
         await verification_service.send_verification_email(user, token.verification_code)
 
@@ -544,6 +551,9 @@ async def reset_user_mfa(
     storage: UserStorage = Depends(get_user_storage),
     audit_service: AuditService = Depends(get_audit_service),
     mfa_service: MFAService = Depends(get_mfa_service),
+    security_notifications: SecurityNotificationService = Depends(
+        get_security_notification_service
+    ),
 ):
     """Reset MFA for a user."""
     user = await storage.get_user(user_id)
@@ -593,7 +603,7 @@ async def reset_user_mfa(
     # An admin-driven reset carries the same account-takeover risk as a
     # self-service disable â€” the user gets the same disabled-alert email.
     background_tasks.add_task(
-        SecurityNotificationService().send_mfa_disabled_alert,
+        security_notifications.send_mfa_disabled_alert,
         user,
         ip_address=request.client.host if request.client else None,
     )
@@ -610,6 +620,9 @@ async def disable_user_mfa(
     storage: UserStorage = Depends(get_user_storage),
     audit_service: AuditService = Depends(get_audit_service),
     mfa_service: MFAService = Depends(get_mfa_service),
+    security_notifications: SecurityNotificationService = Depends(
+        get_security_notification_service
+    ),
 ):
     """Disable MFA for a user without deleting backup codes."""
     user = await storage.get_user(user_id)
@@ -660,7 +673,7 @@ async def disable_user_mfa(
     # The user must know their second factor was removed â€” same
     # disabled-alert email as the self-service flow.
     background_tasks.add_task(
-        SecurityNotificationService().send_mfa_disabled_alert,
+        security_notifications.send_mfa_disabled_alert,
         user,
         ip_address=request.client.host if request.client else None,
     )
