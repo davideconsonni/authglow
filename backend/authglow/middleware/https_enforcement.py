@@ -10,24 +10,12 @@ IP is in the trusted_proxies allowlist (VAPT-024).
 """
 
 import ipaddress
-from typing import Optional
 from urllib.parse import urlunsplit
 
-from authglow.core.config import Settings
+from authglow.middleware.settings_base import SettingsAwareMiddleware
 
 
-class HttpsEnforcementMiddleware:
-    def __init__(self, app, settings: Optional[Settings] = None):
-        self.app = app
-        self._settings = settings
-
-    def _get_settings(self) -> Settings:
-        if self._settings is not None:
-            return self._settings
-        from authglow.core.config import get_settings
-
-        return get_settings()
-
+class HttpsEnforcementMiddleware(SettingsAwareMiddleware):
     def _is_trusted_proxy(self, scope: dict, trusted: list) -> bool:
         client_ip = (scope.get("client") or (None, None))[0]
         if client_ip is None:

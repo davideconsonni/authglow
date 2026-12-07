@@ -7,21 +7,10 @@ the body to enforce the limit for chunked transfer-encoding.
 
 from typing import Optional
 
-from authglow.core.config import Settings
+from authglow.middleware.settings_base import SettingsAwareMiddleware
 
 
-class MaxBodySizeMiddleware:
-    def __init__(self, app, settings: Optional[Settings] = None):
-        self.app = app
-        self._settings = settings
-
-    def _get_settings(self) -> Settings:
-        if self._settings is not None:
-            return self._settings
-        from authglow.core.config import get_settings
-
-        return get_settings()
-
+class MaxBodySizeMiddleware(SettingsAwareMiddleware):
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             await self.app(scope, receive, send)

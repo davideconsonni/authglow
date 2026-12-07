@@ -12,6 +12,7 @@
 - The user-storage and audit-service dependencies are now defined once in `api/dependencies.py` and re-exported by the modules that used to duplicate them (14 and 8 identical factories), so tests can override one object regardless of which router owns the endpoint.
 - The same consolidation covers the remaining duplicated factories (`get_mfa_service`, `get_oauth2_service`, `get_refresh_token_service`, `get_api_key_service`, `get_par_service`, `get_client_storage`, `get_claim_policy_service`): each now has a single definition and the router modules re-export it.
 - Inline `Depends(lambda: Service())` dependencies were replaced by named factories (`get_session_service`, `get_oauth2_consent_service` added), so the consent and MFA login flows can now be stubbed through `app.dependency_overrides` like the rest.
+- The four ASGI middlewares (HTTPS enforcement, proxy headers, body size, security headers) share one `SettingsAwareMiddleware` base instead of four identical `__init__`/`_get_settings` pairs.
 - Type checking is ratcheted: the strict bundle is enforced on `authglow.core` and `authglow.models`, `disallow_untyped_defs` on `authglow.repositories` and `authglow.services`, and `mypy authglow/` is clean.
 
 ### Fixed

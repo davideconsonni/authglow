@@ -9,21 +9,10 @@ reverse proxy's IP (VAPT-025).
 import ipaddress
 from typing import Optional
 
-from authglow.core.config import Settings
+from authglow.middleware.settings_base import SettingsAwareMiddleware
 
 
-class ProxyHeadersMiddleware:
-    def __init__(self, app, settings: Optional[Settings] = None):
-        self.app = app
-        self._settings = settings
-
-    def _get_settings(self) -> Settings:
-        if self._settings is not None:
-            return self._settings
-        from authglow.core.config import get_settings
-
-        return get_settings()
-
+class ProxyHeadersMiddleware(SettingsAwareMiddleware):
     def _is_trusted_proxy(self, client_ip: Optional[str], trusted: list) -> bool:
         if client_ip is None:
             return False
