@@ -879,7 +879,7 @@ il task è stato fatto male.
   pagine migrate.
 - **Risk**: basso; medio sulla regressione visiva. Farlo a pagina singola.
 
-### [ ] CLEAN-15 — Spezzare le pagine più grandi *(in corso: RBAC e API keys fatti)*
+### [x] CLEAN-15 — Spezzare le pagine più grandi *(2026-12-07)*
 - **Progresso**
   - **Fatta (2026-12-07), RBAC**: `AdminRbacPage` (630 righe) → pagina da 45
     righe + `RbacRolesTab`, `RbacPermissionsTab`,
@@ -900,11 +900,25 @@ il task è stato fatto male.
     `UserDrawerProfileTab.tsx` (180) il pannello profilo e
     `UserRolesSection.tsx` (107) la gestione ruoli. Il hook supera le 300
     righe per la stessa ragione di `useOAuthClientForm`: è logica, non markup.
-  - **Resta**: `ApiKeysPage` (723), `OAuthAuthorizePage` (610),
-    `AdminWebhooksPage` (545), `TokenPreviewFlow` (467),
-    `RotateSecretDialog` (449). Verranno spezzati in una PR dedicata per non
-    mescolare refactor strutturali e migrazione alle primitive. Test esistenti
-    verdi senza modifiche dopo ogni split.
+  - **Fatta (2026-12-07), ApiKeysPage**: 723 → 342 righe; `UserApiKeyList`
+    (192), `UserApiKeyCreateDialog` (114), `UserApiKeyEditDialog` (118),
+    `UserApiKeyRotatedDialog` (65) e `userApiKeyTypes.ts` (33).
+  - **Fatta (2026-12-07), OAuthAuthorizePage**: 610 → 318 righe;
+    `AuthorizeLoginCard` (209) e `oauthAuthorizeStyles.ts` (166) con la CSS
+    della pagina.
+  - **Fatta (2026-12-07), AdminWebhooksPage**: 545 → 267 righe;
+    `WebhookCreateForm`, `WebhookList`, `WebhookSecretReveal`,
+    `DeliveriesPanel` e `webhookTypes.ts`.
+  - **Fatta (2026-12-07), RotateSecretDialog**: 449 → 289 righe;
+    `rotateSecretCopy.ts` (162) con union dei purpose, URL e testi (usato
+    anche da ApiKeysPage, OAuth clients, JWK e profile).
+  - **Fatta (2026-12-07), TokenPreviewFlow**: 467 → 363 righe;
+    `tokenPreviewPayload.ts` (117) con tipi, `RESERVED_CLAIMS` e i due
+    builder di preview.
+  - **Esito**: tutte le voci dell'elenco sono spezzate; ogni pagina di
+    partenza è ora sotto ~365 righe. Restano sopra le 300 solo i due hook
+    (`useOAuthClientForm` 366, `useUserDrawer` 378), che contengono logica di
+    form e non markup. Test esistenti verdi senza modifiche dopo ogni split.
 - **Goal**: nessuna pagina oltre ~350 righe.
 - **Stato attuale**: `OAuthClientForm` 1.249, `AdminApiKeysPage` 894,
   `UserDrawer` 868, `ApiKeysPage` 723, `AdminRbacPage` 659,
