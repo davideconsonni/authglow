@@ -24,6 +24,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from authglow.api.admin_services import get_refresh_token_service
+from authglow.api.oauth_shared import get_oauth2_service
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -172,6 +173,7 @@ def _build_app_and_storage(
     # CLEAN-23/D6: the refresh-token service comes from the stable
     # dependency key, not from patching ``authglow.api.auth``.
     app.dependency_overrides[get_refresh_token_service] = lambda: refresh_token_service
+    app.dependency_overrides[get_oauth2_service] = lambda: oauth2_service
 
     return (
         app,
@@ -206,7 +208,7 @@ class TestAuthorizationCodeWithClientSecretJwt:
             app,
             storage,
             _jwt_svc,
-            oauth2_svc,
+            _oauth2_svc,
             _,
             _,
             audit,
@@ -220,7 +222,6 @@ class TestAuthorizationCodeWithClientSecretJwt:
         )
         http = TestClient(app)
         with (
-            patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
             patch("authglow.services.audit.AuditService", return_value=audit),
         ):
             res = http.post(
@@ -252,7 +253,7 @@ class TestAuthorizationCodeWithClientSecretJwt:
             app,
             _storage,
             _jwt_svc,
-            oauth2_svc,
+            _oauth2_svc,
             _,
             _,
             audit,
@@ -266,7 +267,6 @@ class TestAuthorizationCodeWithClientSecretJwt:
         )
         http = TestClient(app)
         with (
-            patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
             patch("authglow.services.audit.AuditService", return_value=audit),
         ):
             res = http.post(
@@ -291,7 +291,7 @@ class TestAuthorizationCodeWithClientSecretJwt:
             app,
             _storage,
             _jwt_svc,
-            oauth2_svc,
+            _oauth2_svc,
             _,
             _,
             audit,
@@ -314,7 +314,6 @@ class TestAuthorizationCodeWithClientSecretJwt:
             "client_assertion": token,
         }
         patches = [
-            patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
             patch("authglow.services.audit.AuditService", return_value=audit),
         ]
         # First call — accepted.
@@ -341,7 +340,7 @@ class TestAuthorizationCodeWithClientSecretJwt:
             app,
             _storage,
             _jwt_svc,
-            oauth2_svc,
+            _oauth2_svc,
             _,
             _,
             audit,
@@ -355,7 +354,6 @@ class TestAuthorizationCodeWithClientSecretJwt:
         )
         http = TestClient(app)
         with (
-            patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
             patch("authglow.services.audit.AuditService", return_value=audit),
         ):
             res = http.post(
@@ -389,7 +387,7 @@ class TestAuthorizationCodeWithPrivateKeyJwt:
             app,
             storage,
             _jwt_svc,
-            oauth2_svc,
+            _oauth2_svc,
             _,
             _,
             audit,
@@ -406,7 +404,6 @@ class TestAuthorizationCodeWithPrivateKeyJwt:
         )
         http = TestClient(app)
         with (
-            patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
             patch("authglow.services.audit.AuditService", return_value=audit),
         ):
             res = http.post(
@@ -434,7 +431,7 @@ class TestAuthorizationCodeWithPrivateKeyJwt:
             app,
             _storage,
             _jwt_svc,
-            oauth2_svc,
+            _oauth2_svc,
             _,
             _,
             audit,
@@ -451,7 +448,6 @@ class TestAuthorizationCodeWithPrivateKeyJwt:
         )
         http = TestClient(app)
         with (
-            patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
             patch("authglow.services.audit.AuditService", return_value=audit),
         ):
             res = http.post(
@@ -507,7 +503,6 @@ class TestClientCredentialsWithClientSecretJwt:
         )
         http = TestClient(app)
         with (
-            patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
             patch("authglow.services.audit.AuditService", return_value=audit),
         ):
             res = http.post(
@@ -545,7 +540,7 @@ class TestClientAssertionTypeEnforced:
             app,
             _storage,
             _jwt_svc,
-            oauth2_svc,
+            _oauth2_svc,
             _,
             _,
             audit,
@@ -562,7 +557,6 @@ class TestClientAssertionTypeEnforced:
             jti=f"jti-bearer-{time.time_ns()}",
         )
         with (
-            patch("authglow.api.oauth_shared.OAuth2Service", return_value=oauth2_svc),
             patch("authglow.services.audit.AuditService", return_value=audit),
         ):
             res = http.post(
