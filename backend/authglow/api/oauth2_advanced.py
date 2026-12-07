@@ -8,6 +8,8 @@ from fastapi.responses import JSONResponse
 from authglow.api.dependencies import (
     UserStorage,
     get_audit_service,
+    get_oauth2_service,
+    get_refresh_token_service,
     get_settings_dep,
     get_user_storage,
 )
@@ -28,16 +30,6 @@ from authglow.services.oauth2 import OAuth2Service
 from authglow.services.refresh_token import RefreshTokenService
 
 router = APIRouter(tags=["OAuth2 Advanced"])
-
-
-def get_refresh_token_service():
-    """Get refresh token service instance."""
-    return RefreshTokenService()
-
-
-def get_oauth2_service():
-    """Get OAuth2 service instance."""
-    return OAuth2Service()
 
 
 def _audience_allowed(token_aud: Optional[str], caller_client_id: str, settings) -> bool:

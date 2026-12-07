@@ -7,7 +7,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
-from authglow.api.dependencies import UserStorage, get_audit_service, get_user_storage
+from authglow.api.dependencies import (
+    UserStorage,
+    get_audit_service,
+    get_refresh_token_service,
+    get_user_storage,
+)
 from authglow.core.config import get_settings
 from authglow.core.datetime import utcnow
 from authglow.core.jwt_singleton import get_jwt_service
@@ -266,11 +271,6 @@ async def begin_authentication(
     await passkey_service.save_challenge(challenge)
 
     return options_dict
-
-
-def get_refresh_token_service() -> RefreshTokenService:
-    """Get refresh token service instance."""
-    return RefreshTokenService()
 
 
 @router.post("/auth/complete")

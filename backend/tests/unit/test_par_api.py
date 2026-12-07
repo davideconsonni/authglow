@@ -103,16 +103,20 @@ def _call(
 
 class TestServiceFactories:
     def test_get_oauth2_service(self):
+        from authglow.api import dependencies
         from authglow.api import par as par_api
 
-        with patch.object(par_api, "OAuth2Service") as cls:
-            assert par_api.get_oauth2_service() is cls.return_value
+        assert par_api.get_oauth2_service is dependencies.get_oauth2_service
+        with patch.object(dependencies, "OAuth2Service") as cls:
+            assert dependencies.get_oauth2_service() is cls.return_value
 
     def test_get_par_service(self):
+        from authglow.api import dependencies
         from authglow.api import par as par_api
 
-        with patch.object(par_api, "PushedAuthorizationService") as cls:
-            assert par_api.get_par_service() is cls.return_value
+        assert par_api.get_par_service is dependencies.get_par_service
+        with patch.object(dependencies, "PushedAuthorizationService") as cls:
+            assert dependencies.get_par_service() is cls.return_value
 
     def test_get_audit_service(self):
         from authglow.api import dependencies

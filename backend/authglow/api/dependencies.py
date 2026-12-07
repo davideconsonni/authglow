@@ -9,13 +9,18 @@ from typing import Awaitable, Callable
 
 from authglow.core import config
 from authglow.core.config import Settings
+from authglow.services.api_key import APIKeyService
 from authglow.services.audit import AuditService
 from authglow.services.claim_policy import ClaimPolicyService
 from authglow.services.email_verification import EmailVerificationService
+from authglow.services.mfa import MFAService
+from authglow.services.oauth2 import OAuth2Service
 from authglow.services.oauth_client import OAuth2ClientStorage
 from authglow.services.oidc import OIDCService
+from authglow.services.par import PushedAuthorizationService
 from authglow.services.password import hash_password_async
 from authglow.services.password_reset import PasswordResetService
+from authglow.services.refresh_token import RefreshTokenService
 from authglow.services.security_notifications import SecurityNotificationService
 from authglow.services.user import UserService
 
@@ -52,6 +57,31 @@ def get_audit_service() -> AuditService:
     return AuditService()
 
 
+def get_mfa_service() -> MFAService:
+    """Per-request MFA service, shared by every router (CLEAN-02)."""
+    return MFAService()
+
+
+def get_oauth2_service() -> OAuth2Service:
+    """Per-request OAuth2 service, shared by every router (CLEAN-02)."""
+    return OAuth2Service()
+
+
+def get_refresh_token_service() -> RefreshTokenService:
+    """Per-request refresh-token service, shared by every router (CLEAN-02)."""
+    return RefreshTokenService()
+
+
+def get_api_key_service() -> APIKeyService:
+    """Per-request API-key service, shared by every router (CLEAN-02)."""
+    return APIKeyService()
+
+
+def get_par_service() -> PushedAuthorizationService:
+    """Per-request PAR service (RFC 9126), shared by the PAR endpoints."""
+    return PushedAuthorizationService()
+
+
 def get_claim_policy_service() -> ClaimPolicyService:
     """Per-request claim-policy service.
 
@@ -81,6 +111,16 @@ def get_password_reset_service() -> PasswordResetService:
 
 def get_oauth2_client_storage() -> OAuth2ClientStorage:
     """Per-request OAuth-client storage used by the DCR endpoints."""
+    return OAuth2ClientStorage()
+
+
+def get_client_storage() -> OAuth2ClientStorage:
+    """Per-request OAuth-client storage for the admin client endpoints.
+
+    Kept separate from ``get_oauth2_client_storage`` on purpose: the DCR
+    suites override that key app-wide, and merging the two identities
+    would make their stub leak into the admin client routes.
+    """
     return OAuth2ClientStorage()
 
 

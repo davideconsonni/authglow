@@ -7,19 +7,18 @@ from authglow.api.dependencies import (
     get_audit_service as get_audit_service,
 )
 from authglow.api.dependencies import (
+    get_mfa_service as get_mfa_service,
+)
+from authglow.api.dependencies import (
+    get_refresh_token_service as get_refresh_token_service,
+)
+from authglow.api.dependencies import (
     get_user_storage as get_user_storage,
 )
 from authglow.core.config import get_settings
 from authglow.core.jwt_singleton import get_jwt_service
 from authglow.services.jwt import JWTService
-from authglow.services.mfa import MFAService
 from authglow.services.passkey import PasskeyService
-from authglow.services.refresh_token import RefreshTokenService
-
-
-def get_mfa_service():
-    """Get MFA service instance."""
-    return MFAService()
 
 
 def get_passkey_service():
@@ -30,11 +29,6 @@ def get_passkey_service():
         rp_name=settings.passkey_rp_name,
         origin=settings.passkey_origin,
     )
-
-
-def get_refresh_token_service() -> RefreshTokenService:
-    """Get refresh-token service instance."""
-    return RefreshTokenService()
 
 
 async def get_admin_jwt_service() -> JWTService:

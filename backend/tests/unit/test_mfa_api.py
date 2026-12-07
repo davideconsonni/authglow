@@ -125,10 +125,12 @@ class _LoginHarness:
 
 class TestDependencyFactories:
     def test_get_mfa_service_constructs_service(self):
+        from authglow.api import dependencies
         from authglow.api import mfa as mfa_api
 
-        with patch.object(mfa_api, "MFAService") as cls:
-            result = mfa_api.get_mfa_service()
+        assert mfa_api.get_mfa_service is dependencies.get_mfa_service
+        with patch.object(dependencies, "MFAService") as cls:
+            result = dependencies.get_mfa_service()
         cls.assert_called_once_with()
         assert result is cls.return_value
 
