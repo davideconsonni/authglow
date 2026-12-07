@@ -60,9 +60,9 @@ def _pending_auth(**overrides):
 
 def _token_app(mock_device_service):
     """Bare app with the auth router; both backing services mocked."""
-    from authglow.api.auth import get_oauth2_service, get_user_storage
     from authglow.api.auth import router as auth_router
     from authglow.api.oauth_errors import register_oauth2_error_handler
+    from authglow.api.oauth_shared import get_oauth2_service, get_user_storage
 
     oauth2_svc = _mock_oauth2_service()
 
@@ -101,9 +101,7 @@ class TestDeviceAuthorizeEndpoint:
         http_client = TestClient(app)
 
         with (
-            patch.object(
-                device_module, "DeviceAuthorizationService", return_value=mock_service
-            ),
+            patch.object(device_module, "DeviceAuthorizationService", return_value=mock_service),
             patch.object(device_module, "OAuth2Service", return_value=_mock_oauth2_service()),
         ):
             response = http_client.post(
@@ -133,9 +131,7 @@ class TestDeviceAuthorizeEndpoint:
         http = TestClient(app)
 
         with (
-            patch.object(
-                device_module, "DeviceAuthorizationService", return_value=MagicMock()
-            ),
+            patch.object(device_module, "DeviceAuthorizationService", return_value=MagicMock()),
             patch.object(device_module, "OAuth2Service", return_value=svc),
         ):
             res = http.post(
@@ -166,9 +162,7 @@ class TestDeviceAuthorizeEndpoint:
         http = TestClient(app)
 
         with (
-            patch.object(
-                device_module, "DeviceAuthorizationService", return_value=MagicMock()
-            ),
+            patch.object(device_module, "DeviceAuthorizationService", return_value=MagicMock()),
             patch.object(device_module, "OAuth2Service", return_value=svc),
         ):
             res = http.post(
@@ -199,9 +193,7 @@ class TestDeviceAuthorizeEndpoint:
         expected_uri = f"{(test_settings.frontend_base_url or 'http://testserver').rstrip('/')}/oauth2/device/verify"
 
         with (
-            patch.object(
-                device_module, "DeviceAuthorizationService", return_value=mock_service
-            ),
+            patch.object(device_module, "DeviceAuthorizationService", return_value=mock_service),
             patch.object(device_module, "OAuth2Service", return_value=svc),
         ):
             res = http.post(
@@ -225,7 +217,9 @@ class TestDeviceTokenPolling:
         mock_service.escalate_interval = AsyncMock(return_value=10)
 
         http, _ = _token_app(mock_service)
-        with patch("authglow.services.device_auth.DeviceAuthorizationService", return_value=mock_service):
+        with patch(
+            "authglow.services.device_auth.DeviceAuthorizationService", return_value=mock_service
+        ):
             response = _poll(http)
 
         assert response.status_code == 400
@@ -241,7 +235,9 @@ class TestDeviceTokenPolling:
         mock_service.escalate_interval = AsyncMock(return_value=10)
 
         http, _ = _token_app(mock_service)
-        with patch("authglow.services.device_auth.DeviceAuthorizationService", return_value=mock_service):
+        with patch(
+            "authglow.services.device_auth.DeviceAuthorizationService", return_value=mock_service
+        ):
             response = _poll(http)
 
         assert response.status_code == 400
@@ -257,7 +253,9 @@ class TestDeviceTokenPolling:
         mock_service.poll = AsyncMock(return_value=None)
 
         http, _ = _token_app(mock_service)
-        with patch("authglow.services.device_auth.DeviceAuthorizationService", return_value=mock_service):
+        with patch(
+            "authglow.services.device_auth.DeviceAuthorizationService", return_value=mock_service
+        ):
             response = _poll(http)
 
         assert response.status_code == 400
@@ -270,7 +268,9 @@ class TestDeviceTokenPolling:
         mock_service.poll = AsyncMock(return_value=_pending_auth(status="denied"))
 
         http, _ = _token_app(mock_service)
-        with patch("authglow.services.device_auth.DeviceAuthorizationService", return_value=mock_service):
+        with patch(
+            "authglow.services.device_auth.DeviceAuthorizationService", return_value=mock_service
+        ):
             response = _poll(http)
 
         assert response.status_code == 400
@@ -285,7 +285,9 @@ class TestDeviceTokenPolling:
         )
 
         http, _ = _token_app(mock_service)
-        with patch("authglow.services.device_auth.DeviceAuthorizationService", return_value=mock_service):
+        with patch(
+            "authglow.services.device_auth.DeviceAuthorizationService", return_value=mock_service
+        ):
             response = _poll(http)
 
         assert response.status_code == 400
@@ -311,8 +313,8 @@ class TestDeviceTokenPolling:
         mock_service.cleanup_expired = AsyncMock(return_value=0)
 
         http, oauth2_svc = _token_app(mock_service)
-        from authglow.api.auth import get_jwt_service as gjs
-        from authglow.api.auth import get_user_storage as gus
+        from authglow.api.oauth_shared import get_user_storage as gus
+        from authglow.core.jwt_singleton import get_jwt_service as gjs
 
         http.app.dependency_overrides[gus] = lambda: storage
         http.app.dependency_overrides[gjs] = lambda: jwt_svc
@@ -321,12 +323,17 @@ class TestDeviceTokenPolling:
         claim_policy.build_claims = AsyncMock(return_value={})
 
         rt_instance = MagicMock()
-        rt_instance.create_refresh_token = AsyncMock(return_value=MagicMock(token="rt-opaque-value"))
+        rt_instance.create_refresh_token = AsyncMock(
+            return_value=MagicMock(token="rt-opaque-value")
+        )
 
         http.app.dependency_overrides[get_claim_policy_service] = lambda: claim_policy
         http.app.dependency_overrides[get_refresh_token_service] = lambda: rt_instance
         with (
-            patch("authglow.services.device_auth.DeviceAuthorizationService", return_value=mock_service),
+            patch(
+                "authglow.services.device_auth.DeviceAuthorizationService",
+                return_value=mock_service,
+            ),
         ):
             response = _poll(http)
 
@@ -358,8 +365,8 @@ class TestDeviceTokenPolling:
         mock_service.cleanup_expired = AsyncMock(return_value=0)
 
         http, _ = _token_app(mock_service)
-        from authglow.api.auth import get_jwt_service as gjs
-        from authglow.api.auth import get_user_storage as gus
+        from authglow.api.oauth_shared import get_user_storage as gus
+        from authglow.core.jwt_singleton import get_jwt_service as gjs
 
         http.app.dependency_overrides[gus] = lambda: storage
         http.app.dependency_overrides[gjs] = lambda: jwt_svc
@@ -375,7 +382,10 @@ class TestDeviceTokenPolling:
         http.app.dependency_overrides[get_claim_policy_service] = lambda: claim_policy
         http.app.dependency_overrides[get_refresh_token_service] = lambda: rt_instance
         with (
-            patch("authglow.services.device_auth.DeviceAuthorizationService", return_value=mock_service),
+            patch(
+                "authglow.services.device_auth.DeviceAuthorizationService",
+                return_value=mock_service,
+            ),
         ):
             response = _poll(http)
 

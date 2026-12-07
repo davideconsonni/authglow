@@ -23,9 +23,7 @@ def _grant_admin_role(user_id: str) -> None:
     rbac = RBACService()
     role_id = asyncio.run(rbac.ensure_admin_role())
     asyncio.run(
-        rbac.assign_role_to_user_idempotent(
-            user_id=user_id, role_id=role_id, actor_id=user_id
-        )
+        rbac.assign_role_to_user_idempotent(user_id=user_id, role_id=role_id, actor_id=user_id)
     )
 
 
@@ -170,9 +168,7 @@ class TestAPIKeyPrefixIndex:
         validated = _run(api_key_service.validate_key(plaintext))
         assert validated is None
 
-    def test_rotate_key_returns_new_plaintext_and_keeps_identity(
-        self, api_key_service
-    ):
+    def test_rotate_key_returns_new_plaintext_and_keeps_identity(self, api_key_service):
         """rotate_key returns a new plaintext; the same key_id can
         validate the new plaintext but not the old one."""
         key_data = APIKeyCreate(name="Rotate Index", scopes=["read"], never_expires=True)
@@ -213,12 +209,14 @@ class TestAPIKeyPrefixIndex:
                 user_id="user-rot-2", key_data=key_data, created_by="admin-1"
             )
         )
+
         # Manually lock the key (simulate a brute-force scenario)
         async def _lock():
             api_key.failed_validation_attempts = 5
             api_key.locked_until = utcnow() + timedelta(hours=1)
             await api_key_service._repo.update(api_key)
             await api_key_cache.delete(api_key.key_id)
+
         _run(_lock())
 
         rotated, _ = _run(api_key_service.rotate_key(api_key.key_id))
@@ -229,7 +227,6 @@ class TestAPIKeyPrefixIndex:
     def test_rotate_key_resurrects_revoked_key(self, api_key_service):
         """Rotating a revoked key brings it back to active=True and
         clears ``revoked_at``."""
-        from authglow.core.datetime import utcnow
 
         key_data = APIKeyCreate(name="Rotate Revived", scopes=["read"], never_expires=True)
         api_key, _ = _run(
@@ -241,6 +238,7 @@ class TestAPIKeyPrefixIndex:
         async def _revoke():
             ok = await api_key_service.revoke_key(api_key.key_id, revoked_by="admin-1")
             assert ok is True
+
         _run(_revoke())
 
         rotated, _ = _run(api_key_service.rotate_key(api_key.key_id))
@@ -485,7 +483,11 @@ class TestAdminCreatesKeyForOtherUser:
         from fastapi.testclient import TestClient
 
         from authglow.api.api_key import router
-        from authglow.api.auth import get_api_key_service, get_audit_service, get_current_user
+        from authglow.api.oauth_shared import (
+            get_api_key_service,
+            get_audit_service,
+            get_current_user,
+        )
         from authglow.models.user import User
         from authglow.services.password import hash_password
 
@@ -574,7 +576,11 @@ class TestAdminCreatesKeyForOtherUser:
         from fastapi.testclient import TestClient
 
         from authglow.api.api_key import router
-        from authglow.api.auth import get_api_key_service, get_audit_service, get_current_user
+        from authglow.api.oauth_shared import (
+            get_api_key_service,
+            get_audit_service,
+            get_current_user,
+        )
         from authglow.models.user import User
         from authglow.services.password import hash_password
 
@@ -625,7 +631,11 @@ class TestAdminCreatesKeyForOtherUser:
         from fastapi.testclient import TestClient
 
         from authglow.api.api_key import router
-        from authglow.api.auth import get_api_key_service, get_audit_service, get_current_user
+        from authglow.api.oauth_shared import (
+            get_api_key_service,
+            get_audit_service,
+            get_current_user,
+        )
         from authglow.models.user import User
         from authglow.services.password import hash_password
 
@@ -680,7 +690,11 @@ class TestAdminCreatesKeyForOtherUser:
         from fastapi.testclient import TestClient
 
         from authglow.api.api_key import router
-        from authglow.api.auth import get_api_key_service, get_audit_service, get_current_user
+        from authglow.api.oauth_shared import (
+            get_api_key_service,
+            get_audit_service,
+            get_current_user,
+        )
         from authglow.models.user import User
         from authglow.services.password import hash_password
 
@@ -1135,7 +1149,9 @@ class TestAPIKeyCreateResponse:
         assert resp.filtered_scopes == []
 
     def test_create_key_response_includes_filtered_scopes_through_service(self, api_key_service):
-        key_data = APIKeyCreate(name="BOPLA Response", scopes=["export", "read"], never_expires=True)
+        key_data = APIKeyCreate(
+            name="BOPLA Response", scopes=["export", "read"], never_expires=True
+        )
         api_key, plaintext = _run(
             api_key_service.create_key(
                 user_id="user-resp-1",
@@ -1246,9 +1262,7 @@ class TestAPIKeyDescription:
         )
         assert api_key.expires_at is None
 
-        updated = _run(
-            api_key_service.update_key(api_key.key_id, {"expires_in_days": 30})
-        )
+        updated = _run(api_key_service.update_key(api_key.key_id, {"expires_in_days": 30}))
         assert updated is not None
         assert updated.never_expires is False
         assert updated.expires_at is not None
@@ -1264,9 +1278,7 @@ class TestAPIKeyDescription:
         )
         assert api_key.expires_at is not None
 
-        updated = _run(
-            api_key_service.update_key(api_key.key_id, {"never_expires": True})
-        )
+        updated = _run(api_key_service.update_key(api_key.key_id, {"never_expires": True}))
         assert updated is not None
         assert updated.expires_at is None
         assert updated.never_expires is True
@@ -1317,15 +1329,11 @@ class TestAPIKeyDescription:
             )
         )
 
-        member = _run(
-            api_key_service.validate_and_track(plaintext, ip_address="198.51.100.77")
-        )
+        member = _run(api_key_service.validate_and_track(plaintext, ip_address="198.51.100.77"))
         assert member is not None
         assert member.key_id == api_key.key_id
 
-        outside = _run(
-            api_key_service.validate_and_track(plaintext, ip_address="203.0.113.5")
-        )
+        outside = _run(api_key_service.validate_and_track(plaintext, ip_address="203.0.113.5"))
         assert outside is None
 
     def test_allowed_ips_exact_ip_entry_still_matches(self, api_key_service):
@@ -1340,13 +1348,9 @@ class TestAPIKeyDescription:
                 user_id="user-cidr-2", key_data=key_data, created_by="user-cidr-2"
             )
         )
-        ok = _run(
-            api_key_service.validate_and_track(plaintext, ip_address="203.0.113.5")
-        )
+        ok = _run(api_key_service.validate_and_track(plaintext, ip_address="203.0.113.5"))
         assert ok is not None
-        other = _run(
-            api_key_service.validate_and_track(plaintext, ip_address="203.0.113.6")
-        )
+        other = _run(api_key_service.validate_and_track(plaintext, ip_address="203.0.113.6"))
         assert other is None
 
     def test_allowed_ips_unparseable_entry_fails_closed(self, api_key_service):
@@ -1363,9 +1367,7 @@ class TestAPIKeyDescription:
                 user_id="user-cidr-3", key_data=key_data, created_by="user-cidr-3"
             )
         )
-        blocked = _run(
-            api_key_service.validate_and_track(plaintext, ip_address="198.51.100.77")
-        )
+        blocked = _run(api_key_service.validate_and_track(plaintext, ip_address="198.51.100.77"))
         assert blocked is None
 
     def test_create_rejects_comma_joined_scope_token(self):

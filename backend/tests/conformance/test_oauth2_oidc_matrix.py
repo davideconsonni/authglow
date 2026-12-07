@@ -57,6 +57,13 @@ def matrix_app(test_settings, storage, jwt_service, oauth2_service, mfa_service,
     from authglow.api import oauth2_advanced as adv_mod
     from authglow.api import oidc as oidc_mod
     from authglow.api.oauth_errors import register_oauth2_error_handler
+    from authglow.api.oauth_shared import (
+        get_audit_service,
+        get_mfa_service,
+        get_oauth2_service,
+        get_session_service,
+        get_user_storage,
+    )
     from authglow.core.jwt_singleton import get_jwt_service
     from authglow.repositories.file.oauth_client import FileOAuth2ClientRepository
     from authglow.repositories.file.refresh_token import FileRefreshTokenRepository
@@ -92,12 +99,12 @@ def matrix_app(test_settings, storage, jwt_service, oauth2_service, mfa_service,
     # the protocol surface the matrix pins — mount the advanced router too.
     app.include_router(adv_mod.router)
 
-    app.dependency_overrides[auth_mod.get_user_storage] = lambda: storage
-    app.dependency_overrides[auth_mod.get_oauth2_service] = lambda: oauth2_service
+    app.dependency_overrides[get_user_storage] = lambda: storage
+    app.dependency_overrides[get_oauth2_service] = lambda: oauth2_service
     app.dependency_overrides[get_jwt_service] = lambda: jwt_service
-    app.dependency_overrides[auth_mod.get_mfa_service] = lambda: mfa_service
-    app.dependency_overrides[auth_mod.get_session_service] = lambda: session_service
-    app.dependency_overrides[auth_mod.get_audit_service] = lambda: mock_audit
+    app.dependency_overrides[get_mfa_service] = lambda: mfa_service
+    app.dependency_overrides[get_session_service] = lambda: session_service
+    app.dependency_overrides[get_audit_service] = lambda: mock_audit
     # OA-104: the advanced router has its own factories — rebind them to
     # the same test-bound instances (never the process-global singletons).
     app.dependency_overrides[adv_mod.get_refresh_token_service] = lambda: refresh_svc
@@ -521,7 +528,7 @@ class TestRFC6749AuthorizationCode:
         self, matrix_app, test_settings, storage, oauth2_service
     ):
         """OA-301: first-party redeem returns a standard `Token` + cookies, not `{'ok': True}`."""
-        from authglow.api.auth import _first_party_oauth_client
+        from authglow.api.oauth_helpers import _first_party_oauth_client
         from authglow.repositories.file.oauth_client import FileOAuth2ClientRepository
         from authglow.services.oauth_client import OAuth2ClientStorage
 
@@ -565,12 +572,14 @@ class TestRFC6749AuthorizationCode:
         self, matrix_app, test_settings, storage, oauth2_service, conf_confidential_basic_client
     ):
         """OA-305: every ACCESS_TOKEN_ISSUED carries `client_auth_method`."""
-        from authglow.api import auth as auth_mod
+        from authglow.api.oauth_shared import (
+            get_audit_service,
+        )
         from authglow.models.audit_events import AuditEventType
 
         mock_audit = MagicMock()
         mock_audit.log_event = AsyncMock()
-        matrix_app.app.dependency_overrides[auth_mod.get_audit_service] = lambda: mock_audit
+        matrix_app.app.dependency_overrides[get_audit_service] = lambda: mock_audit
 
         bundle = conf_confidential_basic_client
         user, _email = _make_user(test_settings, storage, ["openid", "read", "offline_access"])
@@ -787,12 +796,14 @@ class TestOAuth2CookieFlow:
         passes the grant gate, needs no DPoP proof (not bound), rotates,
         and logs the shared `ACCESS_TOKEN_REFRESHED` shape with family.
         """
-        from authglow.api import auth as auth_mod
+        from authglow.api.oauth_shared import (
+            get_audit_service,
+        )
         from authglow.models.audit_events import AuditEventType
 
         mock_audit = MagicMock()
         mock_audit.log_event = AsyncMock()
-        matrix_app.app.dependency_overrides[auth_mod.get_audit_service] = lambda: mock_audit
+        matrix_app.app.dependency_overrides[get_audit_service] = lambda: mock_audit
 
         user, _email = _make_user(test_settings, storage, ["openid", "read", "offline_access"])
         rt = _make_refresh_token(

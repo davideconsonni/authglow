@@ -19,13 +19,13 @@ Mock wiring mirrors ``test_vapt048._build_authorize_app_with_mocks``
 without touching disk).
 """
 
-import asyncio
 import secrets
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+
 
 # Generated per run so the scanner never sees a password-shaped literal.
 def _make_value() -> str:
@@ -44,13 +44,13 @@ STATE = "abcdef1234567890" * 2  # 32 chars — VAPT-044
 
 def _build_authorize_app_with_mocks(test_settings):
     """Same mock wiring as test_vapt048/test_csrf_protection."""
-    from authglow.api.auth import (
+    from authglow.api.auth import router
+    from authglow.api.oauth_shared import (
         get_audit_service,
         get_mfa_service,
         get_oauth2_service,
         get_session_service,
         get_user_storage,
-        router,
     )
     from authglow.models.oauth_client import OAuth2Client
 
@@ -126,14 +126,12 @@ def _post_authorize(http_client, email="expired@example.com", password=_OLD_VALU
 
 
 class TestAuthorizeExpiredPasswordGate:
-    def test_expired_password_blocks_login_with_structured_response(
-        self, test_settings
-    ):
+    def test_expired_password_blocks_login_with_structured_response(self, test_settings):
         from authglow.models.user import User
         from authglow.services.password import hash_password
 
-        app, storage, _audit, oauth2_svc, mfa_svc, session_svc = (
-            _build_authorize_app_with_mocks(test_settings)
+        app, storage, _audit, oauth2_svc, mfa_svc, session_svc = _build_authorize_app_with_mocks(
+            test_settings
         )
         user = User(
             id="user-expired",
@@ -165,8 +163,8 @@ class TestAuthorizeExpiredPasswordGate:
         from authglow.models.user import User
         from authglow.services.password import hash_password
 
-        app, storage, _audit, _oauth2, _mfa, _session = (
-            _build_authorize_app_with_mocks(test_settings)
+        app, storage, _audit, _oauth2, _mfa, _session = _build_authorize_app_with_mocks(
+            test_settings
         )
         user = User(
             id="user-normal",
@@ -268,9 +266,7 @@ class TestChangeExpiredPasswordEndpoint:
         payload.update(overrides)
         return http_client.post("/api/auth/expired-password/change", json=payload)
 
-    def test_happy_path_resets_flag_and_hashes_new_password(
-        self, test_settings
-    ):
+    def test_happy_path_resets_flag_and_hashes_new_password(self, test_settings):
         app, storage, audit_svc = self._build_change_app(
             test_settings, user=self._make_user(password_expired=True)
         )
@@ -286,18 +282,14 @@ class TestChangeExpiredPasswordEndpoint:
         args, kwargs = storage.set_password.await_args
         assert args[0] == "user-expired"
         assert args[1] != _OLD_VALUE
-        assert kwargs.get("require_change") is False or (
-            len(args) >= 3 and args[2] is False
-        )
+        assert kwargs.get("require_change") is False or (len(args) >= 3 and args[2] is False)
 
         # Success audited.
         logged_events = [c.kwargs.get("event_type") for c in audit_svc.log_event.call_args_list]
         assert logged_events == ["password_changed_after_expiry"]
 
     def test_wrong_current_password_gets_uniform_401(self, test_settings):
-        app, storage, audit_svc = self._build_change_app(
-            test_settings, user=self._make_user()
-        )
+        app, storage, audit_svc = self._build_change_app(test_settings, user=self._make_user())
 
         http_client = TestClient(app)
         response = self._post_change(http_client, current_password=_WRONG_VALUE)
@@ -313,9 +305,7 @@ class TestChangeExpiredPasswordEndpoint:
 
         bcrypt_spy = MagicMock(side_effect=AssertionError("bcrypt must not run"))
         with (
-            patch(
-                "authglow.api.password_reset.verify_password_async", bcrypt_spy
-            ),
+            patch("authglow.api.password_reset.verify_password_async", bcrypt_spy),
         ):
             http_client = TestClient(app)
             response = self._post_change(http_client)
@@ -334,9 +324,7 @@ class TestChangeExpiredPasswordEndpoint:
         assert response.status_code == 401, response.text
         storage.set_password.assert_not_called()
 
-    def test_flag_not_set_returns_400_even_with_valid_credentials(
-        self, test_settings
-    ):
+    def test_flag_not_set_returns_400_even_with_valid_credentials(self, test_settings):
         app, storage, _audit = self._build_change_app(
             test_settings, user=self._make_user(password_expired=False)
         )
@@ -349,9 +337,7 @@ class TestChangeExpiredPasswordEndpoint:
         storage.set_password.assert_not_called()
 
     def test_weak_new_password_rejected(self, test_settings):
-        app, storage, _audit = self._build_change_app(
-            test_settings, user=self._make_user()
-        )
+        app, storage, _audit = self._build_change_app(test_settings, user=self._make_user())
 
         http_client = TestClient(app)
         response = self._post_change(http_client, new_password=WEAK_PASSWORD)
@@ -361,9 +347,7 @@ class TestChangeExpiredPasswordEndpoint:
         storage.set_password.assert_not_called()
 
     def test_new_password_same_as_current_rejected(self, test_settings):
-        app, storage, _audit = self._build_change_app(
-            test_settings, user=self._make_user()
-        )
+        app, storage, _audit = self._build_change_app(test_settings, user=self._make_user())
 
         http_client = TestClient(app)
         response = self._post_change(http_client, new_password=_OLD_VALUE)

@@ -4,7 +4,8 @@ from typing import List
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 
-from authglow.api.auth import _build_oauth_redirect, _set_auth_cookies, get_current_user
+from authglow.api.oauth_helpers import _build_oauth_redirect, _set_auth_cookies
+from authglow.api.oauth_shared import get_current_user
 from authglow.core.concurrency import named_lock
 from authglow.core.config import get_settings
 from authglow.core.crypto import decrypt_totp_secret, encrypt_totp_secret
@@ -389,7 +390,7 @@ async def verify_mfa_login(
 
     # Check if account is suspended
     if user.suspended_until and utcnow() < user.suspended_until:
-        from authglow.api.auth import _suspension_detail
+        from authglow.api.oauth_helpers import _suspension_detail
 
         raise HTTPException(
             status_code=status.HTTP_423_LOCKED,

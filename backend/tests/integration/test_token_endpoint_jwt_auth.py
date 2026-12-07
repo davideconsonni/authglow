@@ -11,7 +11,6 @@ happens in-process — the verifier runs against the real
 is preserved.
 """
 
-import base64
 import json
 import time
 from contextlib import ExitStack
@@ -20,13 +19,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import jwt
 import pytest
 from cryptography.hazmat.backends import default_backend
-from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from authglow.api.admin_services import get_refresh_token_service
-
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -34,9 +31,7 @@ from authglow.api.admin_services import get_refresh_token_service
 
 
 def _rsa_keypair():
-    return rsa.generate_private_key(
-        public_exponent=65537, key_size=2048, backend=default_backend()
-    )
+    return rsa.generate_private_key(public_exponent=65537, key_size=2048, backend=default_backend())
 
 
 def _jwk_dict(private_key) -> dict:
@@ -162,9 +157,7 @@ def _build_app_and_storage(
     jwt_service.create_id_token = MagicMock(return_value="id-fake")
 
     refresh_token_service = MagicMock()
-    refresh_token_service.create_refresh_token = AsyncMock(
-        return_value=MagicMock(token="rt-fake")
-    )
+    refresh_token_service.create_refresh_token = AsyncMock(return_value=MagicMock(token="rt-fake"))
 
     user_storage = storage  # token endpoint uses ``storage.get_user``
 
@@ -317,9 +310,7 @@ class TestAuthorizationCodeWithClientSecretJwt:
             "code": "auth-code-1",
             "redirect_uri": "https://example.com/cb",
             "client_id": client.client_id,
-            "client_assertion_type": (
-                "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
-            ),
+            "client_assertion_type": ("urn:ietf:params:oauth:client-assertion-type:jwt-bearer"),
             "client_assertion": token,
         }
         patches = [
@@ -391,7 +382,6 @@ class TestAuthorizationCodeWithClientSecretJwt:
 
 class TestAuthorizationCodeWithPrivateKeyJwt:
     def test_valid_rsa_signature_succeeds(self, test_settings):
-        from authglow.services.client_jwt_auth import encrypt_client_jwt_key_value
 
         priv = _rsa_keypair()
         jwk = _jwk_dict(priv)

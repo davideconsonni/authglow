@@ -15,7 +15,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from authglow.api.auth import get_current_user
+from authglow.api.oauth_shared import get_current_user
 from authglow.api.webhooks import get_webhook_repository, router
 from authglow.models.token import TokenData
 from authglow.models.user import User
@@ -159,9 +159,7 @@ class TestUpdateDeleteRotate:
         client = _build(test_settings)
         wh = self._seed(client)
 
-        patched = client.patch(
-            f"/api/admin/webhooks/{wh['id']}", json={"active": False}
-        )
+        patched = client.patch(f"/api/admin/webhooks/{wh['id']}", json={"active": False})
         assert patched.status_code == 200
         assert patched.json()["active"] is False
 
@@ -256,4 +254,3 @@ def test_openapi_schema_generates():
     app.include_router(router)
 
     assert TestClient(app).get("/openapi.json").status_code == 200
-

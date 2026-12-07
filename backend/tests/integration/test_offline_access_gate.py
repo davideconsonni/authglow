@@ -28,13 +28,10 @@ def _build_code_app(code_scope: str):
     path is stubbed up to the refresh-token issuance point. The granted
     scopes are what ``auth_code.scope`` carries (``process_scopes`` is
     a passthrough mock)."""
-    from authglow.api.auth import (
-        get_jwt_service,
-        get_oauth2_service,
-        get_user_storage,
-    )
     from authglow.api.auth import router as auth_router
     from authglow.api.oauth_errors import register_oauth2_error_handler
+    from authglow.api.oauth_shared import get_oauth2_service, get_user_storage
+    from authglow.core.jwt_singleton import get_jwt_service
 
     client = MagicMock()
     client.is_confidential = False
@@ -66,9 +63,7 @@ def _build_code_app(code_scope: str):
     oauth2_service.verify_client = AsyncMock(return_value=True)
     oauth2_service.get_authorization_code = AsyncMock(return_value=auth_code)
     oauth2_service.mark_code_as_used = AsyncMock()
-    oauth2_service.process_scopes = AsyncMock(
-        side_effect=lambda cid, scopes: list(scopes)
-    )
+    oauth2_service.process_scopes = AsyncMock(side_effect=lambda cid, scopes: list(scopes))
     oauth2_service.client_storage.get_client = AsyncMock(return_value=client)
 
     storage = MagicMock()

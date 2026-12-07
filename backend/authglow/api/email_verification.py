@@ -4,7 +4,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from authglow.api.auth import get_optional_user
+from authglow.api.oauth_shared import get_optional_user
 from authglow.core.rate_limit import limiter
 from authglow.models.email_verification import (
     EmailVerificationRequest,

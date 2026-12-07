@@ -5,8 +5,9 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from authglow.api.auth import _extract_basic_auth, get_current_user
 from authglow.api.oauth_errors import INVALID_CLIENT, INVALID_REQUEST, OAuth2Error
+from authglow.api.oauth_helpers import _extract_basic_auth
+from authglow.api.oauth_shared import get_current_user
 from authglow.core.config import get_settings
 from authglow.core.datetime import utcnow
 from authglow.core.jwt_singleton import get_jwt_service

@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, urlsplit
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from authglow.api.auth import get_settings as auth_get_settings
+from authglow.core.config import get_settings as auth_get_settings
 from tests.integration.test_prompt_param import _build_authorize_app_with_mocks
 
 

@@ -1,7 +1,7 @@
-import pytest
 import asyncio
-from datetime import timedelta
-from authglow.core.datetime import utcnow
+
+import pytest
+
 from authglow.models.rbac import ADMIN_ROLE_NAME, Permission, Role, UserRole
 
 
@@ -246,9 +246,7 @@ class TestGetUserPermissions:
 class TestInitializeDefaults:
     def test_initialize_defaults(self, rbac_service):
         asyncio_run(rbac_service.initialize_defaults())
-        administrator_role = asyncio_run(
-            rbac_service.get_role_by_name(ADMIN_ROLE_NAME)
-        )
+        administrator_role = asyncio_run(rbac_service.get_role_by_name(ADMIN_ROLE_NAME))
         assert administrator_role is not None
         assert administrator_role.is_system is True
 
@@ -273,9 +271,7 @@ class TestInitializeDefaults:
     def test_initialize_defaults_idempotent(self, rbac_service):
         asyncio_run(rbac_service.initialize_defaults())
         asyncio_run(rbac_service.initialize_defaults())
-        administrator_role = asyncio_run(
-            rbac_service.get_role_by_name(ADMIN_ROLE_NAME)
-        )
+        administrator_role = asyncio_run(rbac_service.get_role_by_name(ADMIN_ROLE_NAME))
         assert administrator_role is not None
 
     def test_initialize_defaults_backfills_admin_permissions(self, rbac_service):
@@ -376,21 +372,19 @@ class TestUsersMeRBACFields:
         )
 
     def test_admin_user_gets_roles_and_is_admin(self, rbac_service):
-        from authglow.api.auth import read_users_me
+        from authglow.api.session import read_users_me
 
         user = self._user()
         asyncio_run(rbac_service.ensure_admin_role())
         asyncio_run(
-            rbac_service.assign_role_names_to_user(
-                user.id, [ADMIN_ROLE_NAME], actor_id=user.id
-            )
+            rbac_service.assign_role_names_to_user(user.id, [ADMIN_ROLE_NAME], actor_id=user.id)
         )
         resp = asyncio_run(read_users_me(user))
         assert resp.is_admin is True
         assert ADMIN_ROLE_NAME in resp.roles
 
     def test_plain_user_has_no_roles(self, rbac_service):
-        from authglow.api.auth import read_users_me
+        from authglow.api.session import read_users_me
 
         user = self._user()
         asyncio_run(rbac_service.ensure_admin_role())
@@ -441,9 +435,7 @@ class TestAdminRoleAntiLockout:
 
         role_id = asyncio_run(rbac_service.ensure_admin_role())
         asyncio_run(
-            rbac_service.assign_role_to_user_idempotent(
-                "admin-last", role_id, actor_id="actor-1"
-            )
+            rbac_service.assign_role_to_user_idempotent("admin-last", role_id, actor_id="actor-1")
         )
         with pytest.raises(HTTPException) as exc_info:
             asyncio_run(
@@ -464,14 +456,10 @@ class TestAdminRoleAntiLockout:
 
         role_id = asyncio_run(rbac_service.ensure_admin_role())
         asyncio_run(
-            rbac_service.assign_role_to_user_idempotent(
-                "admin-a", role_id, actor_id="actor-1"
-            )
+            rbac_service.assign_role_to_user_idempotent("admin-a", role_id, actor_id="actor-1")
         )
         asyncio_run(
-            rbac_service.assign_role_to_user_idempotent(
-                "admin-b", role_id, actor_id="actor-1"
-            )
+            rbac_service.assign_role_to_user_idempotent("admin-b", role_id, actor_id="actor-1")
         )
         asyncio_run(
             remove_role_from_user(
@@ -511,6 +499,7 @@ class TestPrivilegeEscalationPrevention:
 
     def test_create_role_requires_roles_manage(self):
         import inspect
+
         from authglow.api.rbac import create_role
 
         source = inspect.getsource(create_role)
@@ -519,6 +508,7 @@ class TestPrivilegeEscalationPrevention:
 
     def test_update_role_requires_roles_manage(self):
         import inspect
+
         from authglow.api.rbac import update_role
 
         source = inspect.getsource(update_role)
@@ -527,6 +517,7 @@ class TestPrivilegeEscalationPrevention:
 
     def test_delete_role_requires_roles_manage(self):
         import inspect
+
         from authglow.api.rbac import delete_role
 
         source = inspect.getsource(delete_role)
@@ -535,6 +526,7 @@ class TestPrivilegeEscalationPrevention:
 
     def test_assign_role_to_user_requires_roles_manage(self):
         import inspect
+
         from authglow.api.rbac import assign_role_to_user
 
         source = inspect.getsource(assign_role_to_user)
@@ -543,6 +535,7 @@ class TestPrivilegeEscalationPrevention:
 
     def test_remove_role_from_user_requires_roles_manage(self):
         import inspect
+
         from authglow.api.rbac import remove_role_from_user
 
         source = inspect.getsource(remove_role_from_user)
@@ -551,6 +544,7 @@ class TestPrivilegeEscalationPrevention:
 
     def test_list_roles_allows_roles_read(self):
         import inspect
+
         from authglow.api.rbac import list_roles
 
         source = inspect.getsource(list_roles)
@@ -558,6 +552,7 @@ class TestPrivilegeEscalationPrevention:
 
     def test_get_role_allows_roles_read(self):
         import inspect
+
         from authglow.api.rbac import get_role
 
         source = inspect.getsource(get_role)

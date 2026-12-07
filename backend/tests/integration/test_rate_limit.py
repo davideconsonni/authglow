@@ -22,7 +22,10 @@ class TestRateLimiterWiring:
         from authglow.core import rate_limit as central
 
         modules_with_limiter = [
-            "authglow.api.auth",
+            "authglow.api.oauth_authorize",
+            "authglow.api.oauth_token",
+            "authglow.api.session",
+            "authglow.api.account",
             "authglow.api.password_reset",
             "authglow.api.passkey",
             "authglow.api.oauth_consent_handler",

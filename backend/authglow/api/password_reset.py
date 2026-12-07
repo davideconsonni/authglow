@@ -5,7 +5,7 @@ from typing import List, NoReturn
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from authglow.api.admin import user_has_any_permission, user_has_permission
-from authglow.api.auth import get_current_user, get_password_validator
+from authglow.api.oauth_shared import get_current_user, get_password_validator
 from authglow.core.config import get_settings
 from authglow.core.rate_limit import limiter
 from authglow.models.password_reset import (

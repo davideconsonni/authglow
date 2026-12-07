@@ -9,7 +9,7 @@ JSON oracle. The pre-OA-201 implementation rejected missing
 state with HTTP 400; that broke conformant clients.
 """
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -81,13 +81,13 @@ class TestVapt044StateValidation:
     def _build_client_app(self, test_settings):
         from fastapi import FastAPI
 
-        from authglow.api.auth import (
+        from authglow.api.auth import router
+        from authglow.api.oauth_shared import (
             get_audit_service,
             get_mfa_service,
             get_oauth2_service,
             get_session_service,
             get_user_storage,
-            router,
         )
         from authglow.models.oauth_client import OAuth2Client
 

@@ -37,6 +37,14 @@ def par_app(test_settings, storage, jwt_service, oauth2_service, mfa_service, se
     from authglow.api import auth as auth_mod
     from authglow.api import oidc as oidc_mod
     from authglow.api import par as par_mod
+    from authglow.api.oauth_shared import (
+        get_audit_service,
+        get_mfa_service,
+        get_oauth2_service,
+        get_par_service,
+        get_session_service,
+        get_user_storage,
+    )
     from authglow.core.jwt_singleton import get_jwt_service
     from authglow.repositories.file.par import FilePushedAuthorizationRequestRepository
     from authglow.services.claim_policy import ClaimPolicyService
@@ -58,13 +66,13 @@ def par_app(test_settings, storage, jwt_service, oauth2_service, mfa_service, se
     app.include_router(par_mod.router)
     app.include_router(oidc_mod.router)
 
-    app.dependency_overrides[auth_mod.get_user_storage] = lambda: storage
-    app.dependency_overrides[auth_mod.get_oauth2_service] = lambda: oauth2_service
+    app.dependency_overrides[get_user_storage] = lambda: storage
+    app.dependency_overrides[get_oauth2_service] = lambda: oauth2_service
     app.dependency_overrides[get_jwt_service] = lambda: jwt_service
-    app.dependency_overrides[auth_mod.get_mfa_service] = lambda: mfa_service
-    app.dependency_overrides[auth_mod.get_session_service] = lambda: session_service
-    app.dependency_overrides[auth_mod.get_audit_service] = lambda: mock_audit
-    app.dependency_overrides[auth_mod.get_par_service] = lambda: par_svc
+    app.dependency_overrides[get_mfa_service] = lambda: mfa_service
+    app.dependency_overrides[get_session_service] = lambda: session_service
+    app.dependency_overrides[get_audit_service] = lambda: mock_audit
+    app.dependency_overrides[get_par_service] = lambda: par_svc
     app.dependency_overrides[par_mod.get_oauth2_service] = lambda: oauth2_service
     app.dependency_overrides[par_mod.get_par_service] = lambda: par_svc
     app.dependency_overrides[par_mod.get_audit_service] = lambda: mock_audit

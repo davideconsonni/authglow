@@ -11,13 +11,13 @@ from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, Form, Request, status
 
-from authglow.api.auth import _extract_basic_auth
 from authglow.api.oauth_errors import (
     INVALID_CLIENT,
     INVALID_REQUEST,
     INVALID_SCOPE,
     OAuth2Error,
 )
+from authglow.api.oauth_helpers import _extract_basic_auth
 from authglow.core.config import get_settings
 from authglow.core.rate_limit import limiter
 from authglow.models.par import PushedAuthorizationResponse

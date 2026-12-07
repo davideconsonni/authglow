@@ -9,7 +9,7 @@ weak redirects without echo) is covered in
 
 import secrets
 
-from authglow.api.auth import _MIN_STATE_LEN, _validate_state
+from authglow.api.oauth_helpers import _MIN_STATE_LEN, _validate_state
 
 
 class TestVapt044ValidateState:
