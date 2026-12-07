@@ -1,8 +1,21 @@
 ---
 type: plan
-status: active
+status: completed
 ids: CLEAN-NN
 ---
+
+> **Esito finale (2026-12-07)**: piano **completato**. Tutte le analisi
+> CLEAN-01…19 sono chiuse (CLEAN-04 = wontfix), distribuite su 5 wave e
+> pubblicate con le PR #85 (CLEAN-07), #86 (CLEAN-23), #87 (CLEAN-02),
+> #88 (CLEAN-18), #89 (CLEAN-19), #90 (CLEAN-13/14 + primi split),
+> #91 (CLEAN-15 OAuth client form), #92 (CLEAN-15 user drawer),
+> #93 (CLEAN-15 pagine rimanenti), #94 (CLEAN-16 query key),
+> #95 (CLEAN-17 tipi condivisi).
+>
+> **Baseline finale**: backend **3361 test verdi** (unit + integration +
+> conformance), frontend **830 verdi** (6 skipped), `mypy authglow/` pulito
+> su 215 file, ruff pulito. `auth.py` 2.815 → 80 righe, `Any` backend
+> 374 → 114, nessuna pagina frontend sopra ~365 righe.
 
 # Codebase Cleanup Plan (analisi 2026-12-06)
 
