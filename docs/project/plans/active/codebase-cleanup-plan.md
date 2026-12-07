@@ -851,7 +851,19 @@ il task è stato fatto male.
 - **Risk**: basso. Rischio reale: deriva visiva — definire le classi **prima** di
   migrare, non durante.
 
-### [ ] CLEAN-14 — Migrare le pagine admin alle primitive
+### [x] CLEAN-14 — Migrare le pagine admin alle primitive *(2026-12-07)*
+- **Progresso**
+  - **Fatta (2026-12-07)**, una pagina per commit: `UserDrawer` (22 pulsanti),
+    `AdminApiKeysPage` (19), `AdminUsersPage` (18 + toolbar/loader già in
+    CLEAN-13), `OAuthClientForm` (17), `AdminRbacPage` (15),
+    `AdminOAuthClientsPage` (13), `AdminWebhooksPage` (11). Circa **115
+    pulsanti** migrati a `Button`/`IconButton`; gli spinner inline a `Loader`.
+  - Controlli specializzati (card dei template, stepper del wizard, pill
+    client-type/branding, toggle di stato) usano `Button` con override di
+    classe, così restano identici visivamente senza duplicare markup.
+  - `data-testid`, `title`, `aria-label` e handler conservati; nessun test di
+    pagina modificato. Verdi: 44 + 33 + 44 + 11 + 27 + 11 + 9 test.
+  - **Verifica**: `npm run typecheck`, `npm run lint` puliti.
 - **Goal**: togliere ~300 `<button>` e 144 `<input>` scritti a mano.
 - **Stato attuale** (button grezzi per pagina): `UserDrawer.tsx` 22,
   `AdminApiKeysPage.tsx` 19, `AdminUsersPage.tsx` 18, `OAuthClientForm.tsx` 17,
