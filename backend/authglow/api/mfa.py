@@ -7,8 +7,12 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 from authglow.api.dependencies import (
     UserStorage,
     get_audit_service,
+    get_client_storage,
     get_mfa_service,
+    get_oauth2_consent_service,
+    get_oauth2_service,
     get_security_notification_service,
+    get_session_service,
     get_user_storage,
 )
 from authglow.api.oauth_helpers import _build_oauth_redirect, _set_auth_cookies
@@ -518,10 +522,10 @@ async def verify_oauth_mfa_login(
     login_request: MFALoginRequest,
     storage: UserStorage = Depends(get_user_storage),
     mfa_service: MFAService = Depends(get_mfa_service),
-    session_service: SessionService = Depends(lambda: SessionService()),
-    oauth2_service: OAuth2Service = Depends(lambda: OAuth2Service()),
-    consent_service: OAuth2ConsentService = Depends(lambda: OAuth2ConsentService()),
-    client_storage: OAuth2ClientStorage = Depends(lambda: OAuth2ClientStorage()),
+    session_service: SessionService = Depends(get_session_service),
+    oauth2_service: OAuth2Service = Depends(get_oauth2_service),
+    consent_service: OAuth2ConsentService = Depends(get_oauth2_consent_service),
+    client_storage: OAuth2ClientStorage = Depends(get_client_storage),
 ):
     """Complete MFA for an OAuth authorization transaction."""
     session = await session_service.get_mfa_session(login_request.session_token)

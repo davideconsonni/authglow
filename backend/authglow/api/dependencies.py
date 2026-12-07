@@ -16,12 +16,14 @@ from authglow.services.email_verification import EmailVerificationService
 from authglow.services.mfa import MFAService
 from authglow.services.oauth2 import OAuth2Service
 from authglow.services.oauth_client import OAuth2ClientStorage
+from authglow.services.oauth_consent import OAuth2ConsentService
 from authglow.services.oidc import OIDCService
 from authglow.services.par import PushedAuthorizationService
 from authglow.services.password import hash_password_async
 from authglow.services.password_reset import PasswordResetService
 from authglow.services.refresh_token import RefreshTokenService
 from authglow.services.security_notifications import SecurityNotificationService
+from authglow.services.session import SessionService
 from authglow.services.user import UserService
 
 PasswordHasher = Callable[[str], Awaitable[str]]
@@ -80,6 +82,16 @@ def get_api_key_service() -> APIKeyService:
 def get_par_service() -> PushedAuthorizationService:
     """Per-request PAR service (RFC 9126), shared by the PAR endpoints."""
     return PushedAuthorizationService()
+
+
+def get_session_service() -> SessionService:
+    """Per-request session service (cookie sessions and consent flows)."""
+    return SessionService()
+
+
+def get_oauth2_consent_service() -> OAuth2ConsentService:
+    """Per-request consent service (authorize/consent handlers)."""
+    return OAuth2ConsentService()
 
 
 def get_claim_policy_service() -> ClaimPolicyService:

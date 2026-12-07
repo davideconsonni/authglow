@@ -17,9 +17,8 @@ Protocol. The service owns:
 The repository is responsible for the file layout, JSON
 serialisation, O(1) direct lookup, and bulk cleanup / list
 operations. A default ``FileOAuth2ConsentRepository`` is
-constructed when no repository is injected — FastAPI's
-``Depends(lambda: OAuth2ConsentService())`` factory uses the
-default.
+constructed when no repository is injected. FastAPI's
+``Depends(get_oauth2_consent_service)`` factory uses the default.
 """
 
 from datetime import datetime
