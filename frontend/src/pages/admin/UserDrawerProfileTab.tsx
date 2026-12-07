@@ -5,7 +5,7 @@ import { IconButton } from '../../components/ui/IconButton'
 import { TabsContent } from '../../components/ui/tabs'
 import { UserRolesSection } from './UserRolesSection'
 import type { UserDrawerModel } from './useUserDrawer'
-import type { AdminUserDetail } from './userTypes'
+import type { AdminUserDetail } from '../../types/user'
 
 interface UserDrawerProfileTabProps {
   model: UserDrawerModel

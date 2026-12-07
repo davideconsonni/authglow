@@ -5,7 +5,7 @@ import { useApiQuery } from '../../hooks/useApi'
 import { queryKeys } from '../../lib/queryKeys'
 import { IconButton } from '../../components/ui/IconButton'
 import { notify } from '../../stores/toastStore'
-import type { RoleOption, UserRoleAssignmentRow } from './userTypes'
+import type { RoleOption, UserRoleAssignmentRow } from '../../types/user'
 
 /** Roles management block inside the UserDrawer profile tab. */
 export function UserRolesSection({ userId, onUserUpdated }: { userId: string; onUserUpdated: () => void }) {
