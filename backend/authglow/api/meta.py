@@ -19,9 +19,9 @@ from authglow.core.rate_limit import limiter
 router = APIRouter(tags=["Meta"])
 
 
-@router.get("/api/meta")
+@router.get("/api/meta", response_model=None)
 @limiter.limit("60/minute")
-async def get_meta(request: Request):
+async def get_meta(request: Request) -> dict:
     """Return public environment metadata.
 
     When ``demo_mode`` is enabled the response includes the demo admin

@@ -5,7 +5,7 @@ The three handlers are registered by ``api/auth.py`` with
 aggregator used by the tests and by ``main.py``.
 """
 
-from typing import Annotated, Awaitable, Callable, Dict, Optional
+from typing import Annotated, Awaitable, Callable, Dict, Optional, Union
 
 from fastapi import Depends, Form, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
@@ -30,6 +30,7 @@ from authglow.core.rate_limit import limiter
 from authglow.models.audit_events import AuditEventType
 from authglow.models.audit_metadata import APIKeyUsedMetadata
 from authglow.models.claim_policy import ClaimTarget
+from authglow.models.token import Token
 from authglow.services.api_key import APIKeyLockedException, APIKeyService
 from authglow.services.audit import AuditService
 from authglow.services.claim_policy import ClaimPolicyService
@@ -93,7 +94,7 @@ async def token_endpoint(
     refresh_token_service: RefreshTokenService = Depends(get_refresh_token_service),
     claim_policy_service: ClaimPolicyService = Depends(get_claim_policy_service),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> Union[Token, JSONResponse]:
     """OAuth2 token endpoint - exchanges code for tokens."""
     settings = get_settings()
 
@@ -171,7 +172,7 @@ async def exchange_api_key_for_token(
     storage: UserStorage = Depends(get_user_storage),
     jwt_service: JWTService = Depends(get_jwt_service),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> Token:
     """Exchange an API key for an access token.
 
     Send the API key in the Authorization header as: Authorization: Bearer <api_key>
@@ -279,7 +280,7 @@ async def oauth2_mfa_verify(
     oauth2_service: OAuth2Service = Depends(get_oauth2_service),
     mfa_service: MFAService = Depends(get_mfa_service),
     session_service: SessionService = Depends(get_session_service),
-):
+) -> dict:
     """Verify MFA code and complete OAuth2 authorization."""
     mfa_session = await session_service.get_mfa_session(session_token)
     if not mfa_session:

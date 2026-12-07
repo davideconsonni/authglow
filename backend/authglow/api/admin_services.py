@@ -21,7 +21,7 @@ from authglow.services.jwt import JWTService
 from authglow.services.passkey import PasskeyService
 
 
-def get_passkey_service():
+def get_passkey_service() -> PasskeyService:
     """Get passkey service instance."""
     settings = get_settings()
     return PasskeyService(

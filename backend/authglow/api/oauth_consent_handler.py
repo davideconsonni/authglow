@@ -34,11 +34,11 @@ SCOPE_DESCRIPTIONS = {
 }
 
 
-@router.get("/api/oauth2/authorize-info")
+@router.get("/api/oauth2/authorize-info", response_model=None)
 async def get_authorize_info(
     client_id: str,
     client_storage: OAuth2ClientStorage = Depends(get_client_storage),
-):
+) -> dict:
     """Return public client info for the OAuth authorize page."""
     client = await client_storage.get_client(client_id)
     if client is None and client_id == get_settings().oauth2_client_id:
@@ -57,7 +57,7 @@ async def get_authorize_info(
     }
 
 
-@router.post("/api/oauth2/consent/check")
+@router.post("/api/oauth2/consent/check", response_model=None)
 @limiter.limit("30/minute")
 async def check_consent_auto(
     request: Request,
@@ -66,7 +66,7 @@ async def check_consent_auto(
     consent_service: OAuth2ConsentService = Depends(get_oauth2_consent_service),
     user_storage: UserStorage = Depends(get_user_storage),
     client_storage: OAuth2ClientStorage = Depends(get_client_storage),
-):
+) -> dict:
     """Check if user has already consented and auto-create auth code if so.
 
     ZAP-006: the session token travels in the POST body, never in the
@@ -140,7 +140,7 @@ async def check_consent_auto(
     }
 
 
-@router.post("/oauth2/consent")
+@router.post("/oauth2/consent", response_model=None)
 @limiter.limit("30/minute")
 async def process_consent(
     request: Request,
@@ -151,7 +151,7 @@ async def process_consent(
     consent_service: OAuth2ConsentService = Depends(get_oauth2_consent_service),
     oauth2_service: OAuth2Service = Depends(get_oauth2_service),
     audit_service: AuditService = Depends(get_audit_service),
-):
+) -> dict:
     """Process user's consent decision."""
     session = await session_service.get_consent_session(session_token)
     if not session:

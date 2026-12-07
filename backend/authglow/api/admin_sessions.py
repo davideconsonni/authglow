@@ -39,7 +39,7 @@ from authglow.services.refresh_token import RefreshTokenService
 router = APIRouter(prefix="/api/admin")
 
 
-@router.get("/sessions")
+@router.get("/sessions", response_model=None)
 async def get_active_sessions(
     email: Optional[str] = Query(None),
     type: str = Query("all"),
@@ -48,7 +48,7 @@ async def get_active_sessions(
     current_user: User = require_user_with_permission(["sessions.manage", "admin.read"]),
     refresh_token_service: RefreshTokenService = Depends(get_refresh_token_service),
     user_storage: UserStorage = Depends(get_user_storage),
-):
+) -> dict:
     """Get all active sessions and refresh tokens with pagination."""
     user_id = None
     if email:
@@ -101,14 +101,14 @@ async def get_active_sessions(
     }
 
 
-@router.post("/tokens/refresh/{token_id}/revoke")
+@router.post("/tokens/refresh/{token_id}/revoke", response_model=None)
 async def revoke_refresh_token_admin(
     token_id: str,
     current_user: User = require_user_with_permission("sessions.manage"),
     audit_service: AuditService = Depends(get_audit_service),
     refresh_token_service: RefreshTokenService = Depends(get_refresh_token_service),
     user_storage: UserStorage = Depends(get_user_storage),
-):
+) -> dict:
     """Revoke a refresh token (admin)."""
     rt = await refresh_token_service.get_refresh_token_by_id(token_id)
     if not rt:
@@ -159,14 +159,14 @@ async def revoke_refresh_token_admin(
     return {"message": "Token revoked successfully"}
 
 
-@router.get("/users/{user_id}/sessions")
+@router.get("/users/{user_id}/sessions", response_model=None)
 async def get_user_sessions(
     user_id: str,
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
     current_user: User = require_user_with_permission(["users.manage", "admin.read"]),
     refresh_token_service: RefreshTokenService = Depends(get_refresh_token_service),
-):
+) -> PaginatedResponse:
     """Get active sessions for a specific user."""
     page_tokens, total = await refresh_token_service.list_all_tokens(
         active_only=True, limit=limit, offset=offset, user_id=user_id
@@ -189,14 +189,14 @@ async def get_user_sessions(
     return PaginatedResponse(items=items, total=total, limit=limit, offset=offset)
 
 
-@router.post("/users/{user_id}/sessions/revoke-all")
+@router.post("/users/{user_id}/sessions/revoke-all", response_model=None)
 async def revoke_all_user_sessions(
     user_id: str,
     current_user: User = require_user_with_permission("users.manage"),
     audit_service: AuditService = Depends(get_audit_service),
     refresh_token_service: RefreshTokenService = Depends(get_refresh_token_service),
     user_storage: UserStorage = Depends(get_user_storage),
-):
+) -> dict:
     """Revoke all sessions for a specific user."""
     target_user = await user_storage.get_user(user_id)
     if not target_user:
@@ -238,11 +238,11 @@ async def revoke_all_user_sessions(
     return {"message": f"Revoked {revoked_count} session(s)", "revoked_count": revoked_count}
 
 
-@router.post("/sessions/cleanup")
+@router.post("/sessions/cleanup", response_model=None)
 async def cleanup_expired_sessions(
     current_user: User = require_user_with_permission("sessions.manage"),
     refresh_token_service: RefreshTokenService = Depends(get_refresh_token_service),
-):
+) -> dict:
     """Clean up expired sessions and tokens."""
     deleted = await refresh_token_service.cleanup_expired_tokens()
 

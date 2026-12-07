@@ -96,7 +96,7 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/oauth2/token", auto_error=False)
 FIRST_PARTY_BROWSER_CLIENT_ID = "password_grant"
 
 
-def get_password_validator():
+def get_password_validator() -> PasswordValidator:
     """Get password validator instance."""
     return PasswordValidator()
 

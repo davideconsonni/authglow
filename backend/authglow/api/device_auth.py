@@ -65,7 +65,7 @@ async def device_authorize(
     # the secret also lets the server bind the authorization to a
     # verified client instead of an arbitrary ``client_id`` string.
     client_secret: Optional[str] = Form(None),
-):
+) -> DeviceAuthorizationResponse:
     """Device Authorization endpoint (RFC 8628 §3.1).
 
     Called by the device (CLI, IoT, TV) to initiate the flow.
@@ -160,7 +160,7 @@ async def device_verify(
     request: Request,
     body: DeviceVerifyRequest,
     current_user: User = Depends(get_current_user),
-):
+) -> DeviceVerifyResponse:
     """User-facing endpoint: lookup a user_code.
 
     Requires authentication. Returns the client info and
@@ -184,13 +184,13 @@ async def device_verify(
     )
 
 
-@router.post("/api/oauth2/device/approve")
+@router.post("/api/oauth2/device/approve", response_model=None)
 @limiter.limit("30/minute")
 async def device_approve(
     request: Request,
     body: DeviceVerifyRequest,
     current_user: User = Depends(get_current_user),
-):
+) -> dict:
     """User-facing endpoint: approve a device authorization."""
     service = DeviceAuthorizationService()
 
@@ -224,13 +224,13 @@ async def device_approve(
     return {"status": "approved"}
 
 
-@router.post("/api/oauth2/device/deny")
+@router.post("/api/oauth2/device/deny", response_model=None)
 @limiter.limit("30/minute")
 async def device_deny(
     request: Request,
     body: DeviceVerifyRequest,
     current_user: User = Depends(get_current_user),
-):
+) -> dict:
     """User-facing endpoint: deny a device authorization."""
     service = DeviceAuthorizationService()
 
@@ -263,12 +263,12 @@ async def device_deny(
     return {"status": "denied"}
 
 
-@router.get("/api/oauth2/device/authorizations")
+@router.get("/api/oauth2/device/authorizations", response_model=None)
 @limiter.limit("60/minute")
 async def my_device_authorizations(
     request: Request,
     current_user: User = Depends(get_current_user),
-):
+) -> dict:
     """User-facing endpoint: list own device authorizations."""
     service = DeviceAuthorizationService()
     auths = await service.list_by_user(current_user.id)
@@ -290,13 +290,13 @@ async def my_device_authorizations(
     }
 
 
-@router.post("/api/oauth2/device/authorizations/{user_code}/revoke")
+@router.post("/api/oauth2/device/authorizations/{user_code}/revoke", response_model=None)
 @limiter.limit("30/minute")
 async def revoke_my_device_authorization(
     user_code: str,
     request: Request,
     current_user: User = Depends(get_current_user),
-):
+) -> dict:
     """User-facing endpoint: revoke own device authorization by user_code."""
     service = DeviceAuthorizationService()
     auth = await service.verify_user_code(user_code)

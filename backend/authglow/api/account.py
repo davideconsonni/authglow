@@ -56,7 +56,7 @@ async def invite_user(
     verification_service: EmailVerificationService = Depends(get_email_verification_service),
     reset_service: PasswordResetService = Depends(get_password_reset_service),
     email_service: EmailService = Depends(get_email_service),
-):
+) -> UserResponse:
     """Invite a new user (requires the users.manage permission)."""
 
     # Permission check inline (not the api.admin dependency): api.admin
@@ -175,7 +175,7 @@ async def register_user(
     settings: Settings = Depends(get_settings_dep),
     verification_service: EmailVerificationService = Depends(get_email_verification_service),
     email_service: EmailService = Depends(get_email_service),
-):
+) -> UserResponse:
     """Public self-registration endpoint."""
 
     if not settings.allow_public_registration:
