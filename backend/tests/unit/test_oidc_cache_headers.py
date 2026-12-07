@@ -86,12 +86,9 @@ class TestJWKSHeaders:
         assert first.status_code == 200
         etag = first.headers["ETag"]
 
-        second = client.get(
-            "/.well-known/jwks.json", headers={"If-None-Match": etag}
-        )
+        second = client.get("/.well-known/jwks.json", headers={"If-None-Match": etag})
         assert second.status_code == 304, (
-            f"expected 304 with matching If-None-Match, got {second.status_code}: "
-            f"{second.text!r}"
+            f"expected 304 with matching If-None-Match, got {second.status_code}: {second.text!r}"
         )
         # 304 should still echo the cache headers so the client can
         # update its freshness window.
@@ -120,6 +117,7 @@ class TestUserInfoCacheHeader:
         ``Cache-Control: private, max-age=0, no-cache`` so shared
         intermediaries never persist personalised responses."""
         from authglow.api import oidc as oidc_module
+        from authglow.api.dependencies import get_oidc_service
         from authglow.models.token import TokenData
         from authglow.services.oidc import OIDCService
 
@@ -156,12 +154,13 @@ class TestUserInfoCacheHeader:
             oidc = OIDCService()
             oidc.user_storage = MagicMock()
             oidc.user_storage.get_user = AsyncMock(return_value=user)
-            with patch("authglow.api.oidc.OIDCService", return_value=oidc):
-                client = TestClient(_build_test_app())
-                response = client.get(
-                    "/oauth2/userinfo",
-                    headers={"Authorization": "Bearer fake-token"},
-                )
+            app = _build_test_app()
+            app.dependency_overrides[get_oidc_service] = lambda: oidc
+            client = TestClient(app)
+            response = client.get(
+                "/oauth2/userinfo",
+                headers={"Authorization": "Bearer fake-token"},
+            )
 
         # The test goal is to verify the response *headers*; we
         # check the Cache-Control on the actual response object
@@ -169,8 +168,7 @@ class TestUserInfoCacheHeader:
         # check fails).
         cc = response.headers.get("Cache-Control", "")
         assert "private" in cc, (
-            f"expected 'private' in Cache-Control, got {cc!r} "
-            f"(status={response.status_code})"
+            f"expected 'private' in Cache-Control, got {cc!r} (status={response.status_code})"
         )
         assert "no-cache" in cc
         assert "max-age=0" in cc
