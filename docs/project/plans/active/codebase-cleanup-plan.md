@@ -1168,6 +1168,29 @@ il task è stato fatto male.
   - **Prossimo su CLEAN-23**: D6 residuo su `api/oidc.py` (~26 patch) e
     `api/federation.py` (~24), poi CLEAN-02 (factory uniche) e CLEAN-18
     tappa 4 (`api` sotto il bundle mypy).
+  - **D6 su `oidc` (fatta, 2026-12-07)**: nuove factory
+    `get_oauth2_client_storage()` e `get_oidc_service()` in
+    `api/dependencies.py`. Primo commit sui DCR (RFC 7591): i 4 endpoint leggono
+    storage e audit da `Depends`, i 3 file di test installano override negli
+    helper → **42 patch** in meno. Secondo commit su discovery/userinfo/logout:
+    `OIDCService` e `AuditService` da `Depends`, `settings` da
+    `get_settings_dep` in 5 handler (via l'import module-level di
+    `get_settings`) → altre **7 patch** (matrix, PAR, cache-headers). Restano
+    solo i 2 patch su `services.oauth2.OAuth2Service`/`UserService` in matrix,
+    perché `logout_get` costruisce ancora quei due servizi con import locali.
+    Verifica: 65 + 54 test verdi, OpenAPI identico.
+  - **D6 su `federation` (fatta, 2026-12-07)**: factory
+    `get_federation_service()` e `get_login_history_service()` accanto a quelle
+    esistenti; `list_public_providers`, `federation_login` e
+    `federation_callback` prendono i servizi da `Depends`, e
+    `federated_consent_check` usa `get_session_service` di `oauth_shared` al
+    posto di `Depends(lambda: SessionService())`. `test_federation.py` usa un
+    helper `_override(client, factory)` che riproduce la semantica di
+    `patch(...)` sopra `dependency_overrides` → **24 patch** in meno; i test a
+    chiamata diretta in `test_federation_api` passano i nuovi parametri
+    esplicitamente. Resta solo la patch su `get_jwt_service` (il callback usa
+    ancora il singleton con import locale).
+    Verifica: 84 + 90 test verdi, OpenAPI identico, mypy (213 file) pulito.
 
 ## Decisioni necessarie prima di partire
 
