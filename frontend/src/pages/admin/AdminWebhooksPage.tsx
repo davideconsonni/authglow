@@ -1,80 +1,19 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import {
-  Webhook as WebhookIcon,
-  Plus,
-  Trash2,
-  RotateCcw,
-  ScrollText,
-  X,
-  Check,
-  Pencil,
-} from 'lucide-react'
+import { Plus, Webhook as WebhookIcon } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useApiQuery } from '../../hooks/useApi'
 import { Button } from '../../components/ui/Button'
-import { IconButton } from '../../components/ui/IconButton'
 import { Loader } from '../../components/ui/Loader'
 import { ConfirmDialog } from '../../components/shared/ConfirmDialog'
 import { PageHeader } from '../../components/layout/PageHeader'
-import { CopyButton } from '../../components/shared/CopyButton'
-import { formatDateTime } from '../../lib/utils'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 import { notify } from '../../stores/toastStore'
+import { WebhookCreateForm } from './WebhookCreateForm'
+import { WebhookList } from './WebhookList'
+import { WebhookSecretReveal } from './WebhookSecretReveal'
+import { validateWebhookUrl, type WebhookEndpointRow } from './webhookTypes'
 
-// Mirror of the backend Event Catalog (authglow/models/webhook_events.py).
-const WEBHOOK_EVENT_TYPES = [
-  'user.created',
-  'user.updated',
-  'user.deleted',
-  'login.success',
-  'login.failed',
-  'password.changed',
-  'mfa.enrolled',
-  'session.revoked',
-  'webhook.test',
-] as const
-
-// Mirror of the backend URL policy (authglow/api/webhooks.py:
-// _validate_registration_url). Returns an error message or null.
-function validateWebhookUrl(url: string, insecure: boolean): string | null {
-  let parsed: URL
-  try {
-    parsed = new URL(url.trim())
-  } catch {
-    return "Invalid URL (e.g. 'http://' with no hostname)."
-  }
-  if (!parsed.hostname) return 'URL is missing a hostname.'
-  if (parsed.protocol === 'https:') return null
-  if (parsed.protocol === 'http:') {
-    return insecure
-      ? null
-      : 'HTTP requires the "Allow insecure HTTP" flag for this endpoint.'
-  }
-  return `Unsupported scheme: ${parsed.protocol.replace(':', '')}.`
-}
-
-interface WebhookEndpointRow {
-  id: string
-  url: string
-  events: string[]
-  active: boolean
-  insecure: boolean
-  masked_secret: string
-  created_at: string
-  updated_at: string
-}
-
-interface Delivery {
-  id: string
-  event_type: string
-  attempt: number
-  ok: boolean
-  status_code: number | null
-  error: string | null
-  duration_ms: number
-  delivered_at: string
-}
 
 export function AdminWebhooksPage() {
   useDocumentTitle('Webhooks')
@@ -254,88 +193,27 @@ export function AdminWebhooksPage() {
         }
       />
 
-      {/* ----- Create form ----- */}
       {showCreate && (
-        <div className="mb-6 rounded-2xl border border-surface-2 bg-surface-1 p-5 space-y-4" data-testid="webhooks-create-form">
-          <div className="space-y-2">
-            <label htmlFor="wh-url" className="block text-xs font-medium text-text-secondary">
-              Endpoint URL <span className="text-text-muted">(HTTPS; HTTP only with the insecure flag)</span>
-            </label>
-            <input
-              id="wh-url"
-              type="url"
-              value={createUrl}
-              onChange={(e) => {
-                setCreateUrl(e.target.value)
-                setUrlTouched(true)
-                setFormError(null)
-              }}
-              placeholder="https://mio-sito.it/hooks/authglow"
-              className="w-full rounded-xl border border-surface-2 bg-surface-1 px-3 py-2 text-sm font-mono text-text-primary focus:border-brand-accent focus:outline-none"
-            />
-            {formError && (
-              <p role="alert" data-testid="webhooks-form-error" className="text-xs text-semantic-error">
-                {formError}
-              </p>
-            )}
-            {!formError && urlError && urlTouched && (
-              <p role="alert" data-testid="webhooks-form-error" className="text-xs text-semantic-error">
-                {urlError}
-              </p>
-            )}
-            <label className="flex cursor-pointer items-center gap-2 pt-1 text-xs text-text-secondary">
-              <input
-                type="checkbox"
-                checked={createInsecure}
-                onChange={(e) => {
-                  setCreateInsecure(e.target.checked)
-                  setFormError(null)
-                }}
-                data-testid="webhooks-insecure-toggle"
-                className="accent-brand-accent"
-              />
-              Allow insecure HTTP <span className="text-text-muted">(extreme cases only: internal receivers without TLS)</span>
-            </label>
-            {createInsecure && (
-              <p className="text-[11px] text-semantic-warning">
-                Warning: events will be delivered in plaintext and the SSRF guard will be disabled for this endpoint.
-              </p>
-            )}
-          </div>
-          <div className="space-y-2">
-            <p className="text-xs font-medium text-text-secondary">Events</p>
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-              {WEBHOOK_EVENT_TYPES.map((t) => (
-                <label key={t} className="flex cursor-pointer items-center gap-2 rounded-lg border border-surface-2 bg-surface-1 px-2.5 py-1.5 text-[11px] text-text-secondary hover:border-brand-accent/40">
-                  <input
-                    type="checkbox"
-                    checked={createEvents.includes(t)}
-                    onChange={() => toggleEvent(t)}
-                    className="accent-brand-accent"
-                  />
-                  <code>{t}</code>
-                </label>
-              ))}
-            </div>
-          </div>
-          <div className="flex gap-2">
-            <Button
-              onClick={handleCreate}
-              disabled={!!urlError || createEvents.length === 0}
-              loading={creating}
-              data-testid="webhooks-create-confirm"
-              icon={<Plus size={14} />}
-            >
-              {editingId ? 'Save changes' : 'Create webhook'}
-            </Button>
-            <Button variant="ghost" size="sm" className="px-3 text-xs hover:bg-transparent hover:text-text-secondary" onClick={closeForm}>
-              Cancel
-            </Button>
-          </div>
-        </div>
+        <WebhookCreateForm
+          createUrl={createUrl}
+          setCreateUrl={setCreateUrl}
+          createInsecure={createInsecure}
+          setCreateInsecure={setCreateInsecure}
+          createEvents={createEvents}
+          toggleEvent={toggleEvent}
+          urlError={urlError}
+          urlTouched={urlTouched}
+          setUrlTouched={setUrlTouched}
+          formError={formError}
+          setFormError={setFormError}
+          editingId={editingId}
+          creating={creating}
+          onCreate={handleCreate}
+          onClose={closeForm}
+        />
       )}
 
-      {/* ----- List ----- */}
+
       {isLoading ? (
         <Loader size="md" className="py-8" />
       ) : !webhooks || webhooks.length === 0 ? (
@@ -345,136 +223,24 @@ export function AdminWebhooksPage() {
           <p className="mt-1 text-xs text-text-muted">Register an endpoint to start receiving signed events.</p>
         </div>
       ) : (
-        <div className="space-y-3">
-          {webhooks.map((wh) => (
-            <div key={wh.id} className="rounded-2xl border border-surface-2 bg-surface-1">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
-                <span
-                  className={`inline-flex rounded-lg px-2 py-0.5 text-xs font-medium ${
-                    wh.active
-                      ? 'bg-semantic-success/10 text-semantic-success'
-                      : 'bg-surface-2 text-text-muted'
-                  }`}
-                >
-                  {wh.active ? 'active' : 'disabled'}
-                </span>
-                {wh.insecure && (
-                  <span
-                    data-testid={`webhook-insecure-${wh.id}`}
-                    title="Insecure HTTP endpoint: plaintext deliveries, SSRF guard disabled"
-                    className="inline-flex rounded-lg bg-semantic-warning/10 px-2 py-0.5 text-xs font-medium text-semantic-warning"
-                  >
-                    HTTP
-                  </span>
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-mono text-xs text-text-primary">{wh.url}</p>
-                  <p className="mt-0.5 flex flex-wrap gap-1">
-                    {wh.events.map((e) => (
-                      <span key={e} className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[9px] text-text-secondary">{e}</span>
-                    ))}
-                  </p>
-                  <p className="mt-1 font-mono text-[10px] text-text-muted">
-                    {wh.id} · secret {wh.masked_secret} · creato {formatDateTime(wh.created_at)}
-                  </p>
-                </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => handleTest(wh.id)}
-                    loading={testingId === wh.id}
-                    title="Send test event"
-                    aria-label="Send test event"
-                    data-testid={`webhook-test-${wh.id}`}
-                    className="rounded-lg hover:bg-brand-wash-faint hover:text-brand-accent"
-                    icon={<WebhookIcon size={14} />}
-                  />
-                  <IconButton
-                    variant="ghost"
-                    onClick={() => openEditForm(wh)}
-                    title="Edit URL & events"
-                    aria-label={`Edit webhook ${wh.id}`}
-                    data-testid={`webhook-edit-${wh.id}`}
-                    className="hover:bg-transparent hover:text-brand-accent"
-                  >
-                    <Pencil size={14} />
-                  </IconButton>
-                  <IconButton
-                    variant="ghost"
-                    onClick={() => setLogOpenId(logOpenId === wh.id ? null : wh.id)}
-                    title="Delivery log"
-                    aria-label="Delivery log"
-                    className={logOpenId === wh.id ? 'text-brand-accent hover:bg-transparent' : 'hover:bg-transparent hover:text-text-secondary'}
-                  >
-                    <ScrollText size={14} />
-                  </IconButton>
-                  <IconButton
-                    variant="ghost"
-                    onClick={() => setRotateId(wh.id)}
-                    title="Rotate signing secret"
-                    aria-label="Rotate signing secret"
-                    className="hover:bg-transparent hover:text-brand-cool"
-                  >
-                    <RotateCcw size={14} />
-                  </IconButton>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => handleToggleActive(wh)}
-                    title={wh.active ? 'Disable' : 'Enable'}
-                    className="min-h-0 px-2 py-1 text-[11px] font-semibold text-text-secondary hover:bg-transparent hover:text-text-primary"
-                  >
-                    {wh.active ? 'Disable' : 'Enable'}
-                  </Button>
-                  <IconButton
-                    variant="danger"
-                    onClick={() => setDeleteId(wh.id)}
-                    title="Delete webhook"
-                    aria-label="Delete webhook"
-                    className="hover:bg-transparent"
-                  >
-                    <Trash2 size={14} />
-                  </IconButton>
-                </div>
-              </div>
-
-              {/* ----- Deliveries panel ----- */}
-              {logOpenId === wh.id && (
-                <DeliveriesPanel webhookId={wh.id} />
-              )}
-            </div>
-          ))}
-        </div>
+        <WebhookList
+          webhooks={webhooks}
+          testingId={testingId}
+          logOpenId={logOpenId}
+          setLogOpenId={setLogOpenId}
+          onTest={handleTest}
+          onEdit={openEditForm}
+          onRotate={setRotateId}
+          onToggleActive={handleToggleActive}
+          onDelete={setDeleteId}
+        />
       )}
 
-      {/* ----- Secret reveal-once modal ----- */}
+
       {secretReveal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" data-testid="secret-reveal-modal">
-          <div className="absolute inset-0 bg-black/50" onClick={() => setSecretReveal(null)} />
-          <div className="relative z-10 w-full max-w-lg rounded-2xl border border-surface-2 bg-bg-primary p-6 shadow-glow-accent">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-text-primary">Signing Secret</h3>
-              <IconButton variant="ghost" onClick={() => setSecretReveal(null)} aria-label="Close" className="hover:bg-transparent hover:text-text-secondary">
-                <X size={16} />
-              </IconButton>
-            </div>
-            <p className="mt-2 text-xs text-semantic-warning">
-              Copy it now: it is shown <strong>only once</strong>. Losing it means rotating the secret.
-            </p>
-            <div className="mt-3 flex items-center gap-2 rounded-xl border border-surface-2 bg-surface-2/50 p-3">
-              <code className="min-w-0 flex-1 break-all font-mono text-xs text-text-primary" data-testid="secret-reveal-value">{secretReveal}</code>
-              <CopyButton text={secretReveal} label="Copy" />
-            </div>
-            <Button
-              className="mt-4 w-full"
-              onClick={() => setSecretReveal(null)}
-            >
-              I've copied the secret
-            </Button>
-          </div>
-        </div>
+        <WebhookSecretReveal secret={secretReveal} onClose={() => setSecretReveal(null)} />
       )}
+
 
       <ConfirmDialog
         open={!!rotateId}
@@ -499,47 +265,3 @@ export function AdminWebhooksPage() {
   )
 }
 
-// ---------------------------------------------------------------------------
-// Deliveries log panel (fetches on mount, newest first)
-// ---------------------------------------------------------------------------
-
-function DeliveriesPanel({ webhookId }: { webhookId: string }) {
-  const { data: deliveries, isLoading } = useApiQuery<Delivery[]>(
-    ['webhook-deliveries', webhookId],
-    `/api/admin/webhooks/${webhookId}/deliveries`,
-  )
-
-  if (isLoading) {
-    return <div className="border-t border-surface-2 px-5 py-3"><Loader size="sm" inline /></div>
-  }
-  if (!deliveries || deliveries.length === 0) {
-    return (
-      <div className="border-t border-surface-2 px-5 py-3" data-testid="deliveries-panel-empty">
-        <p className="text-xs text-text-muted">No deliveries recorded yet.</p>
-      </div>
-    )
-  }
-  return (
-    <div className="border-t border-surface-2 px-5 py-3" data-testid="deliveries-panel">
-      <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-text-muted">
-        Recent deliveries (newest → oldest, max 20)
-      </p>
-      <div className="space-y-1">
-        {deliveries.map((d) => (
-          <div key={d.id} className="flex items-center gap-2 rounded-lg bg-surface-2/40 px-2.5 py-1.5 text-[11px]">
-            {d.ok ? (
-              <Check size={12} className="shrink-0 text-semantic-success" />
-            ) : (
-              <X size={12} className="shrink-0 text-semantic-error" />
-            )}
-            <code className="font-mono text-text-secondary">{d.event_type}</code>
-            <span className="text-text-muted">· attempt {d.attempt}</span>
-            {d.status_code !== null && <span className="text-text-muted">· HTTP {d.status_code}</span>}
-            {d.error && <span className="truncate text-semantic-error">{d.error}</span>}
-            <span className="ml-auto shrink-0 text-text-muted">{formatDateTime(d.delivered_at)}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
