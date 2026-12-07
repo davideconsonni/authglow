@@ -19,10 +19,11 @@ from authglow.api.admin_helpers import (
     user_has_permission as user_has_permission,
 )
 from authglow.api.admin_services import (
+    get_admin_jwt_service,
     get_audit_service,
 )
-from authglow.core.config import get_settings
-from authglow.core.jwt_singleton import get_jwt_service
+from authglow.api.dependencies import get_settings_dep
+from authglow.core.config import Settings
 from authglow.core.rate_limit import limiter
 from authglow.core.safeword_store import (
     SafewordPurpose,
@@ -31,6 +32,7 @@ from authglow.core.safeword_store import (
 )
 from authglow.models.user import User
 from authglow.services.audit import AuditService
+from authglow.services.jwt import JWTService
 
 router = APIRouter(prefix="/api/admin")
 
@@ -49,9 +51,10 @@ class JwkRotateConfirm(BaseModel):
 @router.get("/jwk-keys")
 async def get_jwk_keys(
     current_user: User = require_user_with_permission(["keys.manage", "admin.read"]),
+    settings: Settings = Depends(get_settings_dep),
+    jwt_service: JWTService = Depends(get_admin_jwt_service),
 ):
     """Get all JWK keys in the keyring."""
-    jwt_service = await get_jwt_service()
     info = jwt_service.get_keyring_info()
 
     keys_list = []
@@ -63,7 +66,7 @@ async def get_jwk_keys(
         get_keystore_repository,
     )
 
-    keystore = get_keystore_repository(settings=get_settings())
+    keystore = get_keystore_repository(settings=settings)
     for kid, meta in info["keys"].items():
         pub_pem = await keystore.read_public_key(kid)
         has_file = pub_pem is not None
@@ -129,6 +132,7 @@ async def rotate_jwk_keys(
     body: JwkRotateConfirm,
     current_user: User = require_user_with_permission("keys.manage"),
     audit_service: AuditService = Depends(get_audit_service),
+    jwt_service: JWTService = Depends(get_admin_jwt_service),
 ):
     """Rotate the active JWK signing key.
 
@@ -137,7 +141,6 @@ async def rotate_jwk_keys(
     """
     consume_challenge(body.challenge_id, "global", body.word, SafewordPurpose.JWK_ROTATE)
 
-    jwt_service = await get_jwt_service()
     result = await jwt_service.rotate_keys()
 
     await audit_service.log_event(
@@ -162,9 +165,9 @@ async def revoke_jwk_key(
     request: Request,
     current_user: User = require_user_with_permission("keys.manage"),
     audit_service: AuditService = Depends(get_audit_service),
+    jwt_service: JWTService = Depends(get_admin_jwt_service),
 ):
     """Revoke a JWK key. Active key cannot be revoked."""
-    jwt_service = await get_jwt_service()
     # ``revoke_key`` is async â€” an un-awaited call here silently no-op'd
     # (coroutine never run, truthy result masked the 400 branch).
     success = await jwt_service.revoke_key(kid)

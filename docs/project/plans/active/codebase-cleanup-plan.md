@@ -1191,6 +1191,15 @@ il task è stato fatto male.
     esplicitamente. Resta solo la patch su `get_jwt_service` (il callback usa
     ancora il singleton con import locale).
     Verifica: 84 + 90 test verdi, OpenAPI identico, mypy (213 file) pulito.
+  - **D6 su `admin_keys` (fatta, 2026-12-07)**: `get_admin_jwt_service()` in
+    `admin_services.py` espone il singleton JWT dietro una chiave dedicata —
+    gli endpoint JWK possono essere sovrascritti senza rompere
+    `get_current_user`, che risolve lo stesso singleton via `get_jwt_service`
+    (la patch di classe non aveva questo problema, l'override condiviso sì).
+    `get_settings_dep` sostituisce `get_settings()` in `get_jwk_keys`.
+    Le 7 patch di `test_admin_jwk_revoke.py` spariscono: 5 `get_settings`
+    eliminate, 2 JWT convertite in `dependency_overrides[get_admin_jwt_service]`.
+    Verifica: 6 + 51 test admin verdi, OpenAPI identico, ruff/mypy puliti.
 
 ## Decisioni necessarie prima di partire
 
