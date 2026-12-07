@@ -1217,6 +1217,18 @@ il task è stato fatto male.
     servizi). Resta `admin_users` (6 patch), ultima fetta D6.
     Verifica: matrix/par/mfa/user_profile/password-reset + revoke/introspect/
     cookie/vapt verdi, OpenAPI identico, ruff/mypy puliti.
+  - **D6 su `admin_users` (fatta, 2026-12-07)**: nuova factory
+    `get_password_hasher()` (restituisce `hash_password_async` come callable,
+    perché la funzione non è una dependency: il suo parametro sarebbe letto
+    come campo di richiesta) e riuso di `get_email_verification_service` /
+    `get_security_notification_service`. `create_user`, `update_user`,
+    `reset_user_mfa` e `disable_user_mfa` prendono i servizi da `Depends`; i 6
+    test a chiamata diretta passano i parametri esplicitamente.
+    **CLEAN-23 chiusa**: restano solo 4 patch, tutte fuori dal perimetro DI —
+    `error_handlers.AuditService` (handler d'errore, non è una route) e
+    `password_reset.{hash,verify}_password_async` (funzioni pure).
+    Verifica: 34 + 99 test admin/regressione verdi, OpenAPI identico,
+    ruff/mypy puliti.
 
 ## Decisioni necessarie prima di partire
 
