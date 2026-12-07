@@ -19,6 +19,13 @@ def _run(coro):
     return asyncio.get_event_loop().run_until_complete(coro)
 
 
+def _settings():
+    """Current settings (the autouse fixture binds them to the test values)."""
+    from authglow.core.config import get_settings
+
+    return get_settings()
+
+
 def _request(cookies=None):
     headers = []
     if cookies:
@@ -69,9 +76,7 @@ class TestGetUpdateProfile:
         profile = SimpleNamespace(first_name="New")
         svc = _svc(update_user_profile=profile)
         with patch.object(up_api, "UserProfileService", return_value=svc):
-            out = _run(
-                up_api.update_my_profile(UserProfileUpdate(first_name="New"), _user())
-            )
+            out = _run(up_api.update_my_profile(UserProfileUpdate(first_name="New"), _user()))
         assert out.first_name == "New"
 
     def test_update_profile_not_found(self):
@@ -109,6 +114,7 @@ class TestChangePassword:
                     _request(cookies),
                     Response(),
                     _user(),
+                    settings=_settings(),
                 )
             )
         return out, blacklist
@@ -245,6 +251,7 @@ class TestDeactivateChallenge:
                     _request(),
                     Response(),
                     _user(),
+                    settings=_settings(),
                 )
             )
         assert out == {"message": "deactivated"}
@@ -275,9 +282,7 @@ class TestDeactivateChallenge:
             with pytest.raises(HTTPException) as exc:
                 _run(
                     up_api.deactivate_my_account(
-                        DeactivateConfirm(
-                            challenge_id=issued["challenge_id"], word=issued["word"]
-                        ),
+                        DeactivateConfirm(challenge_id=issued["challenge_id"], word=issued["word"]),
                         _request(),
                         Response(),
                         _user(),
@@ -320,8 +325,6 @@ class TestReactivatePreferences:
         prefs = SimpleNamespace(theme="dark")
         svc = _svc(update_user_preferences=prefs)
         with patch.object(up_api, "UserProfileService", return_value=svc):
-            out = _run(
-                up_api.update_my_preferences(UserPreferencesUpdate(theme="dark"), _user())
-            )
+            out = _run(up_api.update_my_preferences(UserPreferencesUpdate(theme="dark"), _user()))
         assert out.theme == "dark"
         svc.update_user_preferences.assert_awaited_once()

@@ -19,10 +19,9 @@ from fastapi import HTTPException
 
 from authglow.api import admin as admin_mod
 from authglow.api import admin_consents as admin_consents_mod
-from authglow.api import admin_keys as admin_keys_mod
+from authglow.api import admin_helpers as admin_helpers_mod
 from authglow.api import admin_services as admin_services_mod
 from authglow.api import admin_sessions as admin_sessions_mod
-from authglow.api import admin_helpers as admin_helpers_mod
 from authglow.services.admin_action import AdminActionService
 from authglow.services.device_auth import DeviceAuthorizationService
 from authglow.services.security_event import SecurityEventService
@@ -548,15 +547,16 @@ class TestJwkKeys:
             side_effect=lambda kid: {"k1": valid_pem, "k2": b"not-a-pem"}.get(kid)
         )
         with (
-            patch.object(
-                admin_keys_mod, "get_jwt_service", new=AsyncMock(return_value=self._jwt_service())
-            ),
             patch(
                 "authglow.repositories.dependencies.get_keystore_repository",
                 return_value=keystore,
             ),
         ):
-            out = await admin_mod.get_jwk_keys(current_user=_admin())
+            out = await admin_mod.get_jwk_keys(
+                current_user=_admin(),
+                settings=MagicMock(),
+                jwt_service=self._jwt_service(),
+            )
 
         assert out["active_kid"] == "k2"
         assert [k["kid"] for k in out["keys"]] == ["k2", "k1", "k3"]

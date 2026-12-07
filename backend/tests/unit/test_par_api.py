@@ -68,7 +68,6 @@ def _call(
     )
 
     with (
-        patch.object(par_api, "get_settings", return_value=settings),
         patch.object(
             par_api,
             "authenticate_client",
@@ -96,6 +95,7 @@ def _call(
                 oauth2_service=oauth2,
                 par_service=par_svc,
                 audit_service=audit,
+                settings=settings,
             )
         )
     return out, par_svc, audit

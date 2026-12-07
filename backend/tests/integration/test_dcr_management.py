@@ -6,14 +6,16 @@ authentication.
 """
 
 import base64
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from authglow.api.dependencies import get_oauth2_client_storage
+from authglow.api.oauth_shared import get_audit_service
+
 
 def _build_app_and_storage():
-    from authglow.api import oidc as oidc_module
     from authglow.api.oidc import router
     from authglow.models.oauth_client import OAuth2Client
     from authglow.services.password import hash_password
@@ -42,7 +44,7 @@ def _build_app_and_storage():
     app = FastAPI()
     app.include_router(router)
 
-    return app, storage, audit_svc, oidc_module, plaintext_secret
+    return app, storage, audit_svc, plaintext_secret
 
 
 def _auth_header(client_id: str, client_secret: str) -> dict:
@@ -54,17 +56,15 @@ class TestDcrManagement:
     """RFC 7592: GET / PUT / DELETE with client credentials."""
 
     def test_get_returns_client_config(self):
-        app, storage, audit_svc, oidc_mod, secret = _build_app_and_storage()
+        app, storage, audit_svc, secret = _build_app_and_storage()
         http_client = TestClient(app)
 
-        with (
-            patch.object(oidc_mod, "OAuth2ClientStorage", return_value=storage),
-            patch.object(oidc_mod, "AuditService", return_value=audit_svc),
-        ):
-            response = http_client.get(
-                "/oauth2/register/dcr-client-1",
-                headers=_auth_header("dcr-client-1", secret),
-            )
+        app.dependency_overrides[get_oauth2_client_storage] = lambda: storage
+        app.dependency_overrides[get_audit_service] = lambda: audit_svc
+        response = http_client.get(
+            "/oauth2/register/dcr-client-1",
+            headers=_auth_header("dcr-client-1", secret),
+        )
 
         assert response.status_code == 200, response.text
         body = response.json()
@@ -73,48 +73,42 @@ class TestDcrManagement:
         assert "client_secret" not in body
 
     def test_get_rejects_wrong_secret(self):
-        app, storage, audit_svc, oidc_mod, secret = _build_app_and_storage()
+        app, storage, audit_svc, _secret = _build_app_and_storage()
         http_client = TestClient(app)
 
-        with (
-            patch.object(oidc_mod, "OAuth2ClientStorage", return_value=storage),
-            patch.object(oidc_mod, "AuditService", return_value=audit_svc),
-        ):
-            response = http_client.get(
-                "/oauth2/register/dcr-client-1",
-                headers=_auth_header("dcr-client-1", "wrong-secret"),
-            )
+        app.dependency_overrides[get_oauth2_client_storage] = lambda: storage
+        app.dependency_overrides[get_audit_service] = lambda: audit_svc
+        response = http_client.get(
+            "/oauth2/register/dcr-client-1",
+            headers=_auth_header("dcr-client-1", "wrong-secret"),
+        )
 
         assert response.status_code == 401, response.text
 
     def test_get_rejects_wrong_client_id(self):
-        app, storage, audit_svc, oidc_mod, secret = _build_app_and_storage()
+        app, storage, audit_svc, secret = _build_app_and_storage()
         http_client = TestClient(app)
 
-        with (
-            patch.object(oidc_mod, "OAuth2ClientStorage", return_value=storage),
-            patch.object(oidc_mod, "AuditService", return_value=audit_svc),
-        ):
-            response = http_client.get(
-                "/oauth2/register/dcr-client-1",
-                headers=_auth_header("different-client", secret),
-            )
+        app.dependency_overrides[get_oauth2_client_storage] = lambda: storage
+        app.dependency_overrides[get_audit_service] = lambda: audit_svc
+        response = http_client.get(
+            "/oauth2/register/dcr-client-1",
+            headers=_auth_header("different-client", secret),
+        )
 
         assert response.status_code == 401, response.text
 
     def test_put_updates_client(self):
-        app, storage, audit_svc, oidc_mod, secret = _build_app_and_storage()
+        app, storage, audit_svc, secret = _build_app_and_storage()
         http_client = TestClient(app)
 
-        with (
-            patch.object(oidc_mod, "OAuth2ClientStorage", return_value=storage),
-            patch.object(oidc_mod, "AuditService", return_value=audit_svc),
-        ):
-            response = http_client.put(
-                "/oauth2/register/dcr-client-1",
-                headers=_auth_header("dcr-client-1", secret),
-                json={"client_name": "Updated Name"},
-            )
+        app.dependency_overrides[get_oauth2_client_storage] = lambda: storage
+        app.dependency_overrides[get_audit_service] = lambda: audit_svc
+        response = http_client.put(
+            "/oauth2/register/dcr-client-1",
+            headers=_auth_header("dcr-client-1", secret),
+            json={"client_name": "Updated Name"},
+        )
 
         assert response.status_code == 200, response.text
         body = response.json()
@@ -122,17 +116,15 @@ class TestDcrManagement:
         storage.update_client.assert_awaited_once()
 
     def test_delete_removes_client(self):
-        app, storage, audit_svc, oidc_mod, secret = _build_app_and_storage()
+        app, storage, audit_svc, secret = _build_app_and_storage()
         http_client = TestClient(app)
 
-        with (
-            patch.object(oidc_mod, "OAuth2ClientStorage", return_value=storage),
-            patch.object(oidc_mod, "AuditService", return_value=audit_svc),
-        ):
-            response = http_client.delete(
-                "/oauth2/register/dcr-client-1",
-                headers=_auth_header("dcr-client-1", secret),
-            )
+        app.dependency_overrides[get_oauth2_client_storage] = lambda: storage
+        app.dependency_overrides[get_audit_service] = lambda: audit_svc
+        response = http_client.delete(
+            "/oauth2/register/dcr-client-1",
+            headers=_auth_header("dcr-client-1", secret),
+        )
 
         assert response.status_code == 204, response.text
         storage.delete_client.assert_awaited_once_with("dcr-client-1")
