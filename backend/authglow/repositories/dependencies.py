@@ -17,7 +17,10 @@ request.
 
 ``storage_backend`` (``Settings.storage_backend``) is unrelated: it
 selects the fsspec object store (file/s3/gcs/abfs) underneath the
-``file`` repository backend.
+``file`` repository backend. The keyring repository is a deliberate
+exception: it always resolves through the file factory (``keys_dir`` /
+fsspec), independent of ``repository_backend`` (see
+:func:`get_keystore_repository`).
 """
 
 import importlib
@@ -480,8 +483,18 @@ def get_federation_provider_repository(
 def get_keystore_repository(
     settings: "Settings | None" = None,
 ) -> "KeyStoreRepository":
-    """FastAPI factory for the keyring repository."""
-    return _resolve("keystore", settings)
+    """FastAPI factory for the keyring repository.
+
+    The keyring is always the file/fsspec backend, independent of
+    ``Settings.repository_backend`` (decision D1): secrets stay in
+    ``keys_dir`` (or the configured fsspec object store) and a future
+    database repository backend does not own them.
+    """
+    if settings is None:
+        from authglow.core.config import get_settings
+
+        settings = get_settings()
+    return _FILE_BACKEND["keystore"](settings)  # type: ignore[no-any-return]
 
 
 def get_device_authorization_repository(

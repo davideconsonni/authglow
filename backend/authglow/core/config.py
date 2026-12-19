@@ -1,6 +1,5 @@
 """Configuration management for AuthGlow."""
 
-import asyncio
 import contextlib
 import os
 import secrets
@@ -15,12 +14,13 @@ from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Re-exports for tests / external code that imports these
-# helpers from ``authglow.core.config``. The implementation
-# lives in ``authglow.repositories.file.keystore``; we re-export
-# via module-level ``__getattr__`` to avoid the circular import
-# (the repository imports from ``authglow.repositories.file.base``
-# which imports from this module). The three private names are only
-# bound at first access, so F822 has nothing to see at import time.
+# helpers from ``authglow.core.config``. The implementation lives in
+# ``authglow.repositories.file.keystore`` (and the explicit keyring
+# bootstrap in ``authglow.core.keyring_bootstrap``); we re-export via
+# module-level ``__getattr__`` to avoid the circular import (the
+# repository imports from ``authglow.core.config``). The names are
+# only bound at first access, so F822 has nothing to see at import
+# time.
 __all__ = [  # noqa: F822
     "_KEYRING_FILENAME",
     "Settings",
@@ -33,6 +33,11 @@ __all__ = [  # noqa: F822
 
 
 def __getattr__(name: str) -> Any:
+    if name == "get_or_generate_keyring":
+        from authglow.core.keyring_bootstrap import get_or_generate_keyring as _fn
+
+        globals()[name] = _fn
+        return _fn
     if name in {"_KEYRING_FILENAME", "_generate_key_pair", "_new_kid"}:
         from authglow.repositories.file.keystore import (
             _KEYRING_FILENAME as _kr_filename,
@@ -49,88 +54,6 @@ def __getattr__(name: str) -> Any:
         globals()["_new_kid"] = _kr_new_kid
         return globals()[name]
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-
-def get_or_generate_keyring(
-    keys_dir: str,
-    secret_key: str,
-    rotation_days: int = 90,
-    auto_rotate: bool = True,
-    key_size: int = 2048,
-) -> None:
-    """Ensure the RSA keyring exists on the fsspec backend.
-
-    Delegates every I/O operation to
-    :class:`FileKeyStoreRepository`:
-
-    1. If the keyring is missing, bootstrap it (migrate the
-       legacy single-key layout if present, otherwise generate
-       a fresh key).
-    2. If ``auto_rotate`` is set, rotate the active key when
-       it's older than ``rotation_days``.
-
-    This is a startup-only function: it runs once when
-    :class:`Settings` is first instantiated.
-
-    Implementation: the repository is built with the fsspec
-    **sync** filesystem (the same fsspec layer every other
-    entity uses, selected by ``Settings.storage_backend``).
-    The bootstrap / auto-rotate paths are executed through a
-    private synchronous driver that uses ``asyncio.run`` in a
-    way that saves and restores the calling thread's current
-    event loop — so calling this from a sync test fixture
-    (e.g. :func:`tests.conftest.test_settings`) does not break
-    subsequent ``asyncio.get_event_loop()`` calls in the same
-    thread.
-    """
-    from authglow.repositories.file.keystore import (
-        FileKeyStoreRepository,
-    )
-
-    repo = FileKeyStoreRepository.for_keys_dir(
-        keys_dir=keys_dir, secret_key=secret_key, key_size=key_size
-    )
-
-    # Save the calling thread's current event loop (if any)
-    # and restore it after ``asyncio.run`` returns. Without
-    # this, callers that already had a loop set (e.g. the
-    # ``_ensure_event_loop`` autouse fixture in tests/conftest)
-    # would silently lose it after the first ``Settings``
-    # instantiation, breaking the next ``asyncio.get_event_loop()``
-    # call in the same thread.
-    try:
-        previous_loop = asyncio.get_event_loop()
-    except RuntimeError:
-        previous_loop = None
-
-    async def _run() -> None:
-        await repo.bootstrap_if_missing(secret_key=secret_key, key_size=key_size)
-        if auto_rotate:
-            await repo.auto_rotate_if_needed(
-                secret_key=secret_key,
-                rotation_days=rotation_days,
-                key_size=key_size,
-            )
-
-    try:
-        asyncio.run(_run())
-    except RuntimeError:
-        # Python 3.13 — ``asyncio.run()`` raises when there is
-        # already a running event loop (e.g. uvicorn's spawn
-        # process).  Fall back to running in a new thread with
-        # its own event loop so the keyring bootstrap still
-        # completes before the first JWT is needed.
-        import concurrent.futures
-
-        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-            pool.submit(asyncio.run, _run()).result()
-    finally:
-        if previous_loop is not None:
-            # The previous loop may already be closed (e.g. the conftest's
-            # ``_ensure_event_loop`` created and closed it in the same test):
-            # nothing to restore in that case.
-            with contextlib.suppress(RuntimeError):
-                asyncio.set_event_loop(previous_loop)
 
 
 def get_or_generate_setup_token(keys_dir: str) -> str:
@@ -233,12 +156,10 @@ class Settings(BaseSettings):
 
     def __init__(self, **values: Any) -> None:
         super().__init__(**values)
-        get_or_generate_keyring(
-            self.keys_dir,
-            self.secret_key,
-            self.jwt_key_rotation_days,
-            self.jwt_auto_rotate,
-        )
+        # Keyring bootstrap is explicit at startup (main.lifespan ->
+        # ``core.keyring_bootstrap.bootstrap_keyring``); Settings no
+        # longer performs filesystem I/O and stays independent of the
+        # repository backend (PG-01 / D1).
         if not self.setup_token:
             self.setup_token = get_or_generate_setup_token(self.keys_dir)
         if self.cors_allow_credentials and self.cors_allowed_headers == "*":

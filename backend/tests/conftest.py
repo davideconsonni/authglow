@@ -54,6 +54,15 @@ def test_keys_dir(session_tmp_dir):
     priv_path = os.path.join(keys_dir, "private_key.pem")
     pub_path = os.path.join(keys_dir, "public_key.pem")
     _generate_rsa_keys(priv_path, pub_path)
+    # Explicit keyring bootstrap (PG-01): Settings no longer generates it
+    # on instantiation, so tests that use JWTService need it before use.
+    from authglow.core.keyring_bootstrap import get_or_generate_keyring
+
+    get_or_generate_keyring(
+        keys_dir,
+        secret_key="test-secret-key-for-authglow-testing-32chars!",
+        auto_rotate=False,
+    )
     return keys_dir
 
 

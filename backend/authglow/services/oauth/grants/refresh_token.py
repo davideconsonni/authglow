@@ -123,11 +123,11 @@ async def handle_refresh_token(
 
     # Audit: access token refreshed + refresh token rotated (OA-103:
     # same shape as the cookie flow).
-    at_data = ctx.jwt_service.decode_token(access_token_response.access_token)
+    at_data = await ctx.jwt_service.decode_token(access_token_response.access_token)
     rotated_access_token_id = at_data.jti if at_data and at_data.jti else "unknown"
     rotated_refresh_token_id: Optional[str] = None
     if new_rt.token:
-        rt_data = ctx.jwt_service.decode_token(new_rt.token)
+        rt_data = await ctx.jwt_service.decode_token(new_rt.token)
         rotated_refresh_token_id = rt_data.jti if rt_data and rt_data.jti else new_rt.token_id
     await audit_refresh_rotation(
         audit_service=ctx.audit_service,

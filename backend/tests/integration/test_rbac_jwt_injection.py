@@ -115,7 +115,7 @@ class TestClaimPolicyEndToEnd:
         assert payload["sub"] == "u-id"
         assert payload["aud"] == "client-1"
 
-    def test_decoded_extra_claims_round_trip(self, test_settings, jwt_service):
+    async def test_decoded_extra_claims_round_trip(self, test_settings, jwt_service):
         """``decode_token`` exposes namespaced custom claims via
         :attr:`TokenData.extra_claims` (a free-form dict)."""
         token = jwt_service.create_access_token(
@@ -127,7 +127,7 @@ class TestClaimPolicyEndToEnd:
                 "https://authglow/claims/roles": ["admin"],
             },
         )
-        decoded = jwt_service.decode_token(token)
+        decoded = await jwt_service.decode_token(token)
         assert decoded is not None
         assert decoded.extra_claims is not None
         assert decoded.extra_claims["https://authglow/claims/tenant_id"] == "acme"

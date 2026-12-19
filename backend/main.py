@@ -48,6 +48,9 @@ from authglow.middleware.security_headers import SecurityHeadersMiddleware
 from authglow.models.rbac import ADMIN_ROLE_NAME
 from authglow.services.auth.token_blacklist import TokenBlacklist, token_blacklist
 
+# Keyring bootstrap runs explicitly at startup (PG-01) — Settings no
+# longer writes the keyring during instantiation.
+
 settings = get_settings()
 
 logger = structlog.get_logger("authglow.audit")
@@ -117,6 +120,13 @@ async def lifespan(app: FastAPI):
     asyncio.get_running_loop().set_default_executor(
         ThreadPoolExecutor(max_workers=_DEFAULT_EXECUTOR_WORKERS),
     )
+    # Ensure the JWT keyring exists / auto-rotate it before serving any
+    # request (PG-01: explicit startup bootstrap, independent of the
+    # configured repository backend).
+    from authglow.core.keyring_bootstrap import bootstrap_keyring
+
+    await bootstrap_keyring(settings)
+
     await token_blacklist().startup_hydrate()
 
     # Periodic disk sweep for expired blacklist entries; the task is
@@ -125,9 +135,7 @@ async def lifespan(app: FastAPI):
     blacklist_sweeper_task: asyncio.Task | None = None
     if settings.token_blacklist_cleanup_seconds > 0:
         blacklist_sweeper_task = asyncio.create_task(
-            _token_blacklist_sweeper(
-                token_blacklist(), settings.token_blacklist_cleanup_seconds
-            )
+            _token_blacklist_sweeper(token_blacklist(), settings.token_blacklist_cleanup_seconds)
         )
     app.state.blacklist_sweeper_task = blacklist_sweeper_task
 

@@ -45,8 +45,21 @@ class _InMemoryDemoUserRepo:
     async def get_by_id(self, user_id: str) -> Optional[User]:
         return self._users.get(user_id)
 
+    async def get_by_email(self, email: str) -> Optional[User]:
+        normalized = email.lower()
+        for user in self._users.values():
+            if user.email.lower() == normalized:
+                return user
+        return None
+
+    async def exists_by_email(self, email: str) -> bool:
+        return await self.get_by_email(email) is not None
+
     async def update(self, user: User) -> None:
         self._users[user.id] = user
+
+    async def count(self) -> int:
+        return len(self._users)
 
     async def set_password(
         self, user_id: str, hashed_password: str, require_change: bool = False

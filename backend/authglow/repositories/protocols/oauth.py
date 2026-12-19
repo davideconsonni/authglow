@@ -4,7 +4,7 @@ Part of :mod:`authglow.repositories.protocols`; the package
 __init__ re-exports everything so callers keep one import site.
 """
 
-from typing import Dict, List, Optional, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, List, Optional, Protocol, runtime_checkable
 
 from authglow.core.json_types import JsonDict
 from authglow.models.oauth_client import OAuth2Client
@@ -12,6 +12,9 @@ from authglow.models.oauth_consent import OAuth2Consent
 from authglow.models.par import PushedAuthorizationRequest
 from authglow.models.refresh_token import RefreshToken
 from authglow.models.token import AuthorizationCode, DeviceAuthorization
+
+if TYPE_CHECKING:
+    from authglow.models.keystore import KeyPair, PublicKey
 
 
 @runtime_checkable
@@ -21,30 +24,33 @@ class RefreshTokenRepository(Protocol):
     The plaintext token is **never** persisted: implementations
     receive a ``RefreshToken`` whose ``token_hash`` (bcrypt) and
     ``token_lookup`` (HMAC-SHA256 of the plaintext) are already set.
-    The File backend maintains two secondary indexes for O(1)
-    lookups: ``id_index`` (token_id -> token_lookup) and
-    ``active_index`` (list of active token_ids). SQL backends
-    replace the JSON index files with native indexes.
+    Secondary lookups (by ``token_id``, active-token listing) are the
+    repository's responsibility: SQL backends query native columns/
+    indexes, the File backend maintains private JSON index files
+    internally. Services never orchestrate indexes themselves.
     """
 
     async def create(self, token: RefreshToken) -> None:
-        """Persist a freshly-generated refresh token."""
+        """Persist a freshly-generated refresh token (and register it
+        in any backend-internal lookup/active indexes)."""
 
     async def get_by_id(self, token_id: str) -> Optional[RefreshToken]:
-        """Return the token with the given ``token_id`` via the
-        internal id index, or ``None``."""
+        """Return the token with the given ``token_id``, or ``None``."""
 
     async def get_by_lookup(self, token_lookup: str) -> Optional[RefreshToken]:
         """Return the token with the given HMAC lookup key, or
-        ``None`` (O(1) file access on the File backend)."""
+        ``None``."""
 
     async def update(self, token: RefreshToken) -> None:
         """Persist changes to an existing token (e.g. marking it
-        used, updating last-used IP). May raise
-        ``ConcurrentWriteError`` on cross-process race."""
+        used, updating last-used IP, revoking) and update any
+        backend-internal indexes (e.g. leave the active set when
+        used/revoked/expired). May raise ``ConcurrentWriteError``
+        on cross-process race."""
 
     async def delete(self, token_id: str) -> bool:
-        """Hard-delete the token. Returns ``True`` if it existed."""
+        """Hard-delete the token (and its internal indexes). Returns
+        ``True`` if it existed."""
 
     async def list_active(self, *, user_id: Optional[str] = None) -> List[RefreshToken]:
         """Return all non-revoked, non-expired tokens, optionally
@@ -67,24 +73,6 @@ class RefreshTokenRepository(Protocol):
         """Revoke every non-revoked token for a user, optionally
         filtered by ``client_id``. Returns the count of newly-revoked
         tokens (already-revoked tokens are skipped, not double-counted)."""
-
-    async def load_id_index(self) -> Dict[str, str]:
-        """Return a snapshot of the ``token_id -> token_lookup`` index."""
-
-    async def add_to_id_index(self, token_id: str, token_lookup: str) -> None:
-        """Register a ``token_id -> token_lookup`` entry."""
-
-    async def remove_from_id_index(self, token_id: str) -> None:
-        """Unregister a ``token_id`` from the id_index. No-op if absent."""
-
-    async def load_active_index(self) -> List[str]:
-        """Return a snapshot of the active token_ids list."""
-
-    async def add_to_active_index(self, token_id: str) -> None:
-        """Add a ``token_id`` to the active_index. Idempotent."""
-
-    async def remove_from_active_index(self, token_id: str) -> None:
-        """Remove a ``token_id`` from the active_index. No-op if absent."""
 
 
 @runtime_checkable
@@ -255,17 +243,16 @@ class KeyStoreRepository(Protocol):
     startup) is delegated to the service layer / ``Settings``.
     """
 
-    async def get_active_keypair(self) -> object:
-        """Return the active ``KeyPair`` (private + public PEM
-        + metadata) for signing new JWTs, or ``None`` if the
-        keyring is missing."""
+    async def get_active_keypair(self) -> "Optional[KeyPair]":
+        """Return the active ``KeyPair`` (private + public PEM +
+        metadata), or ``None`` if the keyring is missing."""
 
-    async def get_keypair_by_kid(self, kid: str) -> object:
+    async def get_keypair_by_kid(self, kid: str) -> "Optional[KeyPair]":
         """Return the ``KeyPair`` for *kid*, or ``None`` if
         the kid is not in the ring (or the on-disk file is
         missing)."""
 
-    async def get_public_keys(self) -> list:
+    async def get_public_keys(self) -> "list[PublicKey]":
         """Return every public key in the ring as ``PublicKey``
         entries for the JWKS endpoint. Revoked keys are
         excluded (they cannot be used to verify signatures)."""
@@ -289,7 +276,7 @@ class KeyStoreRepository(Protocol):
         (rotation, revocation, bootstrap). Returns ``None`` if the
         keyring is missing."""
 
-    async def rotate(self, secret_key: str, key_size: int = 2048) -> object:
+    async def rotate(self, secret_key: str, key_size: int = 2048) -> "KeyPair":
         """Generate a new RSA key pair, mark the current
         active key as ``verifying``, and persist. Returns
         the new active ``KeyPair``."""
@@ -299,3 +286,31 @@ class KeyStoreRepository(Protocol):
         remains in the ring (for audit) but is excluded from
         ``get_public_keys``. No-op if *kid* is not in the
         ring."""
+
+    async def get_keyring_dict(self) -> "Optional[JsonDict]":
+        """Return the keyring metadata dict (``active_kid`` + ``keys``),
+        or ``None`` if the keyring is missing."""
+
+    async def get_active_kid(self) -> Optional[str]:
+        """Return the active ``kid``, or ``None`` if the keyring is
+        missing."""
+
+    async def bootstrap_if_missing(
+        self,
+        secret_key: str,
+        key_size: int = 2048,
+    ) -> None:
+        """Ensure the keyring exists at startup.
+
+        Migrates a legacy single-key layout when present, otherwise
+        generates a fresh active key pair. Idempotent and safe against
+        concurrent bootstrap (the loser reloads the winner's keyring).
+        """
+
+    async def auto_rotate_if_needed(
+        self,
+        secret_key: str,
+        rotation_days: int,
+        key_size: int = 2048,
+    ) -> None:
+        """Rotate the active key when it is older than *rotation_days*."""

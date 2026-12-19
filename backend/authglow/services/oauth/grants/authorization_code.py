@@ -33,6 +33,7 @@ from authglow.models.claim_policy import ClaimTarget
 from authglow.models.oauth_client import OAuth2Client
 from authglow.models.token import AuthorizationCode, Token
 from authglow.models.user import User
+from authglow.repositories.uow import transactional
 from authglow.services.claim_policy import ClaimPolicyService
 from authglow.services.oauth.client_auth import (
     authenticate_client,
@@ -70,6 +71,7 @@ class _Issued:
     claim_policy_service: ClaimPolicyService
 
 
+@transactional
 async def handle_authorization_code(
     ctx: TokenContext,
     req: TokenRequest,
@@ -333,7 +335,7 @@ async def _issue_tokens(
     )
 
     # Decode access token to get token_id (jti)
-    at_data = ctx.jwt_service.decode_token(access_token_response.access_token)
+    at_data = await ctx.jwt_service.decode_token(access_token_response.access_token)
     access_token_id = at_data.jti if at_data and at_data.jti else "unknown"
 
     # OA-305: record how the client authenticated (same vocabulary
@@ -372,7 +374,7 @@ async def _issue_tokens(
 
     # Audit: refresh token issued
     if rt is not None and rt.token:
-        rt_data = ctx.jwt_service.decode_token(rt.token)
+        rt_data = await ctx.jwt_service.decode_token(rt.token)
         refresh_token_id = rt_data.jti if rt_data and rt_data.jti else rt.token_id
         await ctx.audit_service.log_event(
             event_type=AuditEventType.REFRESH_TOKEN_ISSUED,
@@ -493,7 +495,7 @@ async def _attach_id_token(
     )
 
     # Audit: ID token issued
-    id_token_data = ctx.jwt_service.decode_token(id_token)
+    id_token_data = await ctx.jwt_service.decode_token(id_token)
     id_token_id = id_token_data.jti if id_token_data and id_token_data.jti else "unknown"
     await ctx.audit_service.log_event(
         event_type=AuditEventType.ID_TOKEN_ISSUED,

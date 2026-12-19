@@ -1,0 +1,451 @@
+---
+type: plan
+status: active
+ids: PG-NNN
+---
+
+# Postgres Repository Backend — Piano di handoff multi-sessione (2026-12-19)
+
+> **Status**: pre-implementazione — D1/D2/D3 decise; D4–D5 aperte; nessun codice Postgres scritto.
+> **Origine**: PERF-010 (`perf-fix-plan.md`), audit del layer repository del 2026-12-19.
+> **Scope**: preparare il codice e poi implementare `REPOSITORY_BACKEND=postgres` dietro
+> i protocolli esistenti, senza toccare API/servizi oltre il necessario.
+> **Fuori scope ora**: non si implementa Postgres finché le Wave 0/1 non sono chiuse e
+> le decisioni D1–D5 non sono prese.
+
+## Come usare questo file (sessioni successive)
+
+1. Leggi "Stato sessioni" in fondo e la wave corrente. Prendi il primo task `[ ]` non
+   bloccato da una decisione aperta (o quello indicato dall'utente).
+2. Un task = un commit piccolo e verificabile. Prima di modificare, leggi **Files** e
+   **Change**; non allargare lo scope senza aggiornare il piano.
+3. Se il task dipende da una decisione in tabella, fermati e chiedi — non indovinare.
+4. Verifica solo test toccati → `pytest` mirato (o `scripts/affected_tests.py --run`).
+   Suite completa solo a fine wave / `core/` / PR finale (timeout 300000).
+   Lint/type: `ruff check authglow/`, `ruff format`, `mypy authglow/` (o file toccati).
+   Non modificare `tests/conftest.py` per test isolati.
+5. Quando chiudi un task: spunta `[ ]` → `[x]`, aggiungi SHA commit e nota; aggiungi una
+   riga in "Stato sessioni". Se emerge un nuovo problema, crea un nuovo `PG-NNN` in coda.
+6. Documentazione aggiornata nello stesso commit se cambia un comportamento
+   (`ARCHITECTURE.md`, `deployment.md`, `.env.example`, plan tracker).
+
+## Stato verificato (2026-12-19)
+
+- 35 repository file dietro 36 protocolli (~192 metodi); registry in
+  `repositories/dependencies.py` (`register_backend("file", ...)`), factory con
+  `settings`. Un nuovo backend si registra con `register_backend`.
+- **Bloccante 1 — keystore/JWT**: `services/jwt.py:180-213` chiama interni privati di
+  `FileKeyStoreRepository` (`_keyring`, `_load_keyring`, `_afs`, `_kid_priv_path`,
+  `_kid_pub_path`, `_exists`, `_keyring_path`); `core/config.py:86-116` costruisce
+  `FileKeyStoreRepository` in `Settings.__init__` (bootstrap/auto-rotate con `asyncio.run`).
+- **Bloccante 2 — transazioni**: nessun seam di unit-of-work/sessione. I service
+  coordinano più repo con `named_lock` di processo (es. `services/user.py` create/update
+  email, `services/user_profile.py` delete account + purge PII, rotazione refresh token,
+  redempzione codici). Niente atomicità tra worker o su crash.
+- **Bloccante 3 — leak file in `UserService`**: `services/user.py:80-90` costruisce
+  fsspec/`AsyncFileSystem` e `os.makedirs(storage_path)` in `__init__`;
+  `:260` legge `storage_path/__timing_padding.json` direttamente; `:313`
+  `count_users()` = `len(email_index_repo.all())` (con backend SQL no-op darebbe 0).
+- **Bloccante 4 — protocolli sporchi**: `TokenBlacklistRepository.exists/delete` sono
+  sync (`protocols/credentials.py:72-89`, hot path `services/auth/token_blacklist.py:94`);
+  `RefreshTokenRepository` (`protocols/oauth.py:71-88`) e `APIKeyRepository`
+  (`protocols/access.py:124-139`) espongono i metodi degli indici file chiamati dai
+  service; `UserRepository.get_by_email/exists_by_email` sul file lanciano
+  `NotImplementedError` (`repositories/file/user.py:176-204`).
+- **Bloccante 5 — PII**: `FileUserRepository` cifra `email/first_name/last_name/phone/avatar_url`
+  con AES-GCM random-nonce (`repositories/file/user.py:63,107-122`). In DB serve una colonna
+  `email_lookup` HMAC unica (o equivalente) per unicità/ricerca; `UNIQUE(email)` ciphertext
+  non funziona.
+- **Bloccante 6 — test**: `tests/unit/repositories/test_protocols.py` è smoke happy-path.
+  CAS/`ConcurrentWriteError`, `mark_used`/`use_code` atomici, cleanup, ordinamenti,
+  paginazione, eccezioni e sync hot path sono verificati solo sul backend file. Molti
+  test usano path/file interni.
+- **Minori**: `repository_backend: Literal["file"]` da allargare; mancano dipendenze DB
+  e migrazioni; `EmailProvider` resta file-based (fuori scope); `EmailIndexRepository`
+  già shardato lato file, `all()` va gestito per SQL.
+
+## Decisioni richieste prima di partire
+
+| ID | Decisione | Proposta | Blocca |
+|----|-----------|----------|--------|
+| D1 | Keystore: resta file/fsspec separato dal backend repo, o va anche in Postgres? | **Decisa (2026-12-19): resta file/fsspec separato**, indipendente da `repository_backend`; bootstrap esplicito all'avvio, `JWTService` usa solo il protocollo | PG-01 ✅ |
+| D2 | Transazioni: unit-of-work/sessione condivisa tra repo, o operazioni composte atomiche dentro i repo? | **Decisa (2026-12-19): Unit of Work esplicito** (sessione condivisa; file = pass-through) | PG-02 ✅, Wave 2–4 |
+| D3 | PII in DB: cifratura applicativa colonne PII + `email_lookup` HMAC unica? Chiavi da `secret_key`? | **Decisa (2026-12-19): sì** — `email_lookup_key(secret_key, email.lower())` in colonna `email_lookup` UNIQUE NOT NULL; PII AES-GCM random-nonce via helper condivisi | PG-06 ✅, PG-10, PG-12 |
+| D4 | Stack DB e test: driver/ORM/migrazioni e CI | SQLAlchemy async + asyncpg + Alembic; container Postgres in CI | PG-08, PG-09, PG-11 |
+| D5 | Migrazione dati esistenti file→DB: script one-shot o convivenza? | Script one-shot con dry-run e report; nessun doppio backend misto | PG-10, PG-24 |
+
+## Severità / riepilogo
+
+| ID | Wave | Area | Dipende |
+|----|------|------|---------|
+| PG-01 | 0 | Keystore/JWT decoupling | D1 |
+| PG-02 | 0 | Transazioni/UoW | D2 |
+| PG-03 | 0 | UserService leak file | — |
+| PG-04 | 0 | Token blacklist async | — |
+| PG-05 | 0 | Pulizia protocolli (indici/email lookup) | — |
+| PG-06 | 0 | PII + email_lookup helper/schema | D3 |
+| PG-07 | 0 | Contract test suite riusabile | — |
+| PG-08 | 1 | Settings/registry/docs plumbing | D4 |
+| PG-09 | 1 | Stack DB, connessioni, migrazioni | D4 |
+| PG-10 | 1 | Schema base + migrazione dati | D3, D5 |
+| PG-11 | 1 | CI Postgres + contract suite wiring | PG-07, PG-09 |
+| PG-12 | 2 | Users + EmailIndex + FederatedIdentity | PG-02, PG-06, PG-07 |
+| PG-13 | 2 | RBAC | PG-02, PG-07 |
+| PG-14 | 2 | Preferences + FederationProvider + claim policies | PG-07 |
+| PG-15 | 2 | SettingsOverride + RateLimitConfig | PG-07 |
+| PG-16 | 3 | OAuth2Client + Consent + DeviceAuth + PAR | PG-07 |
+| PG-17 | 3 | AuthorizationCode + RefreshToken | PG-02, PG-07 |
+| PG-18 | 3 | Session + MFA + Passkey | PG-02, PG-07 |
+| PG-19 | 3 | APIKey + APIKeyClaimPolicy | PG-05, PG-07 |
+| PG-20 | 3 | Verification/Reset/CSRF tokens | PG-07 |
+| PG-21 | 3 | TokenBlacklist DB | PG-04, PG-07 |
+| PG-22 | 4 | Audit (login history/admin action/security event) | PG-07 |
+| PG-23 | 4 | Webhook + WebhookDelivery | PG-07 |
+| PG-24 | 4 | Cutover, documentazione, baseline | tutte |
+
+---
+
+## Wave 0 — Unblock (pre-implementazione)
+
+### [x] PG-01 — Decouple keystore/JWT dagli interni file
+- **Depends**: D1 (decisa: file/fsspec separato).
+- **Files**: `backend/authglow/services/jwt.py`, `backend/authglow/core/config.py`,
+  `backend/authglow/core/keyring_bootstrap.py` (nuovo),
+  `backend/authglow/repositories/protocols/oauth.py`,
+  `backend/authglow/repositories/dependencies.py`, `backend/main.py`,
+  `backend/tests/conftest.py`, `backend/tests/unit/test_keyring_bootstrap.py` (nuovo).
+- **Change**: promuovere nel `KeyStoreRepository` i metodi che `JWTService` usa
+  (`get_keyring_dict`, `get_active_kid`, `bootstrap_if_missing`,
+  `auto_rotate_if_needed`; tipi `KeyPair`/`PublicKey` nel protocollo); `JWTService`
+  usa solo il protocollo, niente `_afs`/`_load_keyring`. Spostare il bootstrap
+  keyring da `Settings.__init__` a `core.keyring_bootstrap.bootstrap_keyring(settings)`,
+  invocato esplicitamente nel lifespan (`main.py`); `get_keystore_repository` usa sempre
+  il backend file/fsspec ignorando `repository_backend`. `get_or_generate_keyring`
+  resta come helper sync legacy in `core.keyring_bootstrap` (re-export lazy da config)
+  per test/tooling; `Settings.__init__` non fa più I/O keyring.
+- **Verify**: `pytest tests/unit/test_keyring_bootstrap.py tests/unit/test_jwt_key_rotation.py
+  tests/unit/repositories/file/test_keystore.py tests/unit/repositories/test_protocols.py
+  tests/unit/test_main_lifespan.py`; suite completa verde (core change);
+  `ruff check`/`mypy` puliti; nessun `FileKeyStoreRepository` in `core/config.py` e
+  nessun accesso `_repository._*` in `services/jwt.py`.
+- **Done when**: un backend non-file può essere registrato senza rompere `Settings`,
+  `JWTService.new()`, rotazione/revoca e probe del singleton.
+- **Fix** (working tree 2026-12-19): protocollo keystore esteso; `bootstrap_keyring()`
+  in `core/keyring_bootstrap.py` + chiamata in `main.lifespan`; `get_keystore_repository`
+  forza il backend file; `JWTService` legge solo via protocollo (test con proxy
+  protocol-only); `Settings` non genera più il keyring (conftest bootstrappa
+  `test_keys_dir`). Test aggiunti: `tests/unit/test_keyring_bootstrap.py` (5). Suite
+  completa: verde.
+
+### [x] PG-02 — Seam transazioni / Unit of Work
+- **Depends**: D2 (decisa: Unit of Work esplicito con sessione condivisa).
+- **Files**: `backend/authglow/repositories/protocols/`, nuovo modulo transazione/sessione,
+  `backend/authglow/repositories/file/base.py`, `backend/authglow/services/user.py`,
+  `backend/authglow/services/user_profile.py`, `backend/authglow/services/refresh_token.py`,
+  `backend/authglow/services/oauth2.py`.
+- **Change**: definire un contesto transazionale neutro (pass-through sul file) e
+  l'elenco chiuso delle operazioni multi-repo da rendere atomiche: create_user,
+  update_email, delete_user/delete_account + purge, creazione/rotazione/revoca refresh
+  token + indici, redenzione auth code + token, revoke_user_tokens. Nessun servizio deve
+  dipendere da `named_lock` per la consistenza cross-repo su DB.
+- **Verify**: test unit esistenti di `UserService`, `RefreshTokenService`, `OAuth2Service`,
+  `UserProfileService`; nuovo test che dimostra il rollback/atomicità del seam (façade
+  fake o file con errore iniettato).
+- **Done when**: ogni flusso composto ha un punto di ingresso atomico documentato e il
+  backend file si comporta come oggi.
+- **Fix** (2026-12-19): nuovo `repositories/uow.py` — `UnitOfWork`/`NullUnitOfWork`,
+  registry `register_unit_of_work(name, builder)` (file registrato come pass-through),
+  `ContextVar` `current_unit_of_work()`, context manager `unit_of_work(settings)`
+  (nested join) e decoratore `@transactional` (settings da `self.settings` o
+  `ctx.settings`). Flussi marcati: `UserService.create_user/update_email/delete_user`;
+  `UserProfileService.delete_account` (incluso purge PII); `RefreshTokenService`
+  create/validate_and_rotate/revoke_token/revoke_token_by_id/_revoke_token_family/
+  _revoke_descendants/revoke_user_tokens; `handle_authorization_code` (redeem +
+  emissione token). Retrocompatibilità: non usare `named_lock` per consistenza DB.
+  Documentato in `docs/internals/architecture/repository-pattern.md`.
+  Test: nuovo `tests/unit/repositories/test_uow.py` (7: passthrough file, commit,
+  rollback su eccezione, nested join, backend sconosciuto fail-fast, decoratore,
+  `UserService.create_user` transazionale); test esistenti service/oauth/user/profile
+  verdi. `ruff`/`mypy` puliti.
+
+### [x] PG-03 — Rimuovere i leak file da `UserService`
+- **Files**: `backend/authglow/services/user.py`, test `test_user_service.py`,
+  `test_in_memory.py`, `test_storage.py` (o equivalente).
+- **Change**: togliere `fsspec`/`AsyncFileSystem`/`os.makedirs` da `__init__`; nome cache
+  key neutro (senza `storage_path`); sostituire il read del file `__timing_padding.json`
+  con un accesso repo-neutro (metodo del repository o padding calcolato nel repo/servizio);
+  `count_users()` → `self._user_repo.count()`.
+- **Verify**: `pytest tests/unit/repositories/file/test_user_service.py
+  tests/unit/repositories/test_in_memory.py tests/unit/test_user_service.py`.
+- **Done when**: `services/user.py` non importa `fsspec`/`async_io` e non costruisce
+  path di storage; `count_users` funziona con un `EmailIndexRepository` no-op.
+- **Fix** (2026-12-19): rimosso `__init__` fsspec/`AsyncFileSystem`/`os.makedirs` e
+  `_get_user_path`; cache key namespace = `repository_backend` (non `storage_path`);
+  timing padding = `await self._user_repo.get_by_id("__timing_padding")` (stesso path
+  file di prima sul backend file, neutro su DB); `count_users()` = `await user_repo.count()`.
+  Test: `test_in_memory.py` +2 (`count_users` con email index no-op, padding via repo);
+  aggiornati i test file che leggevano `storage.fs`/`_get_user_path` (ora via
+  `FileUserRepository._user_path`). Verifiche mirate verdi (113).
+
+### [x] PG-04 — Token blacklist asincrona
+- **Files**: `backend/authglow/repositories/protocols/credentials.py`,
+  `backend/authglow/repositories/file/token_blacklist.py`,
+  `backend/authglow/services/auth/token_blacklist.py`, call site di `is_revoked`
+  (jwt/oauth), test blacklist.
+- **Change**: rendere async `exists`/`delete` (o `exists_many`/`load` per il check
+  `is_revoked`); aggiornare `TokenBlacklist.is_revoked` e i chiamanti sincroni.
+  Se il hot path non può diventare async, esplicitare e isolare un bridge unico
+  documentato, non lasciarlo nel protocollo.
+- **Verify**: `pytest tests/unit/repositories/file/test_token_blacklist.py
+  tests/unit/test_token_blacklist.py` + test chiamanti.
+- **Done when**: nessun metodo sync nel protocollo blacklist; `is_revoked` continua a
+  non bloccare l'event loop con I/O sync.
+- **Fix** (2026-12-19): scelta async end-to-end. `TokenBlacklistRepository.exists/delete`
+  ora async (file impl via `_exists`/`_delete` fsspec); `TokenBlacklist.is_revoked`
+  async; `JWTService.decode_token` async (verifica crittografica resta nel sync
+  `_decode_token`, il controllo revoca è awaited); aggiornati tutti i call site
+  (`core/permissions.py`, api oauth/session/oidc/mfa/passkey/user_profile, grant
+  services) e i mock test (`AsyncMock`). Aggiunti test coroutine per exists/delete.
+  Suite completa verde; `ruff check`/`mypy authglow` puliti.
+
+### [x] PG-05 — Pulizia protocolli: indici file e email lookup
+- **Files**: `protocols/oauth.py`, `protocols/access.py`, `protocols/identity.py`,
+  `repositories/file/refresh_token.py`, `repositories/file/api_key.py`,
+  `repositories/file/user.py`, `services/refresh_token.py`, `services/api_key.py`,
+  `services/user.py`, test relativi.
+- **Change**: decidere e attuare per i metodi indice (`*_id_index`, `*_active_index`,
+  `*_prefix_index`): o vengono rimossi dal protocollo e l'atomicità sta nel repo/transazione,
+  o restano con contratto esplicito "no-op su backend con indici nativi" e i service non
+  ne dipendono per la correttezza. Allineare `UserRepository.get_by_email/exists_by_email`:
+  o implementati dal file via email index, o rimossi dal protocollo e il service usa
+  sempre l'`EmailIndexRepository` (che su SQL delega a `users.email_lookup`).
+- **Verify**: test `test_refresh_token.py`, `test_api_key*.py`, `test_user*.py`,
+  `test_protocols.py`.
+- **Done when**: nessun servizio chiama metodi il cui contratto è "solo file".
+- **Fix** (2026-12-19):
+  - **RefreshTokenRepository**: rimossi 6 metodi indice dal protocollo; il file repo
+    mantiene `id_index`/`active_index` internamente in `create`/`update`/`delete`
+    (create registra anche l'active se non usato/revocato/scaduto; update rimuove
+    dall'active se usato/revocato/scaduto; delete pulisce entrambi). Service non chiama
+    più metodi indice. Metodi pubblici residui sul file impl solo per test/tooling.
+  - **APIKeyRepository**: rimossi `load/add/remove_to_prefix_index` dal protocollo;
+    `get_by_prefix` è il lookup canonico usato dal service (validate/validate_and_track);
+    file repo mantiene il prefix index in `create`/`update` (gestendo cambio prefisso in
+    rotazione)/`delete`. Wrapper pubblici residui sul file impl per test/tooling.
+  - **UserRepository**: implementati `get_by_email`/`exists_by_email` su
+    `FileUserRepository` tramite l'`EmailIndexRepository` condiviso; `UserService`
+    usa `exists_by_email` (create), `get_by_email` (update_email e get_user_by_email)
+    invece di orchestrare `email_index.lookup` + `get_by_id`. Email index insert/remove
+    restano manutenzione indice (no-op possibile su SQL con colonna unica).
+  - Test aggiornati: `test_refresh_token.py` (lista protocollo), `test_user.py`
+    (lookup via index), `test_in_memory.py`/`test_demo.py` (fake UserRepository con
+    get/exists_by_email). Suite completa verde; ruff/mypy puliti.
+
+### [x] PG-06 — PII, `email_lookup` e helper di cifratura condivisi
+- **Depends**: D3 (decisa: `email_lookup` HMAC + PII cifrate random-nonce).
+- **Files**: `backend/authglow/core/crypto.py`, `backend/authglow/core/pii.py`,
+  `backend/authglow/repositories/file/user.py`, test crypto/user.
+- **Change**: definire il contratto DB: PII cifrate come oggi (AES-GCM), colonna
+  `email_lookup = HMAC(secret_key, lower(email))` unica per unicità/ricerca; esporre
+  helper riusabili (hash lookup, encrypt/decrypt) fuori da `FileUserRepository`; nessuna
+  logica di cifratura duplicata nel futuro repo SQL.
+- **Verify**: test esistenti PII/encryption + nuovi test su lookup HMAC e round-trip.
+- **Done when**: la strategia è documentata e testata; il contorno schema per PG-10/12
+  è chiaro.
+- **Fix** (2026-12-19): `core/crypto.py` — nuovo `email_lookup_key(secret_key, email)`
+  (HMAC-SHA256 lower-case; per lower-case coincide con `hash_index_key`, che resta
+  case-sensitive per il contratto File). `core/pii.py` (esteso il modulo esistente di
+  masking audit) — `PII_FIELDS`, `encrypt_user_pii`, `decrypt_user_pii` condivisi;
+  `FileUserRepository` usa gli helper condivisi (alias `_PII_FIELDS` mantenuto).
+  Contratto schema documentato in `repository-pattern.md` (`users.email_lookup UNIQUE
+  NOT NULL`; PII cifrate). Test: nuovo `tests/unit/test_user_pii_contract.py` (5:
+  vettore HMAC, case-insensitive, dipendenza dal segreto, equivalenza con
+  `hash_index_key`, round-trip PII senza mutazione, campi vuoti). Suite mirata verde
+  (208 test); ruff/mypy puliti.
+
+### [x] PG-07 — Contract test suite riusabile tra backend
+- **Files**: `backend/tests/contracts/` (nuovo) o `tests/unit/repositories/test_protocols.py`,
+  factory fixture per istanziare il backend sotto test, test file per i 36 protocolli.
+- **Change**: suite parametrizzata per backend che copra: CRUD + eccezioni
+  (`EntityAlreadyExistsError`, `EntityNotFoundError`), paginazione/ordinamento,
+  `cleanup_expired`, `mark_used`/`use_code` atomici, `ConcurrentWriteError` dove
+  previsto, no-op semantics, indicatori `stats`. Per ora gira solo su `file`; il
+  backend `postgres` si aggiunge con una fixture.
+- **Verify**: suite contract su file verde; `test_protocols.py` resta smoke di
+  conformità `isinstance`.
+- **Done when**: aggiungere un backend significa aggiungere una fixture, non duplicare
+  i test di comportamento.
+- **Fix** (2026-12-19): nuovo package `tests/contracts/`:
+  - `conftest.py`: `ContractBackend` + fixture `backend` parametrizzata su
+    `_BACKEND_BUILDERS` (oggi solo `file`); risolve i repo via `dependencies._resolve`
+    con `storage_path` temporaneo per test. Aggiungere Postgres = registrare un builder.
+  - `factories.py`: factory dei modelli condivise.
+  - 5 moduli contract (46 test): identity (`UserRepository`, `EmailIndexRepository`,
+    `FederatedIdentityRepository`, `UserPreferencesRepository`,
+    `FederationProviderRepository`), oauth (`RefreshToken`, `AuthorizationCode`, PAR,
+    `OAuth2Client`), access (`Permission`, `Role`, `UserRole`, `APIKey`,
+    client/API-key claim policy), credentials (`EmailVerification`,
+    `PhoneVerification`, `PasswordReset`, `Session`, `CSRF`, backup codes/attempts,
+    `TrustedDevice`, `TokenBlacklist`), platform/audit (`Webhook`, `WebhookDelivery`,
+    `RateLimitConfig`, `SettingsOverride`, `LoginHistory`, `AdminAction`,
+    `SecurityEvent`).
+  - Gap emersi e allineati: `FileUserRepository` ora mantiene l'email index anche in
+    `create`/`update` (cambio email)/`delete` così `get_by_email`/`exists_by_email`
+    sono self-contained; `FileUserRoleRepository.find_assignment` scarta (e cancella)
+    le assegnazioni scadute come `list_for_user`; doc protocollo `SessionRepository`
+    chiarito (expiry è responsabilità del service, non del repo); doc
+    `PasswordResetRepository.cleanup_expired` chiarito (grace period).
+  - Suite completa verde (contract inclusi); `ruff check`/`mypy authglow` puliti.
+
+---
+
+## Wave 1 — Fondamenta Postgres
+
+### [ ] PG-08 — Settings, registry, documentazione
+- **Depends**: D4.
+- **Files**: `backend/authglow/core/config.py`, `.env.example`,
+  `backend/authglow/api/admin_settings.py`, `docs/internals/architecture/deployment.md`,
+  `backend/authglow/repositories/dependencies.py`, test settings/registry.
+- **Change**: `repository_backend: Literal["file", "postgres"]`, nuova `database_url`
+  (o `postgres_dsn`) documentata; registrare (anche vuoto/fail-fast) il mapping
+  `postgres` solo quando il backend esiste; aggiornare whitelist admin settings se
+  appropriato; nessun segreto in chiaro nei log; verificare `test_registry.py`.
+- **Verify**: `pytest tests/unit/repositories/test_registry.py tests/unit/test_config.py`.
+- **Done when**: selezionare `postgres` dà un errore chiaro finché il backend non è
+  registrato; il valore è validato e documentato.
+
+### [ ] PG-09 — Stack DB: connessioni, sessioni, migrazioni
+- **Depends**: D4.
+- **Files**: `backend/requirements.in`/`requirements.txt` (o `pyproject.toml`),
+  nuovo `backend/authglow/repositories/postgres/` (engine/session/health),
+  `backend/alembic.ini` + `backend/migrations/`, test connessione.
+- **Change**: dipendenze minime (SQLAlchemy async, asyncpg, Alembic);
+  engine/session lifecycle nel lifespan; comando/script di migrazione all'avvio o
+  esplicito; health/readiness check; nessuna connessione creata in import-time.
+- **Verify**: test unit con engine/mock o container; `alembic upgrade head` dry-run in CI.
+- **Done when**: `REPOSITORY_BACKEND=postgres` con DB vuoto avvia e fallisce solo se
+  mancano le migrazioni, in modo esplicito e senza stack trace opache.
+
+### [ ] PG-10 — Schema base e convenzioni
+- **Depends**: D3, D5.
+- **Files**: `backend/migrations/versions/`, `repositories/postgres/models.py` o mapping,
+  docs schema.
+- **Change**: convenzioni: timestamp UTC aware, JSONB per campi strutturati, indici su
+  tutte le lookup usate dai protocolli, vincoli unique/fk/cascade espliciti; tabelle per
+  entità della Wave 2 per prime, poi migrazioni per wave successive (ogni task PG-12…PG-23
+  aggiunge le proprie tabelle in una migrazione dedicata). Script di migrazione dati
+  file→DB con dry-run/report, idempotenza e mapping di tutti i file inclusi shard
+  `email_index/` e legacy.
+- **Verify**: test di migrazione su fixture temporanea; test di idempotenza e rilevamento
+  collisioni (email duplicates, token orfani).
+- **Done when**: schema e migrazione dati sono riproducibili e documentati.
+
+### [ ] PG-11 — CI con Postgres e wiring contract suite
+- **Depends**: PG-07, PG-09.
+- **Files**: `.github/workflows/*`, `backend/tests/conftest.py` (solo fixture backend,
+  senza rompere i test esistenti), contratto backend postgres.
+- **Change**: servizio Postgres nel job di test; fixture database temporaneo;
+  esecuzione della contract suite anche su `postgres`; smoke di
+  `Settings(repository_backend="postgres")`.
+- **Verify**: job CI verde con `file`; suite contract postgres eseguita su container.
+- **Done when**: la CI fallisce se il backend Postgres viola il contratto.
+
+---
+
+## Wave 2 — Core identity
+
+### [ ] PG-12 — Users + EmailIndex + FederatedIdentity
+- **Depends**: PG-02, PG-06, PG-07, PG-10.
+- **Change**: repository utente Postgres con PII cifrate + `email_lookup` unique,
+  search/filtri/paginazione/`get_stats` in SQL; `EmailIndexRepository` Postgres
+  (lookup/insert/remove/all coerenti o no-op chiarito); `FederatedIdentityRepository`
+  con unique composita. Test di atomicità create_user/update_email/delete_user.
+- **Verify**: contract suite su postgres per i tre protocolli.
+
+### [ ] PG-13 — RBAC
+- **Change**: Permission/Role/UserRole Postgres, unique su nomi/assegnazioni,
+  `expires_at` UTC-aware, enum/seed system roles compatibili; cleanup scadenze
+  coerente col service.
+
+### [ ] PG-14 — Preferences, FederationProvider, claim policies
+- **Change**: UserPreferences, FederationProvider, ClientClaimPolicy e
+  APIKeyClaimPolicy su Postgres (JSONB per la policy, unique sulla chiave,
+  ordinamenti come da protocollo).
+
+### [ ] PG-15 — SettingsOverride e RateLimitConfig
+- **Change**: documenti singole/righe JSONB, `load`/`save` atomici; refresh periodico
+  del worker compatibile.
+
+---
+
+## Wave 3 — OAuth2 / token / sessioni
+
+### [ ] PG-16 — OAuth2Client, Consent, DeviceAuth, PAR
+- **Change**: tabelle + indici; PAR/TTL e `mark_used` atomico; consent cleanup
+  (`expires_at`/`cutoff`), paginazione admin.
+
+### [ ] PG-17 — AuthorizationCode e RefreshToken
+- **Depends**: PG-02.
+- **Change**: `mark_used` atomico (`UPDATE ... WHERE used = false RETURNING ...`);
+  refresh rotation con lock/row version o transazione, `revoke_user_tokens` in SQL,
+  cleanup; nessuna dipendenza dagli indici file esposti dal protocollo.
+
+### [ ] PG-18 — Session, MFA, Passkey
+- **Change**: sessioni MFA/consent con scadenza e auto-delete su lettura; backup codes
+  con `use_code` atomico e counter tentativi; trusted devices; passkey e challenge con
+  `update` CAS/versioning e cleanup scaduti.
+
+### [ ] PG-19 — APIKey e APIKeyClaimPolicy
+- **Change**: lookup nativo per `key_prefix`, `list_for_user` ordinata, cleanup
+  scadute, rotazione consistente; nessun indice file nel protocollo.
+
+### [ ] PG-20 — Verification/Reset/CSRF
+- **Change**: email/phone verification, password reset con primary+code lookup sulla
+  stessa riga (niente mirror), CSRF con cleanup; CAS su update dove richiesto dal
+  contratto (`ConcurrentWriteError` o update atomico documentato).
+
+### [ ] PG-21 — TokenBlacklist DB
+- **Depends**: PG-04.
+- **Change**: tabella `jti` HMAC → `expires_at`, unique, indice su scadenza;
+  `load_all`/save/cleanup; hot path async coerente con PG-04.
+
+---
+
+## Wave 4 — Audit, piattaforma, cutover
+
+### [ ] PG-22 — Audit (login history, admin action, security event)
+- **Change**: append + paginazione con total count, cleanup retention,
+  `delete_for_user` per GDPR; indici su `(user_id, timestamp)`.
+
+### [ ] PG-23 — Webhook e WebhookDelivery
+- **Change**: webhook CRUD e delivery cap per endpoint (query + retention), ordinamento
+  newest-first coerente con il protocollo.
+
+### [ ] PG-24 — Cutover, documentazione, baseline
+- **Change**: documentare migrazione file→DB, rollback (dump DB + backup file),
+  `ARCHITECTURE.md`/`deployment.md`; eseguire contract suite completa e load test
+  (`tests/load/run_baseline.py`) su Postgres; aggiornare `perf-fix-plan.md` PERF-010
+  e chiudere il piano.
+
+---
+
+## Non-goals
+
+- Rimuovere il backend file o riscrivere i service in chiave SQL-first.
+- Implementare Postgres in questa sessione.
+- Spostare il keystore in DB se D1 sceglie file/fsspec separato.
+- Rifare il sistema di cache Redis (PERF-005/006) o cambiare il rate limiter.
+- Storage email/file provider (`services/email/`) nel DB.
+
+## Stato sessioni
+
+| Data | Sessione | Task chiusi | Note |
+|------|----------|-------------|------|
+| 2026-12-19 | audit repository | — | Piano creato; decisioni D1–D5 aperte |
+| 2026-12-19 | PG-01 | PG-01 | D1 decisa: keystore resta file/fsspec separato; bootstrap esplicito in `main.lifespan`; suite completa verde |
+| 2026-12-19 | PG-03 | PG-03 | `UserService` senza fsspec/path file; `count_users` usa `UserRepository.count`; padding via repo |
+| 2026-12-19 | PG-04 | PG-04 | Blacklist async end-to-end: repo exists/delete, `is_revoked`, `JWTService.decode_token`; call site aggiornati |
+| 2026-12-19 | PG-05 | PG-05 | Indici refresh/API key interni ai repo (rimossi dai protocolli); `UserRepository.get_by_email` reale via email index; service allineati |
+| 2026-12-19 | PG-07 | PG-07 | Suite `tests/contracts/` (46 test, 5 moduli) + backend file; fix self-contained email index in `FileUserRepository`, expiry `find_assignment`, doc protocolli |
+| 2026-12-19 | PG-02 | PG-02 | D2 = Unit of Work esplicito; `repositories/uow.py` (pass-through file, ContextVar, `@transactional`); flussi composti marcati; +7 test |
+| 2026-12-19 | PG-06 | PG-06 | D3 = `email_lookup` HMAC + PII cifrate; `email_lookup_key`, helper PII condivisi in `core/pii.py`; contratto schema documentato |

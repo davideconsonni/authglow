@@ -40,20 +40,20 @@ class TestVapt046CreateAccessTokenAudience:
     """``create_access_token`` embeds ``aud`` + ``azp`` when
     the caller passes ``audience``."""
 
-    def test_audience_is_set_when_provided(self, jwt_service):
+    async def test_audience_is_set_when_provided(self, jwt_service):
         token = jwt_service.create_access_token(
             user_id="u-1",
             email="user@example.com",
             scopes=["read"],
             audience="client-abc",
         )
-        data = jwt_service.decode_token(token)
+        data = await jwt_service.decode_token(token)
         assert data is not None
         assert data.aud == "client-abc"
         # ``azp`` defaults to ``aud`` when not explicitly set.
         assert data.azp == "client-abc"
 
-    def test_azp_overrides_default(self, jwt_service):
+    async def test_azp_overrides_default(self, jwt_service):
         token = jwt_service.create_access_token(
             user_id="u-1",
             email="user@example.com",
@@ -61,12 +61,12 @@ class TestVapt046CreateAccessTokenAudience:
             audience="client-abc",
             azp="client-xyz",
         )
-        data = jwt_service.decode_token(token)
+        data = await jwt_service.decode_token(token)
         assert data is not None
         assert data.aud == "client-abc"
         assert data.azp == "client-xyz"
 
-    def test_audience_none_falls_back_to_internal(self, jwt_service):
+    async def test_audience_none_falls_back_to_internal(self, jwt_service):
         """OA-504: omitted ``audience`` falls back to INTERNAL_AUDIENCE —
         no aud-less access tokens (resource-server choke points
         require aud presence)."""
@@ -75,19 +75,19 @@ class TestVapt046CreateAccessTokenAudience:
             email="user@example.com",
             scopes=["read"],
         )
-        data = jwt_service.decode_token(token)
+        data = await jwt_service.decode_token(token)
         assert data is not None
         assert data.aud == INTERNAL_AUDIENCE
         assert data.azp == INTERNAL_AUDIENCE
 
-    def test_internal_audience_round_trip(self, jwt_service):
+    async def test_internal_audience_round_trip(self, jwt_service):
         token = jwt_service.create_access_token(
             user_id="u-1",
             email="user@example.com",
             scopes=["read"],
             audience=INTERNAL_AUDIENCE,
         )
-        data = jwt_service.decode_token(token)
+        data = await jwt_service.decode_token(token)
         assert data is not None
         assert data.aud == "authglow-internal"
 
@@ -96,18 +96,18 @@ class TestVapt046CreateTokenResponseAudience:
     """``create_token_response`` forwards the ``audience``
     parameter to the access token it mints."""
 
-    def test_response_audience_propagates(self, jwt_service):
+    async def test_response_audience_propagates(self, jwt_service):
         response = jwt_service.create_token_response(
             user_id="u-1",
             email="user@example.com",
             scopes=["read"],
             audience="client-abc",
         )
-        data = jwt_service.decode_token(response.access_token)
+        data = await jwt_service.decode_token(response.access_token)
         assert data is not None
         assert data.aud == "client-abc"
 
-    def test_internal_flow_response_audience(self, jwt_service):
+    async def test_internal_flow_response_audience(self, jwt_service):
         """The flow that the VAPT-046 fix touches — the
         /api/token password login + /api/token/api-key
         exchange — call ``create_token_response(audience=
@@ -120,7 +120,7 @@ class TestVapt046CreateTokenResponseAudience:
             scopes=["read"],
             audience=INTERNAL_AUDIENCE,
         )
-        data = jwt_service.decode_token(response.access_token)
+        data = await jwt_service.decode_token(response.access_token)
         assert data is not None
         assert data.aud == "authglow-internal"
 

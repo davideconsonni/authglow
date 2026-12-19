@@ -81,12 +81,6 @@ class TestFileRefreshTokenRepository:
             "list_all",
             "cleanup_expired",
             "revoke_user_tokens",
-            "load_id_index",
-            "add_to_id_index",
-            "remove_from_id_index",
-            "load_active_index",
-            "add_to_active_index",
-            "remove_from_active_index",
         ):
             assert hasattr(repo, method)
             assert callable(getattr(repo, method))

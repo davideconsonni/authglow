@@ -204,7 +204,6 @@ class APIKeyService:
 
         async with self._lock(f"api_key_create:{api_key.key_prefix}"):
             await self._repo.create(api_key)
-            await self._repo.add_to_prefix_index(api_key)
 
         return api_key, full_key
 
@@ -249,7 +248,8 @@ class APIKeyService:
             return None
 
         prefix = provided_key[:PREFIX_LENGTH]
-        candidate_ids = await self._repo.load_prefix_index(prefix)
+        candidates = await self._repo.get_by_prefix(prefix)
+        candidate_ids = [candidate.key_id for candidate in candidates]
 
         if not candidate_ids:
             return None
@@ -311,7 +311,8 @@ class APIKeyService:
             return None
 
         prefix = provided_key[:PREFIX_LENGTH]
-        candidate_ids = await self._repo.load_prefix_index(prefix)
+        candidates = await self._repo.get_by_prefix(prefix)
+        candidate_ids = [candidate.key_id for candidate in candidates]
 
         if not candidate_ids:
             return None
@@ -525,7 +526,6 @@ class APIKeyService:
             return False
 
         async with self._lock(f"api_key_delete:{api_key.key_prefix}"):
-            await self._repo.remove_from_prefix_index(api_key.key_prefix, key_id)
             result = await self._repo.delete(key_id)
             await api_key_cache.delete(key_id)
             return result
@@ -553,13 +553,9 @@ class APIKeyService:
         new_full_key, new_prefix, new_hash = await run_cpu_bound(self._generate_api_key)
 
         async with self._lock(f"api_key_rotate:{existing.key_prefix}"):
-            # Snapshot the file-system state we will mutate. The
-            # generation of ``new_prefix`` collides with ``existing``
-            # only by astronomical luck (32 bytes of entropy), but we
-            # still acquire the per-old-prefix lock to serialize the
-            # delete-from-old-index + add-to-new-index pair against a
-            # concurrent revoke/delete on the same record.
-            old_prefix = existing.key_prefix
+            # Acquire the per-old-prefix lock to serialize the record
+            # update (which moves the internal prefix-index entry) against
+            # a concurrent revoke/delete on the same record.
 
             existing.key_prefix = new_prefix
             existing.key_hash = new_hash
@@ -580,8 +576,6 @@ class APIKeyService:
             existing.revoked_by = None
 
             await self._repo.update(existing)
-            await self._repo.remove_from_prefix_index(old_prefix, key_id)
-            await self._repo.add_to_prefix_index(existing)
             await api_key_cache.delete(key_id)
 
         return existing, new_full_key

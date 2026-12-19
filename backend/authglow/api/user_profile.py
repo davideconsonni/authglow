@@ -100,7 +100,7 @@ async def change_my_password(
     access_token = request.cookies.get(settings.auth_cookie_access_name)
     if access_token:
         jwt_service = await get_jwt_service()
-        token_data = jwt_service.decode_token(access_token)
+        token_data = await jwt_service.decode_token(access_token)
         if token_data and token_data.jti:
             await token_blacklist().revoke(token_data.jti, token_data.exp.timestamp())
     _clear_auth_cookies(response, settings)

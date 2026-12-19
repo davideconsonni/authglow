@@ -97,7 +97,7 @@ class TestChangePassword:
 
         svc = _svc(change_password=service_result)
         jwt_svc = MagicMock()
-        jwt_svc.decode_token = MagicMock(return_value=token_data)
+        jwt_svc.decode_token = AsyncMock(return_value=token_data)
         blacklist = MagicMock()
         blacklist.revoke = AsyncMock()
         with (

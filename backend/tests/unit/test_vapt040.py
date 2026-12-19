@@ -276,15 +276,15 @@ class TestVapt040TokenBlacklistHmacFilename:
     def test_exists_uses_hmac_filename(self, test_settings, tmp_path):
         repo = self._build_repo(test_settings, tmp_path)
         _asyncio_run(repo.save("jti-known", time.time() + 60))
-        assert repo.exists("jti-known") is True
-        assert repo.exists("jti-unknown") is False
+        assert _asyncio_run(repo.exists("jti-known")) is True
+        assert _asyncio_run(repo.exists("jti-unknown")) is False
 
     def test_delete_uses_hmac_filename(self, test_settings, tmp_path):
         repo = self._build_repo(test_settings, tmp_path)
         _asyncio_run(repo.save("jti-del", time.time() + 60))
-        assert repo.delete("jti-del") is True
+        assert _asyncio_run(repo.delete("jti-del")) is True
         # Second delete returns False — the file is gone.
-        assert repo.delete("jti-del") is False
+        assert _asyncio_run(repo.delete("jti-del")) is False
 
     def test_service_uses_hmac_keys_in_memory(self, test_settings, tmp_path):
         """The service-level ``_store`` is keyed by HMAC pseudonym,
@@ -300,8 +300,8 @@ class TestVapt040TokenBlacklistHmacFilename:
         files = os.listdir(repo._storage_path)
         assert "jti-public" not in str(files)
         # Public API: still JTI-keyed.
-        assert svc.is_revoked("jti-public") is True
-        assert svc.is_revoked("jti-unknown") is False
+        assert _asyncio_run(svc.is_revoked("jti-public")) is True
+        assert _asyncio_run(svc.is_revoked("jti-unknown")) is False
 
 
 # ---------------------------------------------------------------------------

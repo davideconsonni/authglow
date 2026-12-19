@@ -59,8 +59,48 @@ File<Entity>Repository (BaseFileRepository, <Entity>Repository)
 FileKeyStoreRepository (authglow/repositories/file/keystore.py)
   ├── Rooted at settings.keys_dir
   ├── Versioned atomic writes for keyring.json (_write_json_versioned)
-  └── for_keys_dir() classmethod for startup bootstrap
+  └── for_keys_dir() for the legacy sync bootstrap helper
 ```
+
+The application startup bootstrap is explicit (`main.lifespan` →
+`core/keyring_bootstrap.bootstrap_keyring`) and talks to the keystore
+only through `KeyStoreRepository`; `Settings` performs no keyring I/O.
+The keyring repository is always file/fsspec-backed, independent of
+`repository_backend` (PG-01 / D1).
+
+## Unit of Work (transactions)
+
+Multi-repository flows run inside `authglow.repositories.uow.unit_of_work`
+(via the `@transactional` decorator or the `async with` context manager).
+The active `UnitOfWork` is stored in a `ContextVar`
+(`current_unit_of_work()`); nested service calls join the outer
+transaction instead of committing independently.
+
+- **File backend**: `NullUnitOfWork` (pass-through; no cross-file
+  rollback — same behaviour as before).
+- **SQL backend (future)**: register a concrete builder with
+  `register_unit_of_work(name, builder)` that opens the DB transaction
+  and lets repository factories read the shared session from
+  `current_unit_of_work()`.
+
+Closed list of compound flows marked `@transactional`: `UserService`
+create/update_email/delete, `UserProfileService.delete_account`
+(including GDPR PII purge), `RefreshTokenService` create/rotate/revoke
+(family + revoke_user_tokens), `handle_authorization_code` (code
+redemption + token issuance). See the module docstring in
+`authglow/repositories/uow.py` as the source of truth.
+
+## User PII and email lookup (PG-06 / D3)
+
+- User PII fields (`PII_FIELDS`: email, first_name, last_name, phone,
+  avatar_url) stay encrypted at rest with AES-256-GCM random nonces via
+  the shared `authglow.core.pii.encrypt_user_pii` / `decrypt_user_pii`
+  helpers. Non-PII columns remain plaintext.
+- SQL schema contract: `users.email_lookup` is `UNIQUE NOT NULL` and
+  stores `authglow.core.crypto.email_lookup_key(secret_key, email)`
+  (HMAC-SHA256 of the lower-cased email). It matches the existing File
+  `hash_index_key` digest for lower-case emails, so migrated rows are
+  compatible. Never add `UNIQUE(email)` on the encrypted column.
 
 ## Adding a New Storage Backend
 
