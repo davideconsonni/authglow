@@ -60,25 +60,21 @@ It contains 1 capability spanning backend and frontend, 8 resolved evidence loca
 5 rules, 4 observed requirements with 4 acceptance criteria, and 2 open findings. The
 full workspace validator reports `0 error(s), 0 warning(s)` against the source repository.
 
-## Before / after
+## Design guarantees
 
-Measured on the migration from the previous `functional-analysis` skill to `retrace`:
-
-| Concern | Before | After |
-|---|---|---|
-| Always-loaded skill | 1,944-word `SKILL.md` | 502-word `SKILL.md` with "Done when" steps |
-| Authoritative rules | spread across 6 references | single `references/contract.md`; templates and optional with-docs only point to it |
-| Requirement states | 5 classes × 4 confirmations | one `status` field: `observed`, `build`, `no-build`, `proposed`, `open` |
-| Fingerprints | agent computed SHA-256 by hand, excerpt newline unspecified | `retrace.py fingerprint` and `init-state` share LF-joined, no-trailing-newline canonicalization |
-| Evidence validation | state fingerprints only; cited source not resolved | every cited file, symbol/route/test, line range and fingerprint is checked against source |
-| Finding definitions | any `F-nn` text counted as defined | only a `### F-nn` heading defines a finding; every reference must resolve |
-| Failure paths | keyword presence anywhere in the page | structural nine-row table with allowed outcomes and id resolution |
-| Requirement/criterion ids | not verified | `R#`, `FR/NFR/INV`, `AC-nn` definitions, ownership and references checked |
-| Resumability | none | `progress.json` queue with claim/done/fail and one page/receipt per batch |
-| Large-run context | orchestrator risked reading full pages | capped receipt schema and script digests; inventory query slices |
-| Output | optional Mermaid/`mmdc` diagrams | offline `map.html` with inline SVG; no external assets |
-| Big-repo mechanical work | agent scans tree | `scripts/inventory.py` emits compact JSON and query slices |
-| Language detection | patterns baked into the inventory script | declarative packs per module; generic manifest/line fallback; no framework regex in the core |
+- **Always-loaded skill:** 502-word `SKILL.md` with explicit "Done when" steps.
+- **Authoritative rules:** single `references/contract.md`; templates and optional with-docs only point to it.
+- **Requirement states:** one `status` field: `observed`, `build`, `no-build`, `proposed`, `open`.
+- **Fingerprints:** `retrace.py fingerprint` and `init-state` share LF-joined, no-trailing-newline canonicalization.
+- **Evidence validation:** every cited file, symbol/route/test, line range and fingerprint is checked against source.
+- **Finding definitions:** only a `### F-nn` heading defines a finding; every reference must resolve.
+- **Failure paths:** structural nine-row table with allowed outcomes and id resolution.
+- **Requirement/criterion ids:** `R#`, `FR/NFR/INV`, `AC-nn` definitions, ownership and references checked.
+- **Resumability:** `progress.json` queue with claim/done/fail and one page/receipt per batch.
+- **Large-run context:** capped receipt schema and script digests; inventory query slices; orchestrator reads summaries and receipts, never full pages.
+- **Output:** offline `map.html` with inline SVG; no external assets.
+- **Big-repo mechanical work:** `scripts/inventory.py` emits compact JSON and query slices.
+- **Language detection:** declarative packs per module; generic manifest/line fallback; no framework regex in the core.
 
 ## Checks in this package
 
@@ -91,10 +87,9 @@ python -B scripts/inventory.py <repo> --out docs/retrace
 To revalidate the example against its source, clone the pinned repository and run
 `python -B scripts/validate_workspace.py examples/full-stack-fastapi-template --root <clone>`.
 
-The current working copy passes 42 tests, including forged-finding, keyword-only
-failure-table, invalid-id, fabricated-evidence, resume, receipt-cap, inventory,
-offline-map, Java+Angular+React polyglot module detection, unknown-language `lines`
-fallback, local pack extension and documentation checks. The paired agent benchmark
-(three public repos, without and with the skill) lives in [`evals/`](evals/); it is not
-claimed as measured until `evals/run_eval.py` runs with a real adapter and writes
-`evals/results/latest.md`.
+The package passes 42 tests, including forged-finding, keyword-only failure-table,
+invalid-id, fabricated-evidence, resume, receipt-cap, inventory, offline-map,
+Java+Angular+React polyglot module detection, unknown-language `lines` fallback,
+local pack extension and documentation checks. The paired agent benchmark (three
+public repos, without and with the skill) lives in [`evals/`](evals/); run
+`evals/run_eval.py` with an adapter to write `evals/results/latest.md`.
