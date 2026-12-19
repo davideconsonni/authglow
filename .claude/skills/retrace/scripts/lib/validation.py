@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 from typing import Any, Optional
 
+from .codegraph import require_codegraph
 from .core import excerpt_fingerprint, file_fingerprint, load_json, read_lines
 from .locators import LocatorError, resolve_evidence_path, resolve_locator
 from .model import (
@@ -393,6 +394,7 @@ def validate_workspace(
     root: Path,
     capability: Optional[str] = None,
 ) -> tuple[int, list[str], list[str]]:
+    require_codegraph(root)
     errors: list[str] = []
     warnings: list[str] = []
 

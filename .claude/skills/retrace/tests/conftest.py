@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -10,6 +11,10 @@ import pytest
 
 SKILL = Path(__file__).resolve().parents[1]
 SCRIPTS = SKILL / "scripts"
+FAKE_CODEGRAPH = Path(__file__).resolve().parent / "fake_codegraph.py"
+
+# Tests run without a real CodeGraph index; the fake CLI satisfies the mandatory gate.
+os.environ["RETRACE_CODEGRAPH"] = str(FAKE_CODEGRAPH)
 
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))

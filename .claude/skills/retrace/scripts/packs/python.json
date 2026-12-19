@@ -2,6 +2,7 @@
   "schema": 1,
   "id": "python",
   "description": "Python web decorators, CLI frameworks, task decorators and __main__ entrypoints.",
+  "reference": "python.md",
   "when": {
     "extensions": [".py", ".pyi"],
     "manifests": ["pyproject.toml", "requirements.txt", "setup.py", "setup.cfg"]

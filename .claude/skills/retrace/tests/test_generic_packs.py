@@ -152,8 +152,11 @@ def test_java_symbol_profile_and_unknown_profile_fallback(tmp_path: Path) -> Non
     assert route["lines"] == [3, 6]
 
     (tmp_path / "worker.foo").write_text("alpha\nbeta\ngamma\n", encoding="utf-8")
-    with pytest.raises(LocatorError, match="no language profile"):
-        resolve_locator(tmp_path, ".", "worker.foo", "symbol", "beta")
+    unique = resolve_locator(tmp_path, ".", "worker.foo", "symbol", "beta")
+    assert unique["lines"] == [2, 2]
+    (tmp_path / "dup.foo").write_text("alpha\nbeta\nbeta\n", encoding="utf-8")
+    with pytest.raises(LocatorError, match="ambiguous"):
+        resolve_locator(tmp_path, ".", "dup.foo", "symbol", "beta")
     explicit = resolve_locator(tmp_path, ".", "worker.foo", "symbol", "beta", [2, 2])
     assert explicit["lines"] == [2, 2]
     lines = resolve_locator(tmp_path, ".", "worker.foo", "lines", "2-3")

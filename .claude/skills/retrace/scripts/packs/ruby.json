@@ -2,6 +2,7 @@
   "schema": 1,
   "id": "ruby",
   "description": "Ruby/Rails routes, option-parser CLIs, job classes and script entrypoints.",
+  "reference": "ruby.md",
   "when": {
     "extensions": [".rb", ".rake"],
     "manifests": ["Gemfile"]

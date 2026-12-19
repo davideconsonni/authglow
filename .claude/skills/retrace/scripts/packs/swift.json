@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "swift",
+  "description": "Swift entrypoints and common server route declarations.",
+  "reference": "swift.md",
+  "when": {
+    "extensions": [".swift"],
+    "manifests": ["Package.swift"]
+  },
+  "manifests": ["Package.swift"],
+  "surfaces": [
+    {
+      "kind": "entrypoint",
+      "extensions": [".swift"],
+      "match": "@main\\b|@UIApplicationMain\\b|\\bfunc\\s+main\\s*\\(",
+      "extract": [
+        {"regex": "@(?:main|UIApplicationMain)\\b", "template": "@main"},
+        {"regex": "\\bfunc\\s+main\\s*\\(", "template": "main"}
+      ],
+      "fallback": "line"
+    },
+    {
+      "kind": "route",
+      "extensions": [".swift"],
+      "match": "\\b(?:app|router)\\.(?:get|post|put|patch|delete)\\(\\s*\"",
+      "extract": [
+        {"regex": "\\b(?:app|router)\\.(get|post|put|patch|delete)\\(\\s*\"([^\"]+)", "template": "{0} {1}", "upper": [0]}
+      ]
+    }
+  ],
+  "file_surfaces": []
+}

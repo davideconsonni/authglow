@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "elixir",
+  "description": "Elixir/Phoenix routes, Oban workers, Mix tasks and migrations.",
+  "reference": "elixir.md",
+  "when": {
+    "extensions": [".ex", ".exs"],
+    "manifests": ["mix.exs"]
+  },
+  "manifests": ["mix.exs"],
+  "surfaces": [
+    {
+      "kind": "route",
+      "extensions": [".ex", ".exs"],
+      "match": "^\\s*(?:get|post|put|patch|delete|live)\\s+[\"']",
+      "extract": [
+        {"regex": "^\\s*(get|post|put|patch|delete|live)\\s+[\"']([^\"']+)", "template": "{0} {1}", "upper": [0]}
+      ]
+    },
+    {
+      "kind": "job",
+      "extensions": [".ex", ".exs"],
+      "match": "use\\s+Oban\\.Worker\\b",
+      "fallback": "line"
+    },
+    {
+      "kind": "entrypoint",
+      "extensions": [".ex", ".exs"],
+      "match": "use\\s+Mix\\.Task\\b|^\\s*def\\s+main\\s*\\(",
+      "fallback": "line"
+    }
+  ],
+  "file_surfaces": [
+    {
+      "kind": "migration",
+      "path_regex": "(?:^|/)priv/repo/migrations/.+\\.exs$",
+      "value": "{name}"
+    }
+  ]
+}

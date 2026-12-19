@@ -2,6 +2,7 @@
   "schema": 1,
   "id": "go",
   "description": "Go HTTP handlers, Cobra commands, cron callbacks and main entrypoints.",
+  "reference": "go.md",
   "when": {
     "extensions": [".go"],
     "manifests": ["go.mod"]

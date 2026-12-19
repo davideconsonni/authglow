@@ -2,18 +2,23 @@
   "schema": 1,
   "id": "generic",
   "description": "Language-neutral manifests, shebang entrypoints and migration file conventions.",
+  "reference": "generic.md",
   "when": {
     "extensions": ["*"],
     "manifests": [
       "pyproject.toml", "requirements.txt", "setup.py", "setup.cfg", "package.json",
       "go.mod", "Cargo.toml", "pom.xml", "build.gradle", "build.gradle.kts", "Gemfile",
-      "composer.json", "mix.exs", "deno.json", "bun.lockb"
+      "composer.json", "mix.exs", "deno.json", "bun.lockb", "CMakeLists.txt",
+      "Makefile", "meson.build", "Package.swift", "pubspec.yaml", "build.sbt",
+      "stack.yaml", "dune-project", "rebar.config", "shard.yml", ".csproj", ".sln"
     ]
   },
   "manifests": [
     "pyproject.toml", "requirements.txt", "setup.py", "setup.cfg", "package.json",
     "go.mod", "Cargo.toml", "pom.xml", "build.gradle", "build.gradle.kts", "Gemfile",
-    "composer.json", "mix.exs", "deno.json", "bun.lockb"
+    "composer.json", "mix.exs", "deno.json", "bun.lockb", "CMakeLists.txt",
+    "Makefile", "meson.build", "Package.swift", "pubspec.yaml", "build.sbt",
+    "stack.yaml", "dune-project", "rebar.config", "shard.yml", ".csproj", ".sln"
   ],
   "surfaces": [
     {

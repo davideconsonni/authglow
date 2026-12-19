@@ -2,6 +2,7 @@
   "schema": 1,
   "id": "java",
   "description": "Java/Kotlin annotations: Spring/JAX-RS routes, scheduled jobs, CLI annotations and main entrypoints.",
+  "reference": "java-kotlin.md",
   "when": {
     "extensions": [".java", ".kt", ".kts"],
     "manifests": ["pom.xml", "build.gradle", "build.gradle.kts"]

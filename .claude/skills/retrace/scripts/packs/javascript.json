@@ -2,10 +2,18 @@
   "schema": 1,
   "id": "javascript",
   "description": "TypeScript/JavaScript server routes, Angular/React route declarations, Next file routes, CLI and workers.",
+  "reference": "javascript.md",
   "when": {
     "extensions": [".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue", ".svelte"],
     "manifests": ["package.json", "deno.json", "angular.json", "nx.json"]
   },
+  "frameworks": [
+    {"id": "node", "manifests": ["package.json"], "reference": "node.md"},
+    {"id": "react", "manifests": ["package.json"], "match": "\"(?:react|react-dom)\"\\s*:", "reference": "react.md"},
+    {"id": "next", "manifests": ["package.json"], "match": "\"next\"\\s*:", "reference": "nextjs.md"},
+    {"id": "angular", "manifests": ["angular.json"], "reference": "angular.md"},
+    {"id": "vue", "manifests": ["package.json"], "match": "\"vue\"\\s*:", "reference": "vue.md"}
+  ],
   "surfaces": [
     {
       "kind": "route",
