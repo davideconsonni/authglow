@@ -2,6 +2,7 @@
   "schema": 1,
   "id": "rust",
   "description": "Rust attribute/actix routes, clap command declarations and main entrypoints.",
+  "reference": "rust.md",
   "when": {
     "extensions": [".rs"],
     "manifests": ["Cargo.toml"]

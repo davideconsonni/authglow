@@ -2,6 +2,7 @@
   "schema": 1,
   "id": "php",
   "description": "PHP/Laravel routes and Artisan commands, Symfony console entrypoints.",
+  "reference": "php.md",
   "when": {
     "extensions": [".php"],
     "manifests": ["composer.json"]

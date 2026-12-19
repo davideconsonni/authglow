@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "id": "rust",
+  "description": "Rust brace blocks, functions, types and traits.",
+  "extensions": [".rs"],
+  "block": "brace",
+  "annotation_prefixes": ["#["],
+  "definition_patterns": [
+    "^\\s*(?:pub(?:\\([^)]*\\))?\\s+)?(?:async\\s+)?(?:unsafe\\s+)?fn\\s+{token}\\b",
+    "^\\s*(?:pub(?:\\([^)]*\\))?\\s+)?(?:struct|enum|trait|type|mod|macro_rules!)\\s+{token}\\b"
+  ]
+}

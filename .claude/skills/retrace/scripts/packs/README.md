@@ -3,6 +3,9 @@
 `inventory.py` has no framework or route patterns. Detection lives in JSON packs in this
 directory, plus optional project packs in `<root>/.retrace/packs/*.json` or paths passed
 with `--extra-pack` (repeatable). Run `inventory.py --list-packs` to inspect loaded packs.
+Each pack may set `reference` to a file in `references/stacks/` and declare `frameworks`
+rules whose `id`, `manifests`, optional `match` regex and `reference` are reported per
+module in `inventory.json`.
 
 Minimal surface pack:
 
@@ -47,5 +50,11 @@ Minimal surface pack:
   to relative paths; `value` may use capture groups plus `{path}`, `{name}` and `{stem}`.
 - `when` only describes which modules a pack applies to in inventory summaries. `manifests`
   entries starting with a dot are suffix matches (for example `.csproj`).
+- Optional `frameworks` entries use `{"id": "...", "manifests": ["package.json"],
+  "match": "regex", "reference": "react.md"}`. `match` is searched in the manifest text;
+  omit it to detect a framework from manifest presence alone (for example `angular.json`).
 
-Packs are hints: the agent verifies candidate surfaces in source and cites resolved evidence.
+Packs are hints: the agent verifies candidate surfaces in source and cites resolved
+evidence. `inventory.py` requires CodeGraph and merges CodeGraph route nodes with pack
+surfaces; pack candidates remain essential for framework detection and stacks not
+represented by graph route nodes.

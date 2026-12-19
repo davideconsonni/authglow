@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "java",
+  "description": "Java/Kotlin brace blocks, types, methods and annotations.",
+  "extensions": [".java", ".kt", ".kts"],
+  "block": "brace",
+  "annotation_prefixes": ["@"],
+  "definition_patterns": [
+    "\\b(?:class|interface|enum|record|object|annotation)\\s+{token}\\b",
+    "^\\s*(?:fun|func)\\s+(?:<[^>]+>\\s*)?{token}\\s*\\(",
+    "^\\s*(?!(?:return|new|throw|if|for|while|switch|catch|else|case|yield|await)\\b)(?:(?:public|private|protected|internal|static|final|abstract|synchronized|native|default|override|suspend|open|inline|operator)\\s+)*(?:[A-Za-z_][\\w<>\\[\\],.?]*(?:\\.[A-Za-z_][\\w<>\\[\\],.?]*)*)\\s+{token}\\s*\\("
+  ]
+}

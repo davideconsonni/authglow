@@ -2,6 +2,7 @@
   "schema": 1,
   "id": "dotnet",
   "description": "C# attribute routes, hosted services and Main entrypoints.",
+  "reference": "dotnet.md",
   "when": {
     "extensions": [".cs"],
     "manifests": [".csproj"]

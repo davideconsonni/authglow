@@ -22,6 +22,7 @@ from lib.core import (  # noqa: E402
     read_lines,
     write_json,
 )
+from lib.codegraph import CodeGraphError, require_codegraph  # noqa: E402
 from lib.model import capability_files, parse_capability  # noqa: E402
 from lib.receipt import validate_receipt_bytes  # noqa: E402
 from lib.render import render_workspace  # noqa: E402
@@ -67,6 +68,7 @@ def cmd_init_workspace(args: argparse.Namespace) -> int:
     else:
         workspace = workspace.resolve()
     root = Path(args.root).resolve() if args.root else Path.cwd().resolve()
+    require_codegraph(root)
     workspace.mkdir(parents=True, exist_ok=True)
     (workspace / "capabilities").mkdir(exist_ok=True)
     queue = [s.strip() for s in args.queue.split(",") if s.strip()] if args.queue else []
@@ -90,6 +92,7 @@ def cmd_init_workspace(args: argparse.Namespace) -> int:
 def cmd_init_state(args: argparse.Namespace) -> int:
     workspace = Path(args.workspace).resolve()
     root = Path(args.root).resolve()
+    require_codegraph(root)
     _state, errors = init_state(
         workspace,
         root,
@@ -143,6 +146,7 @@ def cmd_progress(args: argparse.Namespace) -> int:
 def cmd_plan_update(args: argparse.Namespace) -> int:
     workspace = Path(args.workspace).resolve()
     root = Path(args.root).resolve()
+    require_codegraph(root)
     result = plan_update(workspace, root, args.base)
     if args.enqueue:
         try:
@@ -225,6 +229,7 @@ def cmd_receipt_check(args: argparse.Namespace) -> int:
 def cmd_render(args: argparse.Namespace) -> int:
     workspace = Path(args.workspace).resolve()
     root = Path(args.root).resolve()
+    require_codegraph(root)
     result = render_workspace(workspace, root)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
@@ -328,7 +333,11 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Optional[list[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    return int(args.func(args))
+    try:
+        return int(args.func(args))
+    except CodeGraphError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

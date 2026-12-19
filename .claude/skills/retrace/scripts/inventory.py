@@ -3,9 +3,11 @@
 
 The core knows only manifests, shebang entrypoints and file conventions. Routes,
 CLI commands, jobs and framework entrypoints are detected by declarative JSON
-packs under scripts/packs (plus optional project-local .retrace/packs). Uses
-ripgrep when available and a stdlib fallback otherwise. Existing CodeGraph
-indexes are never required or modified.
+packs under scripts/packs (plus optional project-local .retrace/packs) and merged
+with CodeGraph route nodes when the required index is present. CodeGraph is a
+mandatory prerequisite: the script stops when the CLI/index is missing or stale,
+and auto-runs ``codegraph init`` only when the CLI exists but the repo is not yet
+initialized. Uses ripgrep when available and a stdlib fallback otherwise.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
+from lib.codegraph import CodeGraphError, all_routes, require_codegraph  # noqa: E402
 from lib.core import write_json  # noqa: E402
 from lib.model import SCHEMA_INVENTORY  # noqa: E402
 
@@ -91,7 +94,14 @@ def _rg_files(root: Path) -> Optional[list[str]]:
         cmd += ["-g", f"!{d}/**", "-g", f"!**/{d}/**"]
     try:
         proc = subprocess.run(
-            cmd, cwd=str(root), capture_output=True, text=True, check=False, timeout=60
+            cmd,
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+            timeout=60,
         )
     except (OSError, subprocess.SubprocessError):
         return None
@@ -110,7 +120,14 @@ def _rg_matches(root: Path, pattern: str) -> Optional[list[tuple[str, int, str]]
     cmd += ["-e", pattern, "."]
     try:
         proc = subprocess.run(
-            cmd, cwd=str(root), capture_output=True, text=True, check=False, timeout=120
+            cmd,
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+            timeout=120,
         )
     except (OSError, subprocess.SubprocessError):
         return None
@@ -226,6 +243,7 @@ def build_inventory(
     extra_packs: Optional[list[str]] = None,
 ) -> dict[str, Any]:
     root = root.resolve()
+    cg_status = require_codegraph(root)
     packs = load_packs(root, extra_packs)
     manifest_names = _manifest_names(packs)
     rg_files = _rg_files(root)
@@ -254,24 +272,45 @@ def build_inventory(
     modules = sorted(module_set)
 
     surfaces: list[dict[str, Any]] = []
-    seen: set[tuple[str, str, int, str]] = set()
+    seen: dict[tuple[str, str, int, str], dict[str, Any]] = {}
 
-    def add(kind: str, path: str, line: int, value: str) -> None:
+    def add(kind: str, path: str, line: int, value: str, source: str = "pack") -> None:
         if not value:
             return
         key = (kind, path, line, value)
-        if key in seen:
+        existing = seen.get(key)
+        if existing is not None:
+            sources = existing.setdefault("sources", [existing.get("source", source)])
+            if source not in sources:
+                sources.append(source)
+                existing["sources"] = sorted(sources)
             return
-        seen.add(key)
-        surfaces.append(
-            {
-                "kind": kind,
-                "module": _module_for(path, modules),
-                "path": path,
-                "line": line,
-                "value": value,
-            }
-        )
+        record = {
+            "kind": kind,
+            "module": _module_for(path, modules),
+            "path": path,
+            "line": line,
+            "value": value,
+            "source": source,
+            "sources": [source],
+        }
+        seen[key] = record
+        surfaces.append(record)
+
+    codegraph_routes_added = 0
+    for node in all_routes(root):
+        node_path = str(node.get("filePath") or "").replace("\\", "/")
+        node_value = str(node.get("name") or "").strip()
+        try:
+            node_line = int(node.get("startLine") or 1)
+        except (TypeError, ValueError):
+            node_line = 1
+        if not node_path or not node_value or not (root / node_path).is_file():
+            continue
+        before = len(surfaces)
+        add("route", node_path, node_line, node_value, source="codegraph")
+        if len(surfaces) > before:
+            codegraph_routes_added += 1
 
     line_cache: dict[str, list[str]] = {}
 
@@ -390,6 +429,34 @@ def build_inventory(
                 {"id": item["id"], "value": item["value"], "path": item["path"], "line": item["line"]}
             )
 
+    def detect_frameworks(
+        module_manifest_items: list[dict[str, str]],
+    ) -> tuple[list[str], list[str]]:
+        framework_ids: set[str] = set()
+        references: set[str] = set()
+        for pack in packs:
+            for rule in pack.get("frameworks", []) or []:
+                wanted = [str(m) for m in rule.get("manifests", [])]
+                if not wanted:
+                    continue
+                for item in module_manifest_items:
+                    name = Path(item["path"]).name
+                    if not _is_manifest(name, wanted):
+                        continue
+                    match = rule.get("match")
+                    if match:
+                        try:
+                            text = read_text_quiet(root / item["path"])
+                        except OSError:
+                            continue
+                        if not re.search(str(match), text):
+                            continue
+                    fid = str(rule["id"])
+                    framework_ids.add(fid)
+                    references.add(str(rule.get("reference") or f"{fid}.md"))
+                    break
+        return sorted(framework_ids), sorted(references)
+
     module_rows = []
     for module in modules:
         module_files = [f for f in rel_files if _within(f, module)]
@@ -397,9 +464,13 @@ def build_inventory(
         for f in module_files:
             ext = Path(f).suffix.lower() or "(none)"
             ext_counts[ext] = ext_counts.get(ext, 0) + 1
-        module_manifests = [m["path"] for m in manifests if _within(m["path"], module)]
+        module_manifest_items = [
+            m for m in manifests if Path(m["path"]).parent.as_posix() == module
+        ]
+        module_manifests = [m["path"] for m in module_manifest_items]
         module_source = [f for f in source_files if _within(f, module)]
         applied = []
+        applied_refs: set[str] = set()
         for pack in packs:
             when = pack.get("when") or {}
             exts = {str(e).lower() for e in when.get("extensions", []) if e != "*"}
@@ -410,6 +481,9 @@ def build_inventory(
             )
             if pack["id"] == "generic" or ext_hit or manifest_hit:
                 applied.append(pack["id"])
+                applied_refs.add(str(pack.get("reference") or f"{pack['id']}.md"))
+        frameworks, framework_refs = detect_frameworks(module_manifest_items)
+        applied_refs.update(framework_refs)
         module_rows.append(
             {
                 "path": module,
@@ -417,21 +491,38 @@ def build_inventory(
                 "extensions": dict(sorted(ext_counts.items())),
                 "manifests": module_manifests,
                 "packs": applied,
+                "frameworks": frameworks,
+                "references": sorted(applied_refs),
                 "surfaces": by_module.get(module, {}),
             }
         )
 
+    all_frameworks = sorted({fw for row in module_rows for fw in row["frameworks"]})
+    all_references = sorted({ref for row in module_rows for ref in row["references"]})
     summary = {
         "schema": SCHEMA_INVENTORY,
         "root": str(root),
         "scale": scale,
         "counts": counts,
+        "frameworks": all_frameworks,
+        "references": all_references,
         "modules": module_rows,
         "samples": samples,
         "tools": {
             "ripgrep": bool(shutil.which("rg")),
-            "codegraph_index": (root / ".codegraph").is_dir(),
-            "codegraph_used": False,
+            "codegraph_index": True,
+            "codegraph_used": True,
+            "codegraph": {
+                "version": cg_status.get("version"),
+                "auto_initialized": bool(cg_status.get("auto_initialized")),
+                "last_indexed": cg_status.get("lastIndexed"),
+                "languages": cg_status.get("languages", []),
+                "file_count": cg_status.get("fileCount"),
+                "node_count": cg_status.get("nodeCount"),
+                "edge_count": cg_status.get("edgeCount"),
+                "index_state": (cg_status.get("index") or {}).get("state"),
+                "routes_added": codegraph_routes_added,
+            },
             "packs": [p["id"] for p in packs],
         },
     }
@@ -441,6 +532,8 @@ def build_inventory(
         "modules": module_rows,
         "manifests": manifests,
         "counts": counts,
+        "frameworks": all_frameworks,
+        "references": all_references,
         "scale": scale,
         "summary": summary,
         "surfaces": surfaces,
@@ -520,9 +613,9 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 1
     try:
         inventory = build_inventory(root, args.extra_pack)
-    except ValueError as exc:
+    except (ValueError, CodeGraphError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
-        return 1
+        return 2 if isinstance(exc, CodeGraphError) else 1
     if args.out:
         out = Path(args.out)
         if not out.is_absolute():

@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "go",
+  "description": "Go brace blocks, functions, methods and type declarations.",
+  "extensions": [".go"],
+  "block": "brace",
+  "definition_patterns": [
+    "^\\s*func\\s+(?:\\([^)]*\\)\\s*)?{token}\\s*\\(",
+    "^\\s*type\\s+{token}\\s+(?:struct|interface|func)\\b"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "id": "swift",
+  "description": "Swift brace blocks, functions, types, protocols and attributes.",
+  "extensions": [".swift"],
+  "block": "brace",
+  "annotation_prefixes": ["@"],
+  "definition_patterns": [
+    "^\\s*(?:(?:public|private|fileprivate|internal|open|final|static|class|override|mutating|nonmutating|convenience|required|indirect)\\s+)*(?:func|init|deinit)\\s+{token}\\b",
+    "^\\s*(?:(?:public|private|fileprivate|internal|open|final|indirect)\\s+)*(?:class|struct|enum|protocol|extension|actor|typealias)\\s+{token}\\b"
+  ]
+}

@@ -5,9 +5,9 @@ description: Derive a rebuild-ready capability map from source code. Use when do
 
 # Retrace
 
-Reconstruct what an application does from source evidence, then generate a shareable capability map and a technology-neutral rebuild document. Workspace rules live in `references/contract.md`; page skeletons in `references/templates.md`; optional document reconciliation in `references/with-docs.md`.
+Reconstruct what an application does from source evidence, then generate a shareable capability map and a technology-neutral rebuild document. Workspace rules live in `references/contract.md`; page skeletons in `references/templates.md`; CodeGraph usage in `references/codegraph.md`; language/framework hints in `references/stacks/`; optional document reconciliation in `references/with-docs.md`.
 
-Defaults: `feature` scope, output `docs/retrace` under the target root, output language of the request. `quick` covers one capability, `full` covers all surfaces; see the contract for level semantics. The core is language-agnostic; declarative packs detect stacks per module and unknown stacks fall back to manifest/file/`lines` evidence. The skill directory is the directory containing this file; run `python -B <skill-dir>/scripts/<script>`.
+Defaults: `feature` scope, output `docs/retrace` under the target root, output language of the request. `quick` covers one capability, `full` covers all surfaces; see the contract for level semantics. **CodeGraph is a required prerequisite:** scripts stop if the CLI is missing, and auto-run `codegraph init` when the CLI exists but the project is uninitialized. Stale/incomplete indexes stop until `codegraph sync`/`index` is run. Never run mutating CodeGraph commands except the automatic `init`; never edit its index. The method and core are language-agnostic: CodeGraph resolves symbols/routes and call paths, declarative packs/profiles cover framework and fallback detection, and unknown stacks use `file`/`lines` plus the generic line locator. The skill directory is the directory containing this file; run `python -B <skill-dir>/scripts/<script>`.
 
 ## 1. Open or resume the run
 
@@ -18,9 +18,9 @@ python -B <skill-dir>/scripts/inventory.py <root> --out <out>
 python -B <skill-dir>/scripts/retrace.py init-workspace --out <out> --root <root> --mode feature --scope "<scope>" --queue "<slug>"
 ```
 
-On an existing workspace, run `retrace.py plan-update <out> --root <root> --enqueue`; then claim one capability with `retrace.py progress <out> claim`. Read `contract.md` before writing and `templates.md` before authoring a page.
+On an existing workspace, run `retrace.py plan-update <out> --root <root> --enqueue`; then claim one capability with `retrace.py progress <out> claim`. Read the inventory summary for scoped modules: note `packs`, `frameworks`, `references` and `tools.codegraph`. Read `contract.md`, `templates.md`, `references/codegraph.md`, `references/stacks/generic.md`, and every stack reference listed for the scoped modules before writing.
 
-**Done when:** `progress.json` has one claimed capability, its scope is fixed, and existing ids/findings are loaded.
+**Done when:** CodeGraph gate passed, `progress.json` has one claimed capability, its scope is fixed, stack references are loaded, and existing ids/findings are loaded.
 
 ## 2. Produce one capability batch
 
@@ -28,7 +28,7 @@ For a feature larger than one small package, delegate the claimed capability to 
 
 Do small isolated capabilities directly with the same template. In both cases:
 
-1. Query only the surfaces needed; trace entry to observable effect, failures, sensitive operations and runtime probes as required by `contract.md`.
+1. Query only the surfaces needed; use CodeGraph (`explore`, `node`, `callers`, `callees`, `impact`, `affected`) to trace entry to observable effect, failures, sensitive operations and runtime probes as required by `contract.md`. Verify every cited location in source.
 2. Write the page from `templates.md`; write the receipt from the skeleton.
 3. Check and commit the batch:
 

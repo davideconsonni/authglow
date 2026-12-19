@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "id": "python",
+  "description": "Python indentation blocks and decorators.",
+  "extensions": [".py", ".pyi"],
+  "block": "indent",
+  "annotation_prefixes": ["@"],
+  "definition_patterns": [
+    "^\\s*(?:async\\s+)?def\\s+{token}\\b",
+    "^\\s*class\\s+{token}\\b"
+  ]
+}
