@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "rust",
+  "description": "Rust attribute/actix routes, clap command declarations and main entrypoints.",
+  "when": {
+    "extensions": [".rs"],
+    "manifests": ["Cargo.toml"]
+  },
+  "surfaces": [
+    {
+      "kind": "route",
+      "extensions": [".rs"],
+      "match": "#\\[(?:get|post|put|patch|delete)\\(|web::(?:get|post|put|patch|delete)\\(",
+      "extract": [
+        {"regex": "#\\[(get|post|put|patch|delete)\\(\\s*\"([^\"]+)\"", "template": "{0} {1}", "upper": [0]},
+        {"regex": "web::(get|post|put|patch|delete)\\(\\s*\"([^\"]+)\"", "template": "{0} {1}", "upper": [0]}
+      ],
+      "fallback": "line"
+    },
+    {
+      "kind": "cli",
+      "extensions": [".rs"],
+      "match": "#\\[command\\(|Command::new\\(",
+      "extract": [
+        {"regex": "Command::new\\(\\s*\"([^\"]+)\"", "template": "{0}"}
+      ],
+      "fallback": "line"
+    },
+    {
+      "kind": "entrypoint",
+      "extensions": [".rs"],
+      "match": "^\\s*(?:async\\s+)?fn\\s+main\\s*\\(",
+      "extract": [{"regex": "fn\\s+main\\s*\\(", "template": "main"}]
+    }
+  ],
+  "file_surfaces": []
+}

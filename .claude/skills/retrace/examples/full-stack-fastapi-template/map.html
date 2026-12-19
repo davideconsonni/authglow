@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Retrace capability map</title>
+<style>
+:root { --bg:#f8fafc; --card:#ffffff; --ink:#0f172a; --muted:#475569; --line:#cbd5e1; --accent:#2563eb; }
+* { box-sizing:border-box; }
+body { margin:0; padding:32px; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif; }
+header { max-width:1100px; margin:0 auto 24px; }
+h1 { margin:0 0 8px; font-size:28px; }
+h2 { margin:0 0 6px; font-size:19px; }
+.meta { color:var(--muted); margin:0; }
+.badges { margin:16px 0 0; }
+.badge { display:inline-block; margin:0 6px 6px 0; padding:3px 9px; border:1px solid var(--line); border-radius:999px; background:#fff; font-size:12px; }
+main { max-width:1100px; margin:0 auto; display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:18px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; }
+.actor { margin:0; color:var(--muted); }
+.modules { margin:4px 0 8px; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:12px; color:var(--accent); }
+ul { margin:8px 0; padding-left:20px; color:var(--muted); }
+.diagram { margin:12px 0; padding:8px; border:1px solid var(--line); border-radius:8px; background:#f8fafc; overflow-x:auto; }
+a { color:var(--accent); }
+footer { max-width:1100px; margin:24px auto 0; color:var(--muted); font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+<h1>Retrace capability map</h1>
+<p class="meta">Mode: feature · Scope: sign in · Queue: 0 · Done: 1</p>
+<div class="badges"><span class="badge">observed: 4</span> <span class="badge">build: 0</span> <span class="badge">no-build: 0</span> <span class="badge">proposed: 0</span> <span class="badge">open: 0</span></div>
+</header>
+<main>
+<article class="card"><h2>Sign in</h2><p class="actor">Registered user</p><p class="modules">backend, frontend</p><ul><li>POST /api/v1/login/access-token</li><li>UI route /login</li><li>localStorage access_token session</li></ul><div class="diagram"><svg viewBox="0 0 1340 120" width="100%" role="img" aria-label="Capability flow diagram" xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#64748b"/></marker></defs>
+<line x1="190" y1="42" x2="240" y2="42" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="410" y1="42" x2="460" y2="42" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="630" y1="42" x2="680" y2="42" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="850" y1="42" x2="900" y2="42" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="1070" y1="42" x2="1120" y2="42" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="20" y="20" width="170" height="44" rx="8" fill="#ffffff" stroke="#334155"/><text x="105" y="46" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" fill="#0f172a">Login form validates input</text>
+<rect x="240" y="20" width="170" height="44" rx="8" fill="#ffffff" stroke="#334155"/><text x="325" y="46" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" fill="#0f172a">POST login access token</text>
+<rect x="460" y="20" width="170" height="44" rx="8" fill="#ffffff" stroke="#334155"/><text x="545" y="46" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" fill="#0f172a">Verify account and password</text>
+<rect x="680" y="20" width="170" height="44" rx="8" fill="#ffffff" stroke="#334155"/><text x="765" y="46" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" fill="#0f172a">Commit hash upgrade if neede</text>
+<rect x="900" y="20" width="170" height="44" rx="8" fill="#ffffff" stroke="#334155"/><text x="985" y="46" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" fill="#0f172a">Issue token with 8 day expir</text>
+<rect x="1120" y="20" width="170" height="44" rx="8" fill="#ffffff" stroke="#334155"/><text x="1205" y="46" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" fill="#0f172a">Store token and open home</text>
+</svg></div><p><a href="capabilities/sign-in.md">Open capability page</a></p></article>
+</main>
+<footer>Only build and no-build are binding. Generated offline by retrace; no external assets.</footer>
+</body>
+</html>

@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "java",
+  "description": "Java/Kotlin annotations: Spring/JAX-RS routes, scheduled jobs, CLI annotations and main entrypoints.",
+  "when": {
+    "extensions": [".java", ".kt", ".kts"],
+    "manifests": ["pom.xml", "build.gradle", "build.gradle.kts"]
+  },
+  "surfaces": [
+    {
+      "kind": "route",
+      "extensions": [".java", ".kt"],
+      "match": "@(?:Get|Post|Put|Patch|Delete|Request)Mapping\\b",
+      "extract": [
+        {"regex": "@(Get|Post|Put|Patch|Delete)Mapping\\(\\s*(?:value\\s*=\\s*)?\"([^\"]+)\"", "template": "{0} {1}", "upper": [0]},
+        {"regex": "@RequestMapping\\(\\s*(?:value\\s*=\\s*)?\"([^\"]+)\"", "template": "{0}"}
+      ],
+      "fallback": "line"
+    },
+    {
+      "kind": "job",
+      "extensions": [".java", ".kt"],
+      "match": "@(?:Scheduled|Cron|XxlJob)\\b",
+      "fallback": "line"
+    },
+    {
+      "kind": "cli",
+      "extensions": [".java", ".kt"],
+      "match": "@Command\\(",
+      "extract": [
+        {"regex": "@Command\\([^)]*name\\s*=\\s*\"([^\"]+)\"", "template": "{0}"}
+      ],
+      "fallback": "line"
+    },
+    {
+      "kind": "entrypoint",
+      "extensions": [".java"],
+      "match": "public\\s+static\\s+void\\s+main\\s*\\(",
+      "extract": [{"regex": "public\\s+static\\s+void\\s+main\\s*\\(", "template": "main"}]
+    },
+    {
+      "kind": "entrypoint",
+      "extensions": [".kt"],
+      "match": "^\\s*fun\\s+main\\s*\\(",
+      "extract": [{"regex": "fun\\s+main\\s*\\(", "template": "main"}]
+    }
+  ],
+  "file_surfaces": []
+}
