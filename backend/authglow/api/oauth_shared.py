@@ -169,7 +169,7 @@ async def get_current_user(
     if not token:
         raise credentials_exception
 
-    token_data = jwt_service.decode_token(token)
+    token_data = await jwt_service.decode_token(token)
     if token_data is None or token_data.token_type != "access":
         raise credentials_exception
     # OA-504: aud presence required (same rule as userinfo + core/permissions).

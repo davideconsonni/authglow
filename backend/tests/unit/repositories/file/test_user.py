@@ -372,24 +372,22 @@ class TestFileUserRepository:
         result = await repo.set_password("ghost", "x", require_change=False)
         assert result is None
 
-    # ----- get_by_email / exists_by_email require service coordination -----
+    # ----- get_by_email / exists_by_email via the email index -----
 
-    async def test_get_by_email_raises_not_implemented(self, test_settings):
-        """``FileUserRepository.get_by_email`` is a two-step
-        lookup that requires the email index; the service
-        layer is responsible for orchestrating the two calls.
-        Calling the method directly raises ``NotImplementedError``
-        — the contract is enforced at the type level (the
-        method exists for Protocol conformance but is not
-        meaningful on its own)."""
+    async def test_get_by_email_resolves_via_index(self, test_settings):
         repo = self._make_repo(test_settings)
-        with pytest.raises(NotImplementedError):
-            await repo.get_by_email("x@example.com")
+        user = _make_user(user_id="u-email-1", email="lookup@example.com")
+        await repo.create(user)
 
-    async def test_exists_by_email_raises_not_implemented(self, test_settings):
+        loaded = await repo.get_by_email("lookup@example.com")
+        assert loaded is not None
+        assert loaded.id == user.id
+        assert await repo.exists_by_email("lookup@example.com") is True
+
+    async def test_get_by_email_unknown_returns_none(self, test_settings):
         repo = self._make_repo(test_settings)
-        with pytest.raises(NotImplementedError):
-            await repo.exists_by_email("x@example.com")
+        assert await repo.get_by_email("ghost@example.com") is None
+        assert await repo.exists_by_email("ghost@example.com") is False
 
     # ----- corrupt-JSON tolerance -----
 

@@ -46,21 +46,24 @@ required. The service layer can still wrap them in
 from datetime import datetime
 from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 
-from authglow.core.crypto import decrypt_field, encrypt_field
 from authglow.core.datetime import utcnow
 from authglow.core.json_types import JsonDict
+from authglow.core.pii import (
+    PII_FIELDS,
+    decrypt_user_pii,
+    encrypt_user_pii,
+)
 from authglow.models.user import User
 from authglow.repositories.file.base import BaseFileRepository
 from authglow.repositories.protocols import UserRepository
 
 if TYPE_CHECKING:
     from authglow.core.config import Settings
+    from authglow.repositories.protocols import EmailIndexRepository
 
 
-# Fields encrypted at rest with AES-256-GCM. Other fields
-# (id, created_at, scopes, is_active, etc.) are stored in
-# plaintext — they are not PII.
-_PII_FIELDS = ("email", "first_name", "last_name", "phone", "avatar_url")
+# Kept as a module alias for backwards-compatible test/tooling imports.
+_PII_FIELDS = PII_FIELDS
 
 
 class FileUserRepository(BaseFileRepository, UserRepository):
@@ -72,10 +75,11 @@ class FileUserRepository(BaseFileRepository, UserRepository):
     round-trip transparently — callers see Pydantic ``User``
     instances with plaintext PII.
 
-    The repository is single-shot: ``create`` / ``update`` /
-    ``delete`` / ``record_failed_login`` / etc. do not acquire
-    locks themselves. The service layer is responsible for
-    ``named_lock`` semantics and cross-entity coordination.
+    The repository is single-shot: methods do not acquire locks
+    themselves. The service layer is responsible for ``named_lock``
+    semantics. ``create`` / ``update`` (email change) / ``delete`` also
+    keep the shared email index in sync so ``get_by_email`` is
+    self-contained for any caller.
     """
 
     _subdir = ""  # users live at the storage root, not in a subdir
@@ -107,19 +111,12 @@ class FileUserRepository(BaseFileRepository, UserRepository):
     @staticmethod
     def _encrypt_user_for_storage(user: User) -> JsonDict:
         """Encrypt the PII fields of a User for at-rest storage."""
-        data = user.model_dump(mode="json")
-        for field in _PII_FIELDS:
-            if data.get(field):
-                data[field] = encrypt_field(data[field])
-        return data
+        return encrypt_user_pii(user.model_dump(mode="json"))
 
     @staticmethod
     def _decrypt_user_from_storage(data: JsonDict) -> JsonDict:
         """Decrypt the PII fields of a User dict read from disk."""
-        for field in _PII_FIELDS:
-            if data.get(field):
-                data[field] = decrypt_field(data[field])
-        return data
+        return decrypt_user_pii(data)
 
     # ------------------------------------------------------------------
     # I/O helpers
@@ -143,23 +140,25 @@ class FileUserRepository(BaseFileRepository, UserRepository):
         user_data = self._encrypt_user_for_storage(user)
         await self._write_json(self._user_path(user.id), user_data)
 
+    def _email_index(self) -> "EmailIndexRepository":
+        """Return the shared email-index repository for this backend."""
+        from authglow.repositories.dependencies import get_email_index_repository
+
+        return get_email_index_repository(settings=self._settings)
+
     # ------------------------------------------------------------------
     # Protocol: create
     # ------------------------------------------------------------------
 
     async def create(self, user: User) -> None:
-        """Persist a new user. Raises :class:`ValueError` if a
-        user with the same ``id`` already exists.
-
-        Note: cross-entity uniqueness (email index, federated
-        identity) is the service layer's responsibility —
-        ``UserStorage.create_user`` checks the email index under
-        ``named_lock("email_index")`` before calling this method.
-        """
+        """Persist a new user and register its email in the index.
+        Raises :class:`ValueError` if a user with the same ``id``
+        already exists."""
         existing = await self._read_user(user.id)
         if existing is not None:
             raise ValueError(f"User with id {user.id} already exists")
         await self._write_user_raw(user)
+        await self._email_index().insert(user.email.lower(), user.id)
 
     # ------------------------------------------------------------------
     # Protocol: get_by_id
@@ -176,32 +175,26 @@ class FileUserRepository(BaseFileRepository, UserRepository):
     async def get_by_email(self, email: str) -> Optional[User]:
         """Return the user with the given (lower-cased) email, or ``None``.
 
-        Implementation note: the File backend keeps email -> user_id
-        mappings in a separate ``EmailIndexRepository``. The
-        service layer is responsible for invoking the email
-        index first and then calling ``get_by_id`` — this method
-        is here for protocol completeness but the service
-        orchestrates the two-step lookup for O(1) email access.
+        The File backend resolves the email through the shared
+        :class:`EmailIndexRepository` (HMAC key -> ``user_id``) and
+        then reads the user record; other backends query their native
+        unique index directly.
         """
-        raise NotImplementedError(
-            "FileUserRepository.get_by_email is a two-step lookup "
-            "that requires EmailIndexRepository. Use "
-            "UserStorage.get_user_by_email which orchestrates the "
-            "two calls under a single lock."
-        )
+        from authglow.repositories.dependencies import get_email_index_repository
+
+        normalized = email.lower()
+        email_index = get_email_index_repository(settings=self._settings)
+        user_id = await email_index.lookup(normalized)
+        if user_id is None:
+            return None
+        return await self.get_by_id(user_id)
 
     async def exists_by_email(self, email: str) -> bool:
-        """Cheap existence check that does not return the full record.
+        """Cheap existence check through the email index (no record read)."""
+        from authglow.repositories.dependencies import get_email_index_repository
 
-        See ``get_by_email`` for the implementation rationale:
-        the service layer is the one that knows about the
-        email index. This implementation cannot satisfy the
-        contract on its own.
-        """
-        raise NotImplementedError(
-            "FileUserRepository.exists_by_email requires "
-            "EmailIndexRepository coordination. See get_by_email."
-        )
+        email_index = get_email_index_repository(settings=self._settings)
+        return await email_index.lookup(email.lower()) is not None
 
     # ------------------------------------------------------------------
     # Protocol: update
@@ -212,6 +205,7 @@ class FileUserRepository(BaseFileRepository, UserRepository):
         :class:`EntityNotFoundError` if the user no longer exists.
 
         Sets ``user.updated_at`` to ``utcnow()`` as a side effect.
+        If the email changed, moves the email-index mapping.
         """
         from authglow.repositories.exceptions import EntityNotFoundError
 
@@ -219,15 +213,25 @@ class FileUserRepository(BaseFileRepository, UserRepository):
         if existing is None:
             raise EntityNotFoundError("user", user.id)
         await self._write_user_raw(user)
+        old_email = existing.email.lower()
+        new_email = user.email.lower()
+        if old_email != new_email:
+            email_index = self._email_index()
+            await email_index.remove(old_email)
+            await email_index.insert(new_email, user.id)
 
     # ------------------------------------------------------------------
     # Protocol: delete
     # ------------------------------------------------------------------
 
     async def delete(self, user_id: str) -> bool:
-        """Hard-delete the user. Returns ``True`` on success,
-        ``False`` if the user did not exist."""
-        return await self._delete(self._user_path(user_id))
+        """Hard-delete the user and remove its email-index mapping.
+        Returns ``True`` on success, ``False`` if it did not exist."""
+        existing = await self._read_user(user_id)
+        deleted = await self._delete(self._user_path(user_id))
+        if deleted and existing is not None:
+            await self._email_index().remove(existing.email.lower())
+        return deleted
 
     # ------------------------------------------------------------------
     # Protocol: list / count / get_stats

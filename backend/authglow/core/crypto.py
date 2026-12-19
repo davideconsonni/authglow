@@ -345,15 +345,35 @@ def decrypt_client_jwt_key(ciphertext: str) -> str:
     return aesgcm.decrypt(iv, encrypted, _CLIENT_JWT_KEY_AAD).decode()
 
 
+def _hmac_index_value(secret_key: str, value: str) -> str:
+    """HMAC-SHA256 hex digest used by deterministic index/lookup keys."""
+    return hmac.new(secret_key.encode(), value.encode(), hashlib.sha256).hexdigest()
+
+
+@functools.lru_cache(maxsize=8)
+def email_lookup_key(secret_key: str, email: str) -> str:
+    """Compute the canonical HMAC-SHA256 lookup key for a user's email.
+
+    PG-06 (decision D3): the database stores this digest in a UNIQUE
+    ``users.email_lookup`` column instead of the AES-GCM ciphertext
+    (which is non-deterministic and cannot be queried). The value is
+    case-insensitive (lower-cased) and secret-key-bound. For lower-case
+    input it matches :func:`hash_index_key`, so existing file email
+    index keys remain compatible if migrated to a DB.
+    """
+    return _hmac_index_value(secret_key, email.lower())
+
+
 @functools.lru_cache(maxsize=8)
 def hash_index_key(email_lower: str) -> str:
     """Compute HMAC-SHA256 index key from an email address.
 
     Used as the lookup key in the email index so that plaintext
-    email addresses are never persisted to disk.
+    email addresses are never persisted to disk. The caller is
+    responsible for lower-casing (the File repository's documented
+    contract); the DB-facing helper is :func:`email_lookup_key`.
     """
-    secret = _resolve_secret_key().encode()
-    return hmac.new(secret, email_lower.encode(), hashlib.sha256).hexdigest()
+    return _hmac_index_value(_resolve_secret_key(), email_lower)
 
 
 @functools.lru_cache(maxsize=8)

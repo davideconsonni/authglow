@@ -43,7 +43,7 @@ def _run_checker(checker, token_data):
     """Invoke a ``PermissionChecker`` with the JWT service patched."""
     with patch("authglow.core.permissions.get_jwt_service", new_callable=AsyncMock) as mock_jwt:
         fake_svc = MagicMock()
-        fake_svc.decode_token = MagicMock(return_value=token_data)
+        fake_svc.decode_token = AsyncMock(return_value=token_data)
         mock_jwt.return_value = fake_svc
         mock_request = MagicMock(spec=Request)
         mock_request.cookies = {}
@@ -137,7 +137,7 @@ class TestMissingUserId:
 
         with patch("authglow.core.permissions.get_jwt_service", new_callable=AsyncMock) as mock_jwt:
             fake_svc = MagicMock()
-            fake_svc.decode_token = MagicMock(return_value=_access_token_data(sub=""))
+            fake_svc.decode_token = AsyncMock(return_value=_access_token_data(sub=""))
             mock_jwt.return_value = fake_svc
             mock_request = MagicMock(spec=Request)
             mock_request.cookies = {}

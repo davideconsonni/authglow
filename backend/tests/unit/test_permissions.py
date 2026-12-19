@@ -93,7 +93,7 @@ class TestPermissionChecker:
         with patch("authglow.core.permissions.get_jwt_service", new_callable=AsyncMock) as mock_jwt:
             token_data = self._make_token_data(scopes=["read", "admin"])
             fake_svc = MagicMock()
-            fake_svc.decode_token = MagicMock(return_value=token_data)
+            fake_svc.decode_token = AsyncMock(return_value=token_data)
             mock_jwt.return_value = fake_svc
 
             with patch.object(
@@ -121,7 +121,7 @@ class TestPermissionChecker:
         with patch("authglow.core.permissions.get_jwt_service", new_callable=AsyncMock) as mock_jwt:
             token_data = self._make_token_data(scopes=["read"])
             fake_svc = MagicMock()
-            fake_svc.decode_token = MagicMock(return_value=token_data)
+            fake_svc.decode_token = AsyncMock(return_value=token_data)
             mock_jwt.return_value = fake_svc
 
             with (
@@ -151,7 +151,7 @@ class TestPermissionChecker:
         with patch("authglow.core.permissions.get_jwt_service", new_callable=AsyncMock) as mock_jwt:
             token_data = self._make_token_data(scopes=["read"])
             fake_svc = MagicMock()
-            fake_svc.decode_token = MagicMock(return_value=token_data)
+            fake_svc.decode_token = AsyncMock(return_value=token_data)
             mock_jwt.return_value = fake_svc
 
             with patch.object(
@@ -173,7 +173,7 @@ class TestPermissionChecker:
         with patch("authglow.core.permissions.get_jwt_service", new_callable=AsyncMock) as mock_jwt:
             token_data = self._make_token_data(scopes=["read"])
             fake_svc = MagicMock()
-            fake_svc.decode_token = MagicMock(return_value=token_data)
+            fake_svc.decode_token = AsyncMock(return_value=token_data)
             mock_jwt.return_value = fake_svc
 
             with patch.object(
@@ -198,7 +198,7 @@ class TestPermissionChecker:
         with patch("authglow.core.permissions.get_jwt_service", new_callable=AsyncMock) as mock_jwt:
             token_data = self._make_token_data(scopes=["read"])
             fake_svc = MagicMock()
-            fake_svc.decode_token = MagicMock(return_value=token_data)
+            fake_svc.decode_token = AsyncMock(return_value=token_data)
             mock_jwt.return_value = fake_svc
 
             with patch.object(
@@ -222,7 +222,7 @@ class TestPermissionChecker:
 
         with patch("authglow.core.permissions.get_jwt_service", new_callable=AsyncMock) as mock_jwt:
             fake_svc = MagicMock()
-            fake_svc.decode_token = MagicMock(return_value=None)
+            fake_svc.decode_token = AsyncMock(return_value=None)
             mock_jwt.return_value = fake_svc
 
             checker = PermissionChecker(required_permissions=["users.read"])
@@ -252,7 +252,7 @@ class TestGetCurrentUser:
                 aud="authglow-internal",
             )
             fake_svc = MagicMock()
-            fake_svc.decode_token = MagicMock(return_value=token_data)
+            fake_svc.decode_token = AsyncMock(return_value=token_data)
             mock_jwt.return_value = fake_svc
 
             mock_request = MagicMock(spec=Request)
@@ -266,7 +266,7 @@ class TestGetCurrentUser:
 
         with patch("authglow.core.permissions.get_jwt_service", new_callable=AsyncMock) as mock_jwt:
             fake_svc = MagicMock()
-            fake_svc.decode_token = MagicMock(return_value=None)
+            fake_svc.decode_token = AsyncMock(return_value=None)
             mock_jwt.return_value = fake_svc
 
             mock_request = MagicMock(spec=Request)
@@ -284,7 +284,7 @@ class TestOA504AudPresence:
         from unittest.mock import MagicMock
 
         fake_svc = MagicMock()
-        fake_svc.decode_token = MagicMock(return_value=token_data)
+        fake_svc.decode_token = AsyncMock(return_value=token_data)
         return fake_svc
 
     def _creds(self):
@@ -358,7 +358,7 @@ class TestOA504AudPresence:
         request.client = None
         storage = MagicMock()
         jwt_svc = MagicMock()
-        jwt_svc.decode_token = MagicMock(return_value=self._token_data(aud=None))
+        jwt_svc.decode_token = AsyncMock(return_value=self._token_data(aud=None))
         with pytest.raises(HTTPException) as exc_info:
             asyncio_run(
                 get_current_user(
@@ -393,7 +393,7 @@ class TestOA504AudPresence:
         storage = MagicMock()
         storage.get_user = AsyncMock(return_value=user)
         jwt_svc = MagicMock()
-        jwt_svc.decode_token = MagicMock(return_value=self._token_data(aud="authglow-internal"))
+        jwt_svc.decode_token = AsyncMock(return_value=self._token_data(aud="authglow-internal"))
         result = asyncio_run(
             get_current_user(
                 request,
@@ -417,7 +417,7 @@ class TestOA504AudPresence:
         creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials="tok")
         storage = MagicMock()
         jwt_svc = MagicMock()
-        jwt_svc.decode_token = MagicMock(return_value=self._token_data(aud=None))
+        jwt_svc.decode_token = AsyncMock(return_value=self._token_data(aud=None))
         with pytest.raises(HTTPException) as exc_info:
             asyncio_run(get_current_user(request, creds, storage=storage, jwt_service=jwt_svc))
         assert exc_info.value.status_code == 401

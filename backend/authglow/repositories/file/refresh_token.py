@@ -33,6 +33,7 @@ indexes and use row-level locking for ``update``.
 """
 
 import json
+from datetime import timezone
 from typing import Callable, Dict, List, Optional, Tuple
 
 from cryptography.exceptions import InvalidTag
@@ -184,10 +185,21 @@ class FileRefreshTokenRepository(BaseFileRepository, RefreshTokenRepository):
     # Protocol: CRUD
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _is_expired(token: RefreshToken) -> bool:
+        expires_at = token.expires_at
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        return expires_at <= utcnow()
+
     async def create(self, token: RefreshToken) -> None:
-        """Persist a freshly-generated refresh token."""
+        """Persist a freshly-generated refresh token and register it in
+        the backend-internal lookup/active indexes."""
         path = self._path_for_lookup(token.token_lookup)
         await self._write_json(path, token.model_dump(mode="json"))
+        await self.add_to_id_index(token.token_id, token.token_lookup)
+        if not token.revoked and not token.used and not self._is_expired(token):
+            await self.add_to_active_index(token.token_id)
 
     async def get_by_id(self, token_id: str) -> Optional[RefreshToken]:
         """Return the token with the given ``token_id`` via the id_index."""
@@ -220,18 +232,21 @@ class FileRefreshTokenRepository(BaseFileRepository, RefreshTokenRepository):
                 "not found; cannot update"
             )
         await self._write_json_versioned(path, token.model_dump(mode="json"), version)
+        if token.used or token.revoked or self._is_expired(token):
+            await self.remove_from_active_index(token.token_id)
 
     async def delete(self, token_id: str) -> bool:
-        """Hard-delete the token (without touching the indexes — the
-        service layer is responsible for that, because it owns the
-        in-process lock that makes the index update + delete atomic).
-        Returns ``True`` if it existed."""
+        """Hard-delete the token and unregister it from both internal
+        indexes. Returns ``True`` if it existed."""
         idx = await self._load_id_index_dict()
         token_lookup = idx.get(token_id)
         if not token_lookup:
             return False
         path = self._path_for_lookup(token_lookup)
-        return await self._delete(path)
+        deleted = await self._delete(path)
+        await self.remove_from_id_index(token_id)
+        await self.remove_from_active_index(token_id)
+        return deleted
 
     # ------------------------------------------------------------------
     # Protocol: listing
@@ -304,9 +319,7 @@ class FileRefreshTokenRepository(BaseFileRepository, RefreshTokenRepository):
         Implementation note: the File backend scans the storage
         directory. SQL backends would use a single
         ``UPDATE ... WHERE user_id = ? AND (client_id = ? OR ? IS NULL)
-        AND NOT revoked`` statement. The service layer is responsible
-        for wrapping this in a ``named_lock`` if it needs
-        cross-key atomicity.
+        AND NOT revoked`` statement.
         """
         tokens = await self._collect(user_id=user_id)
         revoked_count = 0
@@ -319,12 +332,11 @@ class FileRefreshTokenRepository(BaseFileRepository, RefreshTokenRepository):
             token.revoked_at = utcnow()
             token.revoked_reason = "Revoked by user or admin"
             await self.update(token)
-            await self.remove_from_active_index(token.token_id)
             revoked_count += 1
         return revoked_count
 
     # ------------------------------------------------------------------
-    # Protocol: id_index helpers
+    # File-backend internal index helpers (not part of the Protocol)
     # ------------------------------------------------------------------
 
     async def load_id_index(self) -> Dict[str, str]:
@@ -357,7 +369,7 @@ class FileRefreshTokenRepository(BaseFileRepository, RefreshTokenRepository):
         await self._rmw_id_index(_mutate)
 
     # ------------------------------------------------------------------
-    # Protocol: active_index helpers
+    # File-backend internal active-index helpers (not in Protocol)
     # ------------------------------------------------------------------
 
     async def load_active_index(self) -> List[str]:

@@ -42,7 +42,7 @@ def _revoke_app():
     mock_rt_svc.revoke_token = AsyncMock(return_value=True)
 
     mock_jwt_svc = MagicMock()
-    mock_jwt_svc.decode_token = MagicMock(return_value=None)
+    mock_jwt_svc.decode_token = AsyncMock(return_value=None)
 
     mock_oauth2_svc = MagicMock()
     mock_oauth2_svc.verify_client = AsyncMock(return_value=True)
@@ -125,7 +125,7 @@ class TestRevokeEndpoint:
         _revoke_app._mock_rt_svc.revoke_token.assert_awaited_once()
         _revoke_app._mock_audit.log_event.assert_awaited_once()
 
-    def test_revoke_access_token(self, _revoke_app):
+    async def test_revoke_access_token(self, _revoke_app):
         from datetime import timedelta
 
         from authglow.core.datetime import utcnow
@@ -142,7 +142,7 @@ class TestRevokeEndpoint:
             jti="test-jti-revoke-001",
             aud="test-client",
         )
-        _revoke_app._mock_jwt_svc.decode_token = MagicMock(return_value=mock_token_data)
+        _revoke_app._mock_jwt_svc.decode_token = AsyncMock(return_value=mock_token_data)
 
         response = _revoke_app.post(
             "/oauth2/revoke",
@@ -158,7 +158,7 @@ class TestRevokeEndpoint:
         assert response.json() == {}
         _revoke_app._mock_jwt_svc.decode_token.assert_called_once_with("access-token-value")
         _revoke_app._mock_audit.log_event.assert_awaited_once()
-        assert token_blacklist().is_revoked("test-jti-revoke-001")
+        assert await token_blacklist().is_revoked("test-jti-revoke-001")
 
     def test_revoke_access_token_without_jti_skipped(self, _revoke_app):
         from datetime import timedelta
@@ -175,7 +175,7 @@ class TestRevokeEndpoint:
             iat=utcnow(),
             jti=None,
         )
-        _revoke_app._mock_jwt_svc.decode_token = MagicMock(return_value=mock_token_data)
+        _revoke_app._mock_jwt_svc.decode_token = AsyncMock(return_value=mock_token_data)
 
         response = _revoke_app.post(
             "/oauth2/revoke",
@@ -190,7 +190,7 @@ class TestRevokeEndpoint:
         assert response.status_code == 200
         assert response.json() == {}
 
-    def test_revoke_cross_client_access_token_noop(self, _revoke_app):
+    async def test_revoke_cross_client_access_token_noop(self, _revoke_app):
         """A client MUST NOT revoke an access token whose aud is another client."""
         from datetime import timedelta
 
@@ -208,7 +208,7 @@ class TestRevokeEndpoint:
             jti="cross-client-at-jti",
             aud="victim-client",
         )
-        _revoke_app._mock_jwt_svc.decode_token = MagicMock(return_value=mock_token_data)
+        _revoke_app._mock_jwt_svc.decode_token = AsyncMock(return_value=mock_token_data)
 
         response = _revoke_app.post(
             "/oauth2/revoke",
@@ -222,7 +222,7 @@ class TestRevokeEndpoint:
 
         assert response.status_code == 200
         assert response.json() == {}
-        assert not token_blacklist().is_revoked("cross-client-at-jti")
+        assert not await token_blacklist().is_revoked("cross-client-at-jti")
 
     def test_revoke_with_client_credentials(self, _revoke_app):
         mock_rt = _make_refresh_token()
@@ -367,14 +367,14 @@ class TestTokenBlacklist:
         token = svc.create_access_token(
             user_id="user-revoke", email="revoke@test.com", scopes=["read"]
         )
-        decoded = svc.decode_token(token)
+        decoded = await svc.decode_token(token)
         assert decoded is not None
         assert decoded.jti is not None
 
         await token_blacklist().revoke(decoded.jti, decoded.exp.timestamp())
-        assert token_blacklist().is_revoked(decoded.jti)
+        assert await token_blacklist().is_revoked(decoded.jti)
 
-        assert svc.decode_token(token) is None
+        assert await svc.decode_token(token) is None
 
     def test_non_revoked_token_still_works(self, test_settings):
         """Non-revoked tokens must still decode successfully."""
@@ -389,7 +389,7 @@ class TestTokenBlacklist:
             svc = asyncio.run(JWTService.new())
 
         token = svc.create_access_token(user_id="user-ok", email="ok@test.com", scopes=["read"])
-        decoded = svc.decode_token(token)
+        decoded = asyncio.run(svc.decode_token(token))
         assert decoded is not None
         assert decoded.jti is not None
 
@@ -403,7 +403,7 @@ class TestTokenBlacklist:
         _reset_token_blacklist()
         bl = token_blacklist()
         await bl.revoke("expired-jti", time.time() - 3600)
-        assert not bl.is_revoked("expired-jti")
+        assert not await bl.is_revoked("expired-jti")
 
     async def test_introspect_revoked_token_returns_inactive(self):
         """Introspection must return active=false for revoked tokens."""
@@ -450,7 +450,7 @@ class TestTokenBlacklist:
         mock_rt_svc = MagicMock()
         mock_rt_svc.get_refresh_token = AsyncMock(return_value=None)
         mock_jwt_svc = MagicMock()
-        mock_jwt_svc.decode_token = MagicMock(return_value=mock_token_data)
+        mock_jwt_svc.decode_token = AsyncMock(return_value=mock_token_data)
         mock_oauth2_svc = MagicMock()
         mock_oauth2_svc.verify_client = AsyncMock(return_value=True)
         mock_user_svc = MagicMock()
@@ -503,7 +503,7 @@ class TestTokenBlacklist:
         real_token = real_jwt_svc.create_refresh_token(
             user_id="u-revoke-rt", email="rt-jti@test.com", scopes=["read"]
         )
-        decoded = real_jwt_svc.decode_token(real_token)
+        decoded = await real_jwt_svc.decode_token(real_token)
         assert decoded is not None
         assert decoded.jti is not None
 
@@ -545,7 +545,7 @@ class TestTokenBlacklist:
         )
 
         assert resp.status_code == 200
-        assert token_blacklist().is_revoked(decoded.jti)
+        assert await token_blacklist().is_revoked(decoded.jti)
 
     async def test_http_revoke_mfa_session_token_jti(self, test_settings):
         """POST /oauth2/revoke with an MFA session JWT must blacklist its jti."""
@@ -568,7 +568,7 @@ class TestTokenBlacklist:
         real_token = real_jwt_svc.create_mfa_session_token(
             user_id="u-revoke-mfa", email="mfa-jti@test.com"
         )
-        decoded = real_jwt_svc.decode_token(real_token)
+        decoded = await real_jwt_svc.decode_token(real_token)
         assert decoded is not None
         assert decoded.jti is not None
 
@@ -610,7 +610,7 @@ class TestTokenBlacklist:
         )
 
         assert resp.status_code == 200
-        assert token_blacklist().is_revoked(decoded.jti)
+        assert await token_blacklist().is_revoked(decoded.jti)
 
 
 class TestIntrospectAudienceRestriction:
@@ -646,7 +646,7 @@ class TestIntrospectAudienceRestriction:
         mock_rt_svc = MagicMock()
         mock_rt_svc.get_refresh_token = AsyncMock(return_value=refresh_token)
         mock_jwt_svc = MagicMock()
-        mock_jwt_svc.decode_token = MagicMock(return_value=token_data)
+        mock_jwt_svc.decode_token = AsyncMock(return_value=token_data)
         mock_oauth2_svc = MagicMock()
         mock_oauth2_svc.verify_client = AsyncMock(return_value=True)
         mock_user_svc = MagicMock()

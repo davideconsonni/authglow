@@ -119,23 +119,13 @@ class APIKeyRepository(Protocol):
         """Admin: return a paginated slice of every key."""
 
     async def cleanup_expired(self) -> int:
-        """Delete every expired + inactive key. Returns the count."""
+        """Delete every expired + inactive key. Returns the count.
 
-    async def load_prefix_index(self, prefix: str) -> List[str]:
-        """Return the list of ``key_id``s registered for *prefix*.
-
-        Used by the service layer to do O(1) lookup on validation
-        before the per-candidate bcrypt verify.
-        """
-
-    async def add_to_prefix_index(self, key: APIKey) -> None:
-        """Register *key*'s ``key_id`` under ``key.key_prefix``.
-
-        Idempotent: re-adding an existing ``key_id`` is a no-op.
-        """
-
-    async def remove_from_prefix_index(self, prefix: str, key_id: str) -> None:
-        """Unregister *key_id* from *prefix*. No-op if absent."""
+        Implementations own any internal prefix index: removing or
+        rotating a key (``delete`` / ``update``) must keep prefix
+        lookups consistent, and ``get_by_prefix`` is the canonical
+        candidate lookup (native index/column on SQL, internal JSON
+        index on the File backend)."""
 
 
 @runtime_checkable

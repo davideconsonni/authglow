@@ -1,5 +1,7 @@
 import pytest
 
+from pathlib import Path
+
 from authglow.models.user import User
 from authglow.services.password import hash_password
 
@@ -558,8 +560,8 @@ class TestEncryptedPIIStorage:
         user = self._make_user("encrypted-email@test.com")
         created = asyncio.get_event_loop().run_until_complete(storage.create_user(user))
 
-        path = storage._get_user_path(created.id)
-        raw_data = storage.fs.cat(path)
+        path = storage._user_repo._user_path(created.id)
+        raw_data = Path(path).read_bytes()
         assert "encrypted-email@test.com".encode() not in raw_data
 
     def test_name_encrypted_on_disk(self, storage):
@@ -568,8 +570,8 @@ class TestEncryptedPIIStorage:
         user = self._make_user("encrypted-name@test.com")
         created = asyncio.get_event_loop().run_until_complete(storage.create_user(user))
 
-        path = storage._get_user_path(created.id)
-        raw_data = storage.fs.cat(path)
+        path = storage._user_repo._user_path(created.id)
+        raw_data = Path(path).read_bytes()
         assert b"Alice" not in raw_data
         assert b"Smith" not in raw_data
 
@@ -579,8 +581,8 @@ class TestEncryptedPIIStorage:
         user = self._make_user("encrypted-phone@test.com")
         created = asyncio.get_event_loop().run_until_complete(storage.create_user(user))
 
-        path = storage._get_user_path(created.id)
-        raw_data = storage.fs.cat(path)
+        path = storage._user_repo._user_path(created.id)
+        raw_data = Path(path).read_bytes()
         assert b"+39123456789" not in raw_data
 
     def test_ag1_prefix_present(self, storage):
@@ -589,8 +591,8 @@ class TestEncryptedPIIStorage:
         user = self._make_user("prefix-test@test.com")
         created = asyncio.get_event_loop().run_until_complete(storage.create_user(user))
 
-        path = storage._get_user_path(created.id)
-        raw_data = storage.fs.cat(path)
+        path = storage._user_repo._user_path(created.id)
+        raw_data = Path(path).read_bytes()
         decoded = raw_data.decode()
         assert "ag1:" in decoded
 
@@ -622,11 +624,16 @@ class TestEncryptedPIIStorage:
     def test_email_index_no_plaintext(self, storage):
         import asyncio
 
-        user = self._make_user("index-no-pii@test.com")
+        from authglow.core.crypto import hash_index_key
+
+        email = "index-no-pii@test.com"
+        user = self._make_user(email)
         asyncio.get_event_loop().run_until_complete(storage.create_user(user))
 
-        index_path = storage._email_index_repo._index_path()
-        index_data = storage.fs.cat(index_path).decode()
+        repo = storage._email_index_repo
+        index_path = repo._shard_path(repo._shard_for_email(email))
+        index_data = Path(index_path).read_bytes().decode()
+        assert hash_index_key(email) in index_data
         assert "index-no-pii" not in index_data
 
     def test_update_user_preserves_encryption(self, storage):
@@ -639,8 +646,8 @@ class TestEncryptedPIIStorage:
         created.last_name = "Jones"
         asyncio.get_event_loop().run_until_complete(storage.update_user(created))
 
-        path = storage._get_user_path(created.id)
-        raw_data = storage.fs.cat(path)
+        path = storage._user_repo._user_path(created.id)
+        raw_data = Path(path).read_bytes()
         assert b"Bob" not in raw_data
         assert b"Jones" not in raw_data
 
@@ -654,8 +661,8 @@ class TestEncryptedPIIStorage:
         user = self._make_user("nonpii-plain@test.com")
         created = asyncio.get_event_loop().run_until_complete(storage.create_user(user))
 
-        path = storage._get_user_path(created.id)
-        raw_data = storage.fs.cat(path)
+        path = storage._user_repo._user_path(created.id)
+        raw_data = Path(path).read_bytes()
         decoded = raw_data.decode()
         # Non-PII fields should still be in plaintext for filtering
         assert '"is_active": true' in decoded

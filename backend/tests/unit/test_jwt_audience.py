@@ -94,36 +94,36 @@ class TestAccessTokenAudience:
 class TestDecodeTokenAudience:
     """A.4 + A.5: decode_token must accept and enforce expected_aud."""
 
-    def test_expected_aud_matching_returns_token_data(self, jwt_service):
+    async def test_expected_aud_matching_returns_token_data(self, jwt_service):
         token = jwt_service.create_access_token(
             user_id="u-2",
             email="u2@example.com",
             scopes=["read"],
             audience=CLIENT_A,
         )
-        decoded = jwt_service.decode_token(token, expected_aud=CLIENT_A)
+        decoded = await jwt_service.decode_token(token, expected_aud=CLIENT_A)
         assert decoded is not None
         assert decoded.aud == CLIENT_A
 
-    def test_expected_aud_mismatching_returns_none(self, jwt_service):
+    async def test_expected_aud_mismatching_returns_none(self, jwt_service):
         token = jwt_service.create_access_token(
             user_id="u-2",
             email="u2@example.com",
             scopes=["read"],
             audience=CLIENT_A,
         )
-        decoded = jwt_service.decode_token(token, expected_aud=CLIENT_B)
+        decoded = await jwt_service.decode_token(token, expected_aud=CLIENT_B)
         assert decoded is None
 
-    def test_expected_aud_none_accepts_token_without_aud(self, jwt_service):
+    async def test_expected_aud_none_accepts_token_without_aud(self, jwt_service):
         token = _raw_token_without_aud(jwt_service)
-        decoded = jwt_service.decode_token(token, expected_aud=None)
+        decoded = await jwt_service.decode_token(token, expected_aud=None)
         assert decoded is not None
         assert decoded.aud is None
 
-    def test_expected_aud_required_rejects_token_without_aud(self, jwt_service):
+    async def test_expected_aud_required_rejects_token_without_aud(self, jwt_service):
         token = _raw_token_without_aud(jwt_service)
-        decoded = jwt_service.decode_token(token, expected_aud=CLIENT_A)
+        decoded = await jwt_service.decode_token(token, expected_aud=CLIENT_A)
         assert decoded is None
 
 
@@ -185,7 +185,7 @@ class TestIDTokenAudienceAndAzp:
 class TestCrossClientAccessTokenConfusion:
     """Defense against RFC 6749 §10.4 / OIDC token confusion across clients."""
 
-    def test_client_b_cannot_decode_token_issued_for_client_a(self, jwt_service):
+    async def test_client_b_cannot_decode_token_issued_for_client_a(self, jwt_service):
         token_for_a = jwt_service.create_access_token(
             user_id="u-x",
             email="x@example.com",
@@ -193,10 +193,10 @@ class TestCrossClientAccessTokenConfusion:
             audience=CLIENT_A,
         )
         # Client A can decode
-        decoded_a = jwt_service.decode_token(token_for_a, expected_aud=CLIENT_A)
+        decoded_a = await jwt_service.decode_token(token_for_a, expected_aud=CLIENT_A)
         assert decoded_a is not None
         # Client B cannot decode
-        decoded_b = jwt_service.decode_token(token_for_a, expected_aud=CLIENT_B)
+        decoded_b = await jwt_service.decode_token(token_for_a, expected_aud=CLIENT_B)
         assert decoded_b is None
 
 

@@ -125,7 +125,7 @@ class TestUserInfoCacheHeader:
         # access token (the test is about the *response* headers,
         # not the auth path).
         fake_jwt = MagicMock()
-        fake_jwt.decode_token = MagicMock(
+        fake_jwt.decode_token = AsyncMock(
             return_value=TokenData(
                 sub="u1",
                 email="u1@example.com",

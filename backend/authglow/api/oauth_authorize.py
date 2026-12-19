@@ -221,7 +221,7 @@ async def _session_user(
         return None
     try:
         jwt_svc = await get_jwt_service()
-        token_data = jwt_svc.decode_token(access_token)
+        token_data = await jwt_svc.decode_token(access_token)
         if token_data:
             return await storage.get_user(token_data.sub)
     except Exception:

@@ -115,7 +115,7 @@ class TestGetCurrentUserReadsCookie:
         token_data.token_type = "access"
         token_data.sub = "user-1"
         token_data.scopes = ["read"]
-        jwt_service.decode_token.return_value = token_data
+        jwt_service.decode_token = AsyncMock(return_value=token_data)
 
         storage = MagicMock()
         user_mock = MagicMock()
@@ -185,7 +185,7 @@ class TestGetCurrentUserReadsCookie:
         token_data.token_type = "access"
         token_data.sub = "inactive-user-1"
         token_data.scopes = ["read"]
-        jwt_service.decode_token.return_value = token_data
+        jwt_service.decode_token = AsyncMock(return_value=token_data)
 
         storage = MagicMock()
         user_mock = MagicMock()

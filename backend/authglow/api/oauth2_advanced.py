@@ -130,7 +130,7 @@ async def revoke_token(
 
     # Try as access token
     if token_type_hint == "access_token" or not token_type_hint:
-        token_data = jwt_service.decode_token(token)
+        token_data = await jwt_service.decode_token(token)
         if token_data and token_data.jti:
             # Ownership check — a client may only revoke tokens issued
             # to itself. Without it, any authenticated client could
@@ -265,7 +265,7 @@ async def introspect_token(
 
     # Try as access token (JWT)
     if token_type_hint == "access_token" or not token_type_hint:
-        token_data = jwt_service.decode_token(token)
+        token_data = await jwt_service.decode_token(token)
         if token_data:
             # RFC 7662 §2.2: the introspection response MUST NOT leak why a
             # token is inactive. The same audience binding as the
@@ -279,7 +279,7 @@ async def introspect_token(
             active = utcnow() < token_data.exp
 
             # Also check revocation blacklist
-            if active and token_data.jti and token_blacklist().is_revoked(token_data.jti):
+            if active and token_data.jti and await token_blacklist().is_revoked(token_data.jti):
                 active = False
 
             # Get user info

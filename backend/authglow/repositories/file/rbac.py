@@ -273,6 +273,7 @@ class FileUserRoleRepository(BaseFileRepository, UserRoleRepository):
         """Return the first assignment matching ``(user_id, role_id)``,
         or ``None``. Used by ``remove_role_from_user`` to find the
         assignment_id to delete."""
+        now = utcnow()
         files = await self._glob(f"{self._storage_path}/*.json")
         for file_path in files:
             data = await self._read_json(file_path)
@@ -283,5 +284,8 @@ class FileUserRoleRepository(BaseFileRepository, UserRoleRepository):
             except (ValueError, TypeError):
                 continue
             if ur.user_id == user_id and ur.role_id == role_id:
+                if ur.expires_at and ur.expires_at < now:
+                    await self._delete(file_path)
+                    continue
                 return ur
         return None

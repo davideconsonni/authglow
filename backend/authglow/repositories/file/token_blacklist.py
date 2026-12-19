@@ -144,43 +144,34 @@ class FileTokenBlacklistRepository(BaseFileRepository, TokenBlacklistRepository)
         return removed
 
     # ------------------------------------------------------------------
-    # Protocol: exists / delete (SYNC hot-path primitives)
+    # Protocol: exists / delete (hot-path primitives, async)
     # ------------------------------------------------------------------
 
-    def exists(self, jti: str) -> bool:
+    async def exists(self, jti: str) -> bool:
         """Hot-path check: is the JTI's HMAC-named file present on disk?
 
-        Implemented with ``os.path`` because the service calls this
-        on every cache miss. The cost is one ``stat()`` per
-        unknown JTI (typically rare after the in-memory cache
-        warms up).
+        Routed through the async fsspec layer so the service can
+        ``await`` it on every cache miss without blocking the event
+        loop. The cost is one ``stat()`` per unknown JTI (typically
+        rare after the in-memory cache warms up).
 
         VAPT-040: looks up the HMAC pseudonym — pre-VAPT-040
         files (plaintext JTI filenames) are not detected.
         """
-        import os
+        return await self._exists(self._path(self._filename(jti)))
 
-        return os.path.isfile(self._path(self._filename(jti)))
-
-    def delete(self, jti: str) -> bool:
+    async def delete(self, jti: str) -> bool:
         """Delete the HMAC-named file for *jti*. Returns ``True`` if it existed.
 
-        SYNC — paired with :meth:`exists` for the lazy cleanup
-        of expired entries on the hot path.
+        Paired with :meth:`exists` for the lazy cleanup of expired
+        entries on the hot path.
 
         VAPT-040: deletes the HMAC-named file, not the legacy
         plaintext-named file (the legacy file is not addressed
         by the in-memory cache either, so it would only be
         reaped by :meth:`cleanup_expired`).
         """
-        import os
-
-        path = self._path(self._filename(jti))
-        try:
-            os.remove(path)
-            return True
-        except FileNotFoundError:
-            return False
+        return await self._delete(self._path(self._filename(jti)))
 
     # ------------------------------------------------------------------
     # Protocol: cleanup_expired (async bulk)

@@ -38,7 +38,7 @@ class TokenBlacklist:
         await token_blacklist().revoke("jti-123", expires_at)
 
         # Check (in-memory + repo.exists on cache miss)
-        if token_blacklist().is_revoked("jti-123"):
+        if await token_blacklist().is_revoked("jti-123"):
             raise HTTPException(401)
     """
 
@@ -91,16 +91,16 @@ class TokenBlacklist:
             self._store[hmac_jti] = expires_at
             await self._repository.save(jti, expires_at)
 
-    def is_revoked(self, jti: str) -> bool:
+    async def is_revoked(self, jti: str) -> bool:
         """Check if a token JTI has been revoked.
 
-        Checks the in-memory cache first; on a miss, the
-        *sync* ``exists``/``delete`` primitives on the repository
-        are called (``os.path`` on the File backend, ``SELECT 1``
-        on SQL — backends without a sync hot-path must expose
-        one or accept a sync-async bridge here). The service
-        populates the cache on a positive hit so the next call
-        does not touch disk.
+        Checks the in-memory cache first; on a miss, the async
+        ``exists``/``delete`` primitives on the repository are
+        awaited. Backends with native queries (SQL) implement them
+        directly without a sync bridge.
+
+        The service populates the cache on a positive hit so the
+        next call does not touch the repository.
 
         VAPT-040: both the cache lookup and the repository
         hot-path primitives receive the HMAC pseudonym (the
@@ -114,22 +114,18 @@ class TokenBlacklist:
         if hmac_jti in self._store:
             if self._store[hmac_jti] <= now:
                 # Expired — lazy cleanup via the repository.
-                self._repository.delete(jti)
+                await self._repository.delete(jti)
                 del self._store[hmac_jti]
                 return False
             return True
 
-        # Cache miss: ask the repository. ``exists`` is sync on
-        # purpose; the File impl does an ``os.path.isfile``.
-        #
-        # The on-disk file exists but its ``expires_at`` is unknown
-        # without an async read, and this hot path is sync by
-        # protocol — no re-hydration is scheduled from here. We
-        # conservatively return ``True`` so a revocation made by
-        # another instance is never missed; the entry joins the
-        # cache at the next ``startup_hydrate`` (or via a local
-        # ``revoke``), and until then every check pays one stat().
-        return self._repository.exists(jti)
+        # Cache miss: ask the repository. The on-disk entry may exist
+        # with an unknown expiry (no re-hydration is scheduled from
+        # this hot path); conservatively return ``True`` so a
+        # revocation made by another instance is never missed. The
+        # entry joins the cache at the next ``startup_hydrate`` (or
+        # via a local ``revoke``).
+        return await self._repository.exists(jti)
 
     async def cleanup_expired(self) -> int:
         """Delete expired entries from disk and prune the in-memory cache.

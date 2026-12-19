@@ -1,28 +1,15 @@
 """Service layer for JWT issuance and validation.
 
-Wraps the :class:`KeyStoreRepository` (which owns the
-keyring on the fsspec layer) and provides the high-level
-``create_token`` / ``decode_token`` API used by the
-FastAPI route handlers. The service keeps an in-memory
-cache of the active keypair + the verifying-window public
-keys so the hot path (``decode_token``) is purely CPU
-work — no I/O per request.
+Wraps the :class:`KeyStoreRepository` and provides the high-level
+``create_token`` / ``decode_token`` API used by the FastAPI route
+handlers. The service keeps an in-memory cache of the active keypair
++ the verifying-window public keys so the hot path (``decode_token``)
+is purely CPU work — no I/O per request.
 
-The keyring is owned by :class:`KeyStoreRepository` (the
-fsspec-backed implementation is
-:class:`FileKeyStoreRepository`). The service holds an
-in-memory snapshot of the keyring loaded at construction
-time; ``rotate_keys`` / ``revoke_key`` re-read the
-repository after the write so the in-memory cache stays
-in sync. The service never touches ``os.path`` /
-``open()`` directly — all filesystem access goes through
-the repository's fsspec layer.
-
-Async-first: ``JWTService.__init__`` is async because the
-keyring is loaded through the repository's fsspec layer
-via ``asyncio.to_thread``. Callers that need the service
-``await`` its constructor (or use a FastAPI dependency
-that does so).
+The keyring is owned by :class:`KeyStoreRepository`; the service
+drives it only through the public protocol methods (PG-01), so the
+keystore stays swappable behind the repository contract. The in-memory
+snapshot is reloaded after ``rotate_keys`` / ``revoke_key``.
 """
 
 from __future__ import annotations
@@ -31,7 +18,7 @@ import base64
 import hashlib
 import hmac
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, cast
+from typing import TYPE_CHECKING, Dict, List, Optional, cast
 from uuid import uuid4
 
 import jwt
@@ -42,6 +29,9 @@ from authglow.core.json_types import JsonDict
 from authglow.models.oidc import SCOPE_TO_CLAIMS, IDTokenClaims
 from authglow.models.token import Token, TokenData
 from authglow.services.auth.token_blacklist import token_blacklist
+
+if TYPE_CHECKING:
+    from authglow.repositories.protocols import KeyStoreRepository
 
 
 def _extract_extra_claims(payload: JsonDict) -> JsonDict:
@@ -138,7 +128,7 @@ class JWTService:
         # ``await JWTService.new()`` or the
         # ``get_jwt_service`` FastAPI dependency.
         self.settings = get_settings()
-        self._repository = self._build_repository()
+        self._repository: "KeyStoreRepository" = self._build_repository()
         self._keyring: JsonDict = {}
         self._active_kid: Optional[str] = None
         self._private_key: Optional[bytes] = None
@@ -155,63 +145,53 @@ class JWTService:
         await svc._load_keyring_snapshot()
         return svc
 
-    def _build_repository(self) -> Any:
-        """Build the keyring repository honouring
-        ``Settings.storage_backend`` (the same factory every
-        other entity uses).
+    def _build_repository(self) -> "KeyStoreRepository":
+        """Build the keyring repository through the standard factory.
 
-        ``Any`` on purpose: the keyring code drives private repository
-        internals (``_afs``, ``_kid_pub_path``, ``_load_keyring``) that
-        are not part of the public protocol. Narrowing this needs those
-        helpers promoted to the protocol first (CLEAN-19).
+        The keyring is always the file/fsspec-backed keystore
+        (independent of ``repository_backend``, D1), and this service
+        talks to it only through the public ``KeyStoreRepository``
+        contract.
         """
         from authglow.repositories.dependencies import get_keystore_repository
 
         return get_keystore_repository(settings=self.settings)
 
     async def _load_keyring_snapshot(self) -> None:
-        """Read the keyring + per-kid PEMs into memory.
-
-        All I/O goes through the repository (fsspec layer
-        selected by ``Settings.storage_backend``). The
-        snapshot is rebuilt by :meth:`_reload_keyring` after
-        any mutation.
-        """
-        self._repository._keyring = None
-        self._repository._active_kid = None
-        data = await self._repository._load_keyring()
+        """Read the keyring + per-kid PEMs into memory via the
+        ``KeyStoreRepository`` protocol."""
+        data = await self._repository.get_keyring_dict()
         if data is None:
             raise RuntimeError(
-                f"Keyring not found at {self._repository._keyring_path()}. "
-                "Did ``get_or_generate_keyring`` run at startup?"
+                f"Keyring not found at {self.settings.keys_dir}. "
+                "Did ``bootstrap_keyring`` run at startup?"
             )
-        self._keyring = data
-        self._active_kid = data["active_kid"]
-        self._private_key = await self._load_private_key(self._active_kid)
-        self._public_keys = await self._load_public_keys()
+        keys = data.get("keys")
+        active_kid = data.get("active_kid")
+        if not isinstance(keys, dict) or not isinstance(active_kid, str):
+            raise RuntimeError(
+                f"Keyring not found at {self.settings.keys_dir}. "
+                "Did ``bootstrap_keyring`` run at startup?"
+            )
 
-    async def _load_private_key(self, kid: str) -> bytes:
-        """Load and decrypt the private key for a given kid.
+        active = await self._repository.get_keypair_by_kid(active_kid)
+        if active is None:
+            raise RuntimeError(f"Private key missing for kid={active_kid}")
 
-        Reads via the repository (fsspec layer) — no
-        ``os.path`` / ``open()`` direct access.
-        """
-        priv_path = self._repository._kid_priv_path(kid)
-        if not await self._repository._exists(priv_path):
-            raise RuntimeError(f"Private key missing for kid={kid}: {priv_path}")
-        raw = await self._repository._afs.read_bytes(priv_path)
-        return decrypt_private_key(raw, secret_key=self.settings.secret_key)
-
-    async def _load_public_keys(self) -> Dict[str, bytes]:
-        """Load all public keys for verification (active + verifying, not revoked)."""
         public_keys: Dict[str, bytes] = {}
-        for kid, meta in self._keyring["keys"].items():
-            status = meta.get("status", "")
+        for kid, meta in keys.items():
+            status = meta.get("status", "") if isinstance(meta, dict) else ""
             if status in ("active", "verifying"):
-                pub_path = self._repository._kid_pub_path(kid)
-                if await self._repository._exists(pub_path):
-                    public_keys[kid] = await self._repository._afs.read_bytes(pub_path)
-        return public_keys
+                pub_pem = await self._repository.read_public_key(kid)
+                if pub_pem is not None:
+                    public_keys[kid] = pub_pem
+
+        self._keyring = data
+        self._active_kid = active_kid
+        self._private_key = decrypt_private_key(
+            active.private_pem, secret_key=self.settings.secret_key
+        )
+        self._public_keys = public_keys
 
     async def _reload_keyring(self) -> None:
         """Reload keyring from the repository (used after rotation/revocation)."""
@@ -454,12 +434,17 @@ class JWTService:
         }
         return self._encode_token(token_data)
 
-    def decode_token(
+    async def decode_token(
         self,
         token: str,
         expected_aud: Optional[str] = None,
     ) -> Optional[TokenData]:
         """Decode and validate a JWT token.
+
+        Async because the revocation check on cache miss is an I/O
+        operation through ``TokenBlacklistRepository``; the
+        signature/claims verification itself stays sync
+        (:meth:`_decode_token`).
 
         Returns None if the token is invalid, expired, or revoked (blacklisted).
 
@@ -516,7 +501,7 @@ class JWTService:
         if token_data.exp < datetime.now(timezone.utc):
             return None
 
-        if token_data.jti and token_blacklist().is_revoked(token_data.jti):
+        if token_data.jti and await token_blacklist().is_revoked(token_data.jti):
             return None
 
         return token_data
@@ -709,7 +694,7 @@ class JWTService:
         Returns:
             Dict with ``old_kid`` and ``new_kid``.
         """
-        old_kid = self._active_kid
+        old_kid = self._active_kid or ""
         new_keypair = await self._repository.rotate(secret_key=self.settings.secret_key)
         await self._load_keyring_snapshot()
         from authglow.core.jwt_singleton import reset_jwt_singleton

@@ -81,7 +81,7 @@ def _build_code_app(code_scope: str):
     from authglow.core.datetime import utcnow as _utcnow
     from authglow.models.token import TokenData as _TokenData
 
-    jwt_svc.decode_token = MagicMock(
+    jwt_svc.decode_token = AsyncMock(
         return_value=_TokenData(
             sub="user-1",
             email="u@x.com",

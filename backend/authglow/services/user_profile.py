@@ -32,6 +32,7 @@ from authglow.models.user_profile import (
     UserProfileResponse,
     UserProfileUpdate,
 )
+from authglow.repositories.uow import transactional
 from authglow.services.audit import AuditService
 from authglow.services.email_verification import EmailVerificationService
 from authglow.services.password import hash_password_async, verify_password_async
@@ -309,6 +310,7 @@ class UserProfileService:
 
     # Account Deletion
 
+    @transactional
     async def delete_account(
         self, user_id: str, password: str, confirmation: str
     ) -> tuple[bool, str]:

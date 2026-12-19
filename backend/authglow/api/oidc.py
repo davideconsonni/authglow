@@ -358,7 +358,7 @@ async def userinfo(
         )
 
     # Decode and validate access token
-    token_data = jwt_service.decode_token(token)
+    token_data = await jwt_service.decode_token(token)
 
     if not token_data:
         raise HTTPException(
@@ -731,7 +731,7 @@ async def logout_post(
 
     # Decode token for audit logging
     token = credentials.credentials
-    token_data = jwt_service.decode_token(token)
+    token_data = await jwt_service.decode_token(token)
 
     if token_data:
         # OA-102: the logout terminates the session — blacklist the bearer
