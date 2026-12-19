@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "python",
+  "description": "Python web decorators, CLI frameworks, task decorators and __main__ entrypoints.",
+  "when": {
+    "extensions": [".py", ".pyi"],
+    "manifests": ["pyproject.toml", "requirements.txt", "setup.py", "setup.cfg"]
+  },
+  "surfaces": [
+    {
+      "kind": "route",
+      "extensions": [".py"],
+      "match": "@\\w+\\.(?:get|post|put|patch|delete|route|websocket)\\(",
+      "extract": [
+        {"regex": "@\\w+\\.(get|post|put|patch|delete|websocket)\\(\\s*[\"']([^\"']+)", "template": "{0} {1}", "upper": [0]},
+        {"regex": "@\\w+\\.route\\(\\s*[\"']([^\"']+)", "template": "{0}"}
+      ]
+    },
+    {
+      "kind": "cli",
+      "extensions": [".py"],
+      "match": "(?:add_argument\\(|@click\\.command|@\\w+\\.command\\(|\\.command\\(\\s*['\"]|ArgumentParser\\(|typer\\.Typer)",
+      "extract": [
+        {"regex": "\\.command\\(\\s*['\"]([^'\"]+)", "template": "{0}"}
+      ],
+      "fallback": "line"
+    },
+    {
+      "kind": "job",
+      "extensions": [".py"],
+      "match": "(?:@\\w+\\.task\\b|@shared_task|\\.schedule\\(|celery\\.Celery|APScheduler)",
+      "fallback": "line",
+      "next_line_extract": {"regex": "(?:async\\s+)?def\\s+(\\w+)", "within": 5}
+    },
+    {
+      "kind": "entrypoint",
+      "extensions": [".py"],
+      "match": "if\\s+__name__\\s*==\\s*['\"]__main__['\"]",
+      "extract": [
+        {"regex": "if\\s+__name__\\s*==\\s*['\"]__main__['\"]", "template": "__main__"}
+      ]
+    }
+  ],
+  "file_surfaces": []
+}

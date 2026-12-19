@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "mode": "feature",
+  "coverage": "partial",
+  "scope": "sign in",
+  "queue": [],
+  "in_progress": [],
+  "done": [
+    "sign-in"
+  ],
+  "blocked": [],
+  "updated_at": "2026-12-19T17:05:19+00:00"
+}

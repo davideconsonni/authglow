@@ -1,0 +1,139 @@
+{
+  "schema": 3,
+  "workspace": {
+    "mode": "feature",
+    "coverage": "partial",
+    "scope": "sign in",
+    "modules": [
+      "backend",
+      "frontend"
+    ],
+    "last_run": {
+      "at": "2026-12-19",
+      "scope": "sign in",
+      "mode": "feature"
+    }
+  },
+  "capabilities": {
+    "sign-in": {
+      "analyzed_at": "2026-12-19",
+      "modules": [
+        "backend",
+        "frontend"
+      ],
+      "surfaces": [
+        "POST /api/v1/login/access-token",
+        "UI route /login",
+        "localStorage access_token session"
+      ],
+      "evidence": [
+        {
+          "id": "E-01",
+          "module": "backend",
+          "path": "app/api/routes/login.py",
+          "kind": "route",
+          "value": "POST /login/access-token",
+          "lines": [
+            23,
+            25
+          ],
+          "file_fingerprint": "sha256:3c7f7c395b74cea54e505a16052679614b4fd92325d88b761385df8d952af642",
+          "fingerprint": "sha256:0f0df982d60e1f226dfc3110bee709f2c9c239a9bc3cbba6aa39f32c7de97582"
+        },
+        {
+          "id": "E-02",
+          "module": "backend",
+          "path": "app/crud.py",
+          "kind": "symbol",
+          "value": "authenticate",
+          "lines": [
+            45,
+            60
+          ],
+          "file_fingerprint": "sha256:f69d79e858ee22cee7792494b0df0370afaed20439ed16bbf6f70767926254d1",
+          "fingerprint": "sha256:0ac10e6a4154806be220bd2b8d390a6c61061f330b1432d924cd59bb5a69520d"
+        },
+        {
+          "id": "E-03",
+          "module": "backend",
+          "path": "app/core/security.py",
+          "kind": "symbol",
+          "value": "create_access_token",
+          "lines": [
+            22,
+            26
+          ],
+          "file_fingerprint": "sha256:adb90882929ab33c238e2e9fa81b03fa0364c1a8cce0e9e70b98c68c321f468f",
+          "fingerprint": "sha256:b9a67721394ce1319f947d7ed9f591f4b424a41900e117e0757530bb85eddde7"
+        },
+        {
+          "id": "E-04",
+          "module": "backend",
+          "path": "app/api/deps.py",
+          "kind": "symbol",
+          "value": "get_current_user",
+          "lines": [
+            30,
+            46
+          ],
+          "file_fingerprint": "sha256:84c30966b3b862c643009c14146d1924dec50be5b0efb9f56798e2fda5189daa",
+          "fingerprint": "sha256:2d13300de59f436ef0d901908b6cd5fc27afaf0506212ab3c8d214cf1f49318e"
+        },
+        {
+          "id": "E-05",
+          "module": "frontend",
+          "path": "src/hooks/useAuth.ts",
+          "kind": "symbol",
+          "value": "useAuth",
+          "lines": [
+            18,
+            67
+          ],
+          "file_fingerprint": "sha256:cf950406bc0173186a65b6a123a0932cb363d39ff2805fe7815a46216a7fd7c3",
+          "fingerprint": "sha256:5791708e7722cc85ce3ad3efc222f95ce1ce68c84a1c1a23e92c032dc26d811f"
+        },
+        {
+          "id": "E-06",
+          "module": "frontend",
+          "path": "src/routes/login.tsx",
+          "kind": "symbol",
+          "value": "formSchema",
+          "lines": [
+            25,
+            31
+          ],
+          "file_fingerprint": "sha256:534bbd1ba04d509fca7de74f6137a6e11af510701f15d02b5a20a58ba72b9ce0",
+          "fingerprint": "sha256:fd42349aa3e815e96c8c40b45d863681cdf1e3867ad5dcdd1ab6b1b6d9712476"
+        },
+        {
+          "id": "E-07",
+          "module": "backend",
+          "path": "tests/api/routes/test_login.py",
+          "kind": "symbol",
+          "value": "test_get_access_token_incorrect_password",
+          "lines": [
+            28,
+            34
+          ],
+          "file_fingerprint": "sha256:8f34b92a572406ce10a8cf8595736ee8aea5c84268be123a4a84498074228b8c",
+          "fingerprint": "sha256:cda8f3ba0f26d2f4ebcd72731c51a57f515043638aca827ad7a9a2e2ff9122e3"
+        },
+        {
+          "id": "E-08",
+          "module": "backend",
+          "path": "app/core/config.py",
+          "kind": "symbol",
+          "value": "ACCESS_TOKEN_EXPIRE_MINUTES",
+          "lines": [
+            25,
+            25
+          ],
+          "file_fingerprint": "sha256:ef306f8b68c64f1864269891d353c23807d5685d62e514066598b33ee099ca08",
+          "fingerprint": "sha256:87340baf5b342c02afae34da401dcfae83e395cfd792fdd48a5b120b305a1e25"
+        }
+      ],
+      "freshness": "current",
+      "freshness_note": ""
+    }
+  }
+}

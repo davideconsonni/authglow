@@ -229,3 +229,7 @@ nul
 
 # Knowledge base index and embedding model cache (regenerable)
 /.kb/
+
+# QMD project-local index (config + sqlite, machine-local and regenerable)
+/.qmd/
+/docs/retrace/
