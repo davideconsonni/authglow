@@ -533,7 +533,7 @@ class TestRSAKeyEncryption:
         token = svc.create_access_token(
             user_id="user-enc", email="enc@example.com", scopes=["read"]
         )
-        decoded = svc.decode_token(token)
+        decoded = asyncio.run(svc.decode_token(token))
         assert decoded is not None
         assert decoded.sub == "user-enc"
         assert decoded.email == "enc@example.com"

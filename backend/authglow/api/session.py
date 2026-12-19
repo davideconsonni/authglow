@@ -168,11 +168,11 @@ async def cookie_refresh(
 
     # Audit: access token refreshed + refresh token rotated (OA-103:
     # same shape as the standard refresh branch).
-    at_data = jwt_service.decode_token(access_token)
+    at_data = await jwt_service.decode_token(access_token)
     access_token_id = at_data.jti if at_data and at_data.jti else "unknown"
     refresh_token_id: Optional[str] = None
     if new_rt.token:
-        rt_data = jwt_service.decode_token(new_rt.token)
+        rt_data = await jwt_service.decode_token(new_rt.token)
         refresh_token_id = rt_data.jti if rt_data and rt_data.jti else new_rt.token_id
     await audit_refresh_rotation(
         audit_service=audit_service,
@@ -208,7 +208,7 @@ async def cookie_logout(
     access_jti: Optional[str] = None
     access_exp: Optional[float] = None
     if access_token:
-        at_data = jwt_service.decode_token(access_token)
+        at_data = await jwt_service.decode_token(access_token)
         if at_data and at_data.jti:
             access_jti = at_data.jti
             access_exp = at_data.exp.timestamp()
@@ -221,7 +221,7 @@ async def cookie_logout(
         with contextlib.suppress(Exception):
             await refresh_token_service.revoke_token(rt_cookie, reason="logout")
         # Also attempt JWT decode — JWT-based refresh tokens carry jti for blacklisting
-        rt_data = jwt_service.decode_token(rt_cookie)
+        rt_data = await jwt_service.decode_token(rt_cookie)
         if rt_data and rt_data.jti:
             rt_jti = rt_data.jti
             rt_exp = rt_data.exp.timestamp()
@@ -241,7 +241,7 @@ async def cookie_logout(
     logout_user_id: Optional[str] = None
     logout_email: Optional[str] = None
     if access_token:
-        at_data = jwt_service.decode_token(access_token)
+        at_data = await jwt_service.decode_token(access_token)
         if at_data:
             logout_user_id = at_data.sub
             logout_email = at_data.email

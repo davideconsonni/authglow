@@ -99,6 +99,11 @@ def _make_mock_settings(keys_dir, secret, tmp_path):
     return settings
 
 
+def _decode_token(svc, token):
+    """Run the async decode_token from the sync test body."""
+    return asyncio.run(svc.decode_token(token))
+
+
 def _make_jwt_service(settings):
     """Create a JWTService with mocked settings (async — uses ``new()``)."""
     import asyncio as _asyncio
@@ -252,7 +257,7 @@ class TestJWTVerification:
         svc = _make_jwt_service(settings)
 
         token = svc.create_access_token("user-v1", "v1@test.com", ["read", "write"])
-        decoded = svc.decode_token(token)
+        decoded = _decode_token(svc, token)
         assert decoded is not None
         assert decoded.sub == "user-v1"
         assert decoded.email == "v1@test.com"
@@ -285,12 +290,12 @@ class TestJWTVerification:
         # so no key can verify it. The correct way to test fallback
         # is to mock _public_keys to be empty (simulating key gone).
         # Instead, we just verify the normal flow: kid present works.
-        decoded = svc.decode_token(token)
+        decoded = _decode_token(svc, token)
         assert decoded is not None, "Normal verification with kid must work"
 
         # Remove the key from public_keys dict -> simulates key deleted scenario
         original_auth = svc._public_keys.pop(svc._active_kid, None)
-        decoded2 = svc.decode_token(token)
+        decoded2 = _decode_token(svc, token)
         assert decoded2 is None, "With active key removed and other keys not matching, must fail"
         # Restore
         if original_auth:
@@ -317,7 +322,7 @@ class TestJWTVerification:
         tampered_token = new_header + "." + parts[1] + "." + parts[2]
 
         # Tampering the header changes the data signed -> signature fails
-        decoded = svc.decode_token(tampered_token)
+        decoded = _decode_token(svc, tampered_token)
         assert decoded is None, "Token with tampered header must fail verification"
 
     def test_post_rotation_token_signed_with_new_key(self, tmp_path):
@@ -337,7 +342,7 @@ class TestJWTVerification:
         header = pyjwt.get_unverified_header(new_token)
         assert header["kid"] == new_kid
 
-        decoded = svc.decode_token(new_token)
+        decoded = _decode_token(svc, new_token)
         assert decoded is not None
         assert decoded.sub == "user-post"
 
@@ -361,7 +366,7 @@ class TestJWTVerification:
 
         # All three tokens should be verifiable
         for token, expected_sub in [(token1, "user1"), (token2, "user2"), (token3, "user3")]:
-            decoded = svc.decode_token(token)
+            decoded = _decode_token(svc, token)
             assert decoded is not None, f"Token for {expected_sub} must be verifiable"
             assert decoded.sub == expected_sub
 
@@ -390,7 +395,7 @@ class TestKeyRevocation:
         assert svc._keyring["keys"][old_kid]["status"] == "revoked"
 
         # Token signed with revoked key should be rejected
-        decoded = svc.decode_token(old_token)
+        decoded = _decode_token(svc, old_token)
         assert decoded is None, "Token signed with revoked key must be rejected"
 
     def test_cannot_revoke_active_key(self, tmp_path):
@@ -427,7 +432,7 @@ class TestKeyRevocation:
 
         # New tokens from active key work fine
         new_token = svc.create_access_token("user-post-rev", "pr@test.com", ["read"])
-        decoded = svc.decode_token(new_token)
+        decoded = _decode_token(svc, new_token)
         assert decoded is not None
         assert decoded.sub == "user-post-rev"
 
@@ -469,7 +474,7 @@ class TestBackwardCompatibility:
         svc = _make_jwt_service(settings)
 
         token = svc.create_access_token("user-bc", "bc@test.com", ["read"])
-        decoded = svc.decode_token(token)
+        decoded = _decode_token(svc, token)
         assert decoded is not None
         assert decoded.sub == "user-bc"
 
@@ -496,10 +501,10 @@ class TestBackwardCompatibility:
         assert response.refresh_token is not None
         assert response.token_type == "Bearer"
 
-        decoded = svc.decode_token(response.access_token)
+        decoded = _decode_token(svc, response.access_token)
         assert decoded is not None
 
-        decoded_refresh = svc.decode_token(response.refresh_token)
+        decoded_refresh = _decode_token(svc, response.refresh_token)
         assert decoded_refresh is not None
 
 

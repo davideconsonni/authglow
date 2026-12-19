@@ -6,7 +6,7 @@ ids: PERF-NNN
 
 # Performance Fix Plan — Alto Carico (2026-09-12)
 
-> **Status**: PERF-001/002/003/004/008/009/011/012 decisi e implementati; il resto è _da discutere_. Tutte le voci rivalidate contro il codice su disk il 2026-11-07/08 (note **Verifica** per item); la baseline PERF-011 ha fatto emergere un nuovo finding (PERF-012, CRITICAL, in coda alla sezione concurrence).
+> **Status**: PERF-001/002/003/004/007/008/009/011/012 decisi e implementati; il resto è _da discutere_. Tutte le voci rivalidate contro il codice su disk il 2026-11-07/08 (note **Verifica** per item); la baseline PERF-011 ha fatto emergere un nuovo finding (PERF-012, CRITICAL, in coda alla sezione concurrence).
 > **Source**: assessment statico su `davideconsonni/authglow` + **baseline load test eseguita 2026-11-08** (`backend/tests/load/`, numeri sotto in PERF-011).
 > **Findings**: 11 item architetturali (10 originali + PERF-012) + 1 item di processo (baseline, ora chiusa).
 
@@ -24,11 +24,11 @@ Severità = impatto atteso sotto carico sostenuto, non urgenza di sicurezza: **C
 | Severità | Count | Fixed | Remaining |
 |---|---|---|---|
 | CRITICAL | 5 | 5 | 0 |
-| HIGH | 4 | 1 | 3 |
+| HIGH | 4 | 2 | 2 |
 | MEDIUM | 1 | 1 | 0 |
 | STRATEGIC | 1 | 0 | 1 |
 | PROCESS | 1 | 1 | 0 |
-| **Total** | **12** | **8** | **4** |
+| **Total** | **12** | **9** | **3** |
 
 ---
 
@@ -100,11 +100,12 @@ Severità = impatto atteso sotto carico sostenuto, non urgenza di sicurezza: **C
 
 ### Scrittura e pulizia dati
 
-- [ ] **PERF-007** — `email_index.json`: file singolo riscritto per intero a ogni signup/cambio email
+- [x] **PERF-007** — `email_index.json`: file singolo riscritto per intero a ogni signup/cambio email
   - **Location**: `backend/authglow/repositories/file/email_index.py:80-105` (`insert`/`remove` → `_write_index` sull'intero indice, base `root_index.py`); serializzato anche dal service layer (`services/user.py:136,150,179` — `self._lock("email_index")`)
   - **Descrizione**: costo O(numero totale utenti) per ogni singola registrazione, non O(1). Su una base utenti grande pone un tetto rigido al throughput di registrazione indipendentemente da CPU/rete disponibili.
   - **Fix proposto**: da discutere — opzioni possibili sono shardare l'indice, oppure (più semplice) trattarlo come motivazione aggiuntiva per PERF-010 (backend Postgres) se la crescita utenti è attesa importante.
-  - **Decisione**: _da discutere_
+  - **Decisione**: fix ora (2026-12-19) — sharding **interno** al repository file (256 bucket per prefisso dell'hash), protocollo `EmailIndexRepository` invariato: un futuro backend DB implementa lo stesso protocollo come no-op con `UNIQUE(email)` su `users`, zero modifiche a service/API.
+  - **Fix**: `FileEmailIndexRepository` non usa più `CachedRootIndexRepository`: layout `<storage>/email_index/<2-hex>.json` (chiave = `hash_index_key(email)`), letture su cache per-shard con staleness probe per shard (`storage_index_refresh_seconds`), `insert`/`remove` riscrivono solo lo shard di competenza con read-modify-write fresh (merge delle scritture di altre repliche), `all()` unisce tutti gli shard. Migrazione lazy del vecchio `<storage>/email_index.json` al primo accesso (merge negli shard + rimozione del legacy, idempotente/crash-tolerant). `root_index.py` resta per `federated_identities.json`. Test: `tests/unit/repositories/file/test_email_index.py` (shard isolato in scrittura/lettura, `all()` multi-shard, migrazione legacy, merge stesso shard, probe per shard, corrotto per shard) + aggiornato `test_user_service.py::test_email_index_no_plaintext`.
   - **Verifica (2026-11-07)**: **aperto** — il fix PERF-002 ha eliminato il costo di **lettura** (cache di processo), ma la scrittura è rimasta full-file rewrite: `insert`/`remove` rileggono tutto, mutano il dict, riscrivono l'intero JSON. Linee del piano (104-118) corrette con la nuova geometria del file.
 
 - [x] **PERF-008** — Token blacklist: scansione a glob dell'intera directory + operazioni sincrone nell'event loop
@@ -135,8 +136,8 @@ Severità = impatto atteso sotto carico sostenuto, non urgenza di sicurezza: **C
   - **Location**: `backend/authglow/repositories/postgres/__init__.py` (~630 byte, nessuna implementazione concreta)
   - **Descrizione**: oggi l'unico backend di storage realmente funzionante è quello file-JSON-per-record. Molti dei finding sopra (PERF-001, 002, 007, 008) sono sintomi diretti di questa scelta architetturale, non bug isolati. Se il target di carico reale implica molte migliaia di utenti o scritture concorrenti sostenute, è la leva con l'impatto più alto — ma anche lo sforzo più alto.
   - **Fix proposto**: nessuno immediato — item da posizionare in roadmap, non da "fixare" in uno sprint. Utile discuterlo per primo, perché la decisione (investire su Postgres vs. ottimizzare il layer file) condiziona la priorità di PERF-001/002/007.
-  - **Decisione**: _da discutere_
-  - **Verifica (2026-11-07)**: **aperto** — `repositories/postgres/__init__.py` è sempre solo il docstring di placeholder (15 righe): backend non registrato, `Settings(repository_backend="postgres")` fallisce fast. Nessuna implementazione concreta.
+  - **Decisione**: _da discutere_ — audit repository 2026-12-19: pre-work e task tracciati in [`postgres-backend-plan.md`](postgres-backend-plan.md) (`PG-NNN`); restano da prendere le decisioni D1–D5 prima di implementare.
+  - **Verifica (2026-12-19)**: **aperto** — lo stub `repositories/postgres/__init__.py` è stato rimosso nel cleanup `2bcc2b4`; `Settings.repository_backend` è `Literal["file"]` e "postgres" fallisce fast. Nessun backend DB implementato; bloccanti noti nel piano PG (keystore/JWT, transazioni, leak file in UserService, protocolli sync/indici file, PII/email_lookup, contract test).
 
 ---
 

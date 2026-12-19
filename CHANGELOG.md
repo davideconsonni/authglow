@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Postgres backend pre-work (plan `PG-01..07`): explicit keyring bootstrap independent of the repository backend, a Unit of Work seam (`repositories/uow.py`) with transactional compound flows, async token-blacklist and JWT revocation checks, repository-internal lookup indexes, a shared `email_lookup` HMAC key plus shared user PII encryption helpers, and a backend-neutral repository contract test suite (`tests/contracts/`).
+
 ### Changed
 - Backend dependencies regenerated from `requirements.in` for Linux x86_64 with wheels only: FastAPI 0.165.2, uvicorn 0.56, httpx 0.29, pydantic 2.14.4, bcrypt 5.1, redis 8.2 and cachetools 8, with the documented `starlette<1.8.0` and `wrapt<1.17` caps kept.
 - Frontend dependencies bumped (`jest-dom` 8, `jsdom` 31 and minor/patch updates). `typescript` stays at 6.0.3 because the `typescript-eslint` peer range is `<6.1.0`.

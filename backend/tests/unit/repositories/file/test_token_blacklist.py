@@ -127,6 +127,16 @@ class TestRepositoryConforms:
 
         assert inspect.iscoroutinefunction(repo.save)
 
+    def test_exists_is_coroutine(self, repo):
+        import inspect
+
+        assert inspect.iscoroutinefunction(repo.exists)
+
+    def test_delete_is_coroutine(self, repo):
+        import inspect
+
+        assert inspect.iscoroutinefunction(repo.delete)
+
 
 # ---------------------------------------------------------------------------
 # Service — constructor
@@ -153,6 +163,12 @@ class TestServiceConstruction:
 
             async def cleanup_expired(self):
                 return 0
+
+            async def exists(self, jti):
+                return False
+
+            async def delete(self, jti):
+                return False
 
         stub = StubRepo()
         svc = TokenBlacklist(repository=stub)  # type: ignore[arg-type]
@@ -182,7 +198,7 @@ class TestServiceHydrate:
         assert hmac_index_filename("jti-keep") in svc._store
         assert hmac_index_filename("jti-gone") not in svc._store
         # Public API still works on plaintext JTIs.
-        assert svc.is_revoked("jti-keep") is True
+        assert await svc.is_revoked("jti-keep") is True
 
 
 # ---------------------------------------------------------------------------
@@ -196,13 +212,13 @@ class TestServiceRevokeAndCheck:
         svc = TokenBlacklist(repository=repo)
         await svc.startup_hydrate()
         await svc.revoke("jti-1", time.time() + 60)
-        assert svc.is_revoked("jti-1") is True
+        assert await svc.is_revoked("jti-1") is True
 
     @pytest.mark.asyncio
     async def test_unknown_jti_is_not_revoked(self, repo):
         svc = TokenBlacklist(repository=repo)
         await svc.startup_hydrate()
-        assert svc.is_revoked("never-revoked") is False
+        assert await svc.is_revoked("never-revoked") is False
 
     @pytest.mark.asyncio
     async def test_is_revoked_false_before_hydrate(self):
@@ -216,7 +232,7 @@ class TestServiceRevokeAndCheck:
             async def cleanup_expired(self):
                 return 0
 
-            def exists(self, jti):
+            async def exists(self, jti):
                 # SYNC hot-path primitive (VAPT-082 refactor):
                 # ``is_revoked`` on a cache miss hits the repo
                 # before falling back to ``False``. The pre-fix
@@ -224,18 +240,18 @@ class TestServiceRevokeAndCheck:
                 # post-fix goes through the repo.
                 return False
 
-            def delete(self, jti):
+            async def delete(self, jti):
                 return False
 
         svc = TokenBlacklist(repository=NeverLoad())  # type: ignore[arg-type]
-        assert svc.is_revoked("anything") is False
+        assert await svc.is_revoked("anything") is False
 
     @pytest.mark.asyncio
     async def test_revoking_past_expiry_is_ignored(self, repo):
         svc = TokenBlacklist(repository=repo)
         await svc.startup_hydrate()
         await svc.revoke("expired-jti", 1.0)
-        assert svc.is_revoked("expired-jti") is False
+        assert await svc.is_revoked("expired-jti") is False
 
     @pytest.mark.asyncio
     async def test_revoke_persists_to_disk(self, repo_p):
@@ -258,7 +274,7 @@ class TestServiceRevokeAndCheck:
         future = time.time() + 60
         await svc.revoke("dup", future)
         await svc.revoke("dup", future + 100)
-        assert svc.is_revoked("dup") is True
+        assert await svc.is_revoked("dup") is True
 
     def test_cross_instance_visibility(self, repo_p):
         """Instance B's is_revoked sees what A wrote to disk, without
@@ -275,7 +291,7 @@ class TestServiceRevokeAndCheck:
             svc_b = TokenBlacklist(
                 repository=FileTokenBlacklistRepository(settings=repo_p._settings)
             )
-            assert svc_b.is_revoked("multi-jti") is True
+            assert await svc_b.is_revoked("multi-jti") is True
 
         asyncio.run(_run())
 

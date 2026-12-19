@@ -69,20 +69,31 @@ class TokenBlacklistRepository(Protocol):
         """Return every persisted jti -> expires_at mapping. Expired
         entries may be included; the service layer filters on read."""
 
-    def exists(self, jti: str) -> bool:
-        """Hot-path check: is the JTI file present?
+    async def exists(self, jti: str) -> bool:
+        """Hot-path check: is the JTI file present in the store?
 
-        SYNC — the service calls this on a cache miss without
-        yielding the event loop. The File impl uses ``os.path``
-        (fast); a SQL impl would need to expose a sync primitive
-        (e.g. a sync driver) or change the service to async.
+        Async so every backend (file stat now, SQL ``SELECT 1``
+        later) can answer without blocking the event loop. The
+        service calls this on cache miss; a positive hit is cached
+        locally so subsequent checks avoid the I/O.
+
+        The File impl uses one ``stat()`` per unknown JTI (typically
+        rare after the in-memory cache warms up).
+
+        VAPT-040: looks up the HMAC pseudonym — pre-VAPT-040
+        files (plaintext JTI filenames) are not detected.
         """
 
-    def delete(self, jti: str) -> bool:
-        """Delete a single JTI file. Returns ``True`` if it existed.
+    async def delete(self, jti: str) -> bool:
+        """Delete a single JTI entry. Returns ``True`` if it existed.
 
-        SYNC — paired with :meth:`exists` for the lazy cleanup
-        of expired entries on the hot path.
+        Async counterpart of :meth:`exists` for the lazy cleanup of
+        expired entries on the hot path and for tests.
+
+        VAPT-040: deletes the HMAC-named file, not the legacy
+        plaintext-named file (the legacy file is not addressed
+        by the in-memory cache either, so it would only be
+        reaped by :meth:`cleanup_expired`).
         """
 
     async def cleanup_expired(self) -> int:
@@ -186,7 +197,11 @@ class PasswordResetRepository(Protocol):
         """Admin: return a paginated slice of all reset tokens."""
 
     async def cleanup_expired(self) -> int:
-        """Delete every used or expired token. Returns the count."""
+        """Delete every used or expired token. Returns the count.
+
+        Implementations follow the documented retention policy (used
+        tokens immediately, expired after a grace period) and remove
+        any backend-internal lookup mirrors."""
 
     async def stats(self) -> Dict[str, int]:
         """Return ``{total, active, expired, used}`` counts in a
@@ -208,8 +223,8 @@ class SessionRepository(Protocol):
         """Persist a new MFA session."""
 
     async def get_mfa_session(self, token_lookup: str) -> Optional[MFASession]:
-        """Return the MFA session by lookup, or ``None`` (also
-        auto-deletes expired)."""
+        """Return the persisted MFA session by lookup, or ``None``.
+        Expiry policy is enforced by the service layer."""
 
     async def delete_mfa_session(self, token_lookup: str) -> None:
         """Remove the MFA session. No-op if absent."""
@@ -222,8 +237,8 @@ class SessionRepository(Protocol):
         ``expires_at`` (ISO 8601)."""
 
     async def get_consent_session(self, token_lookup: str) -> Optional[Record]:
-        """Return the consent session by lookup, or ``None`` (auto-
-        deletes expired)."""
+        """Return the persisted consent session by lookup, or ``None``.
+        Expiry policy is enforced by the service layer."""
 
     async def delete_consent_session(self, token_lookup: str) -> None:
         """Remove the consent session. No-op if absent."""

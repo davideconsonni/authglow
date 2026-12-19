@@ -131,7 +131,7 @@ def _decode_token_sync(token: str) -> dict:
 
     async def _decode():
         svc = await _get()
-        return svc.decode_token(token)
+        return await svc.decode_token(token)
 
     return asyncio.run(_decode())
 

@@ -122,7 +122,9 @@ class FileAPIKeyRepository(BaseFileRepository, APIKeyRepository):
             await self._write_text(index_file, encrypt_index_value(payload))
 
     # Protocol-visible wrappers around the private helpers above.
-    # Backends with a native index (SQL) override these directly.
+    # They remain available on the File implementation for its tests and
+    # tooling but are NOT part of ``APIKeyRepository``: the service uses
+    # ``get_by_prefix`` and lets create/update/delete maintain the index.
 
     async def load_prefix_index(self, prefix: str) -> List[str]:
         return await self._load_prefix_index(prefix)
@@ -138,9 +140,11 @@ class FileAPIKeyRepository(BaseFileRepository, APIKeyRepository):
     # ------------------------------------------------------------------
 
     async def create(self, key: APIKey) -> None:
-        """Persist a new API key (no CAS — first creation only)."""
+        """Persist a new API key and register it in the internal
+        prefix index."""
         path = self._path_for(key.key_id)
         await self._write_json(path, key.model_dump(mode="json"))
+        await self._add_to_prefix_index(key)
 
     async def get_by_id(self, key_id: str) -> Optional[APIKey]:
         """Return the API key, or ``None``."""
@@ -170,23 +174,33 @@ class FileAPIKeyRepository(BaseFileRepository, APIKeyRepository):
         return keys
 
     async def update(self, key: APIKey) -> None:
-        """Persist changes to an existing key.
+        """Persist changes to an existing key and keep the internal
+        prefix index in sync (a changed ``key_prefix``, e.g. on
+        rotation, moves the entry from the old index to the new).
 
         Simple non-CAS write — the brute-force lockout / usage stats
         on API keys are service-level concerns wrapped in a
         ``named_lock`` and do not require cross-process CAS. If the
         file is missing, a new document is created (idempotent
-        overwrite)."""
+        overwrite) and indexed."""
+        previous = await self.get_by_id(key.key_id)
         path = self._path_for(key.key_id)
         await self._write_json(path, key.model_dump(mode="json"))
+        if previous is None:
+            await self._add_to_prefix_index(key)
+        elif previous.key_prefix != key.key_prefix:
+            await self._remove_from_prefix_index(previous.key_prefix, key.key_id)
+            await self._add_to_prefix_index(key)
 
     async def delete(self, key_id: str) -> bool:
-        """Hard-delete the key (without touching the prefix index —
-        the service layer is responsible for that, because it owns
-        the in-process lock that makes the index update + delete
-        atomic). Returns ``True`` if it existed."""
+        """Hard-delete the key and unregister it from the prefix index.
+        Returns ``True`` if it existed."""
+        existing = await self.get_by_id(key_id)
         path = self._path_for(key_id)
-        return await self._delete(path)
+        deleted = await self._delete(path)
+        if existing is not None:
+            await self._remove_from_prefix_index(existing.key_prefix, key_id)
+        return deleted
 
     async def list_for_user(self, user_id: str) -> List[APIKey]:
         """Return every key owned by *user_id*, sorted by

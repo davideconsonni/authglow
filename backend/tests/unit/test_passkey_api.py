@@ -94,7 +94,7 @@ class TestGetCurrentUser:
         storage = MagicMock()
         storage.get_user = AsyncMock(return_value=user)
         jwt_service = MagicMock()
-        jwt_service.decode_token = MagicMock(return_value=token_data)
+        jwt_service.decode_token = AsyncMock(return_value=token_data)
         return _run(
             passkey_api.get_current_user(
                 request or _request(),

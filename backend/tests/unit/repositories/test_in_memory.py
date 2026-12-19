@@ -143,10 +143,14 @@ class InMemoryUserRepository:
 
     # Convenience methods required by UserService
     async def get_by_email(self, email: str) -> Optional[User]:
-        return None  # in-memory impl does not maintain the index
+        normalized = email.lower()
+        for user in self._users.values():
+            if user.email.lower() == normalized:
+                return user
+        return None
 
     async def exists_by_email(self, email: str) -> bool:
-        return False
+        return await self.get_by_email(email) is not None
 
     async def update_last_login(self, user_id: str) -> None:
         pass
@@ -391,11 +395,10 @@ class TestUserServiceWithInMemoryRepositories:
             await federated_repo.lookup("github", "gh-42") == "smoke-6"
         )
 
-    async def test_get_user_by_email_uses_index(
+    async def test_get_user_by_email_uses_repository(
         self,
         service: UserService,
         user_repo: InMemoryUserRepository,
-        email_index_repo: InMemoryEmailIndexRepository,
     ):
         user = User(
             id="smoke-7",
@@ -404,7 +407,47 @@ class TestUserServiceWithInMemoryRepositories:
             is_active=True,
         )
         await user_repo.create(user)
-        await email_index_repo.insert("lookup@example.com", "smoke-7")
         result = await service.get_user_by_email("lookup@example.com")
         assert result is not None
         assert result.id == "smoke-7"
+
+    async def test_count_users_uses_user_repository(
+        self,
+        service: UserService,
+        user_repo: InMemoryUserRepository,
+    ):
+        for i in range(2):
+            await user_repo.create(
+                User(
+                    id=f"count-{i}",
+                    email=f"count-{i}@example.com",
+                    hashed_password="x",
+                    is_active=True,
+                )
+            )
+
+        class _NoOpEmailIndex:
+            async def all(self) -> dict[str, str]:
+                return {}
+
+        service._email_index_repo = _NoOpEmailIndex()  # type: ignore[assignment]
+        assert await service.count_users() == 2
+
+    async def test_timing_padding_uses_user_repository(
+        self,
+        service: UserService,
+        user_repo: InMemoryUserRepository,
+    ):
+        seen: list[str] = []
+        original = user_repo.get_by_id
+
+        async def spy(user_id: str):
+            seen.append(user_id)
+            return await original(user_id)
+
+        user_repo.get_by_id = spy  # type: ignore[method-assign]
+        service.settings = service.settings.model_copy(
+            update={"timing_leak_protection": True}
+        )
+        assert await service.get_user_by_email("ghost-timing@example.com") is None
+        assert "__timing_padding" in seen

@@ -126,7 +126,7 @@ async def handle_client_credentials(
     )
 
     # Audit: client credentials token issued
-    cc_token_data = ctx.jwt_service.decode_token(cc_token_response.access_token)
+    cc_token_data = await ctx.jwt_service.decode_token(cc_token_response.access_token)
     cc_token_id = cc_token_data.jti if cc_token_data and cc_token_data.jti else "unknown"
     # OA-305: same helper as every other token-endpoint branch.
     # Identical outputs when a secret/assertion is present; a

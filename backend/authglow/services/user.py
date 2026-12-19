@@ -31,20 +31,17 @@ never stored on disk.
 
 import asyncio
 import contextlib
-import os
 import secrets
 from datetime import datetime
 from typing import TYPE_CHECKING, List, Optional
 
-import fsspec
-
-from authglow.core.async_io import AsyncFileSystem
 from authglow.core.cache import user_by_id_cache, user_cache
 from authglow.core.concurrency import named_lock
 from authglow.core.config import get_settings
 from authglow.models.audit_events import AuditEventType
 from authglow.models.audit_metadata import AccountLockMetadata, ConcurrentSessionMetadata
 from authglow.models.user import User
+from authglow.repositories.uow import transactional
 from authglow.services.audit import AuditService
 
 if TYPE_CHECKING:
@@ -53,6 +50,11 @@ if TYPE_CHECKING:
         FederatedIdentityRepository,
         UserRepository,
     )
+
+# Backend-neutral dummy lookup used by timing-leak padding: it goes
+# through the user repository like any other read so the configured
+# backend (file, future SQL) is exercised the same way as a real miss.
+_TIMING_PADDING_USER_ID = "__timing_padding"
 
 
 class UserService:
@@ -78,16 +80,6 @@ class UserService:
         directly.
         """
         self.settings = get_settings()
-        self.storage_path = self.settings.storage_path
-        self.storage_options = self.settings.get_storage_options()
-
-        if self.settings.storage_backend == "file":
-            os.makedirs(self.storage_path, exist_ok=True)
-            self.fs = fsspec.filesystem("file")
-        else:
-            self.fs = fsspec.filesystem(self.settings.storage_backend, **self.storage_options)
-
-        self._afs = AsyncFileSystem(self.fs)
         self._lock = named_lock()
         self.audit_service = AuditService()
 
@@ -120,22 +112,28 @@ class UserService:
         else:
             self._federated_identity_repo = federated_identity_repository
 
+    def _cache_namespace(self) -> str:
+        """Namespace cache entries by repository backend (not by filesystem paths)."""
+        backend = getattr(self.settings, "repository_backend", "file")
+        return backend if isinstance(backend, str) else "file"
+
     def _user_cache_key(self, user_id: str) -> str:
-        """Namespace user-id cache entries by the backing storage."""
-        return f"{getattr(self, 'storage_path', '')}:{user_id}"
+        """Namespace user-id cache entries by the backing repository backend."""
+        return f"{self._cache_namespace()}:{user_id}"
 
     def _email_cache_key(self, email: str) -> str:
-        """Namespace email cache entries by the backing storage."""
-        return f"{getattr(self, 'storage_path', '')}:{email.lower()}"
+        """Namespace email cache entries by the backing repository backend."""
+        return f"{self._cache_namespace()}:{email.lower()}"
 
     # ------------------------------------------------------------------
     # Cross-entity / lock-coordinated public API
     # ------------------------------------------------------------------
 
+    @transactional
     async def create_user(self, user: User) -> User:
         """Create a new user (email index + user file, atomic)."""
         async with self._lock(f"user:{user.id}"), self._lock("email_index"):
-            if await self._email_index_repo.lookup(user.email.lower()) is not None:
+            if await self._user_repo.exists_by_email(user.email.lower()):
                 raise ValueError(f"User with email {user.email} already exists")
             await self._user_repo.create(user)
             await self._email_index_repo.insert(user.email.lower(), user.id)
@@ -146,6 +144,7 @@ class UserService:
         emit_webhook_event(USER_CREATED, {"user_id": user.id, "email": user.email})
         return user
 
+    @transactional
     async def update_email(self, user_id: str, new_email: str) -> Optional[User]:
         """Update a user's email (user file + email index, atomic)."""
         async with self._lock(f"user:{user_id}"), self._lock("email_index"):
@@ -161,8 +160,8 @@ class UserService:
                 await self._user_repo.update(user)
                 return user
 
-            existing = await self._email_index_repo.lookup(new_email_lc)
-            if existing is not None and existing != user_id:
+            existing_user = await self._user_repo.get_by_email(new_email_lc)
+            if existing_user is not None and existing_user.id != user_id:
                 raise ValueError(f"User with email {new_email} already exists")
 
             await self._email_index_repo.remove(old_email)
@@ -175,6 +174,7 @@ class UserService:
             await self._user_repo.update(user)
             return user
 
+    @transactional
     async def delete_user(self, user_id: str) -> bool:
         """Delete a user (email index + user file, atomic)."""
         async with self._lock(f"user:{user_id}"), self._lock("email_index"):
@@ -246,18 +246,14 @@ class UserService:
         if cached is not None:
             return cached
 
-        user_id = await self._email_index_repo.lookup(key)
-
-        result = None
-        if user_id:
-            result = await self._user_repo.get_by_id(user_id)
+        result = await self._user_repo.get_by_email(key)
 
         if self.settings.timing_leak_protection:
             if result is None:
-                # Read a non-existent padding file to match the I/O cost
-                # of a real read.
+                # Dummy repository read to match the I/O cost of a real
+                # read through whichever backend is configured.
                 with contextlib.suppress(Exception):
-                    await self._afs.read_json(f"{self.storage_path}/__timing_padding.json")
+                    await self._user_repo.get_by_id(_TIMING_PADDING_USER_ID)
             jitter_ms = secrets.randbelow(50)
             await asyncio.sleep(jitter_ms / 1000.0)
 
@@ -308,16 +304,8 @@ class UserService:
         )
 
     async def count_users(self) -> int:
-        """Count total number of users (uses the email index for
-        O(1) count, matching the pre-refactor behaviour)."""
-        return len(await self._email_index_repo.all())
-
-    def _get_user_path(self, user_id: str) -> str:
-        """Get the on-disk path for a user file. Retained as a
-        back-compat shim for tests that introspect storage paths
-        directly — the canonical path lives on
-        :class:`FileUserRepository` (``self._user_repo._user_path``)."""
-        return f"{self.storage_path}/{user_id}.json"
+        """Count total number of users via the user repository."""
+        return await self._user_repo.count()
 
     async def get_user_stats(self) -> dict:
         """Compute aggregate user statistics (delegates to

@@ -72,7 +72,7 @@ class _LoginHarness:
             self.mfa.verify_user_backup_code = AsyncMock(return_value=backup_result)
 
         self.jwt = MagicMock()
-        self.jwt.decode_token = MagicMock(return_value=_token_data())
+        self.jwt.decode_token = AsyncMock(return_value=_token_data())
         self.token_response = SimpleNamespace(access_token="acc", refresh_token=None)
         self.jwt.create_token_response = MagicMock(return_value=self.token_response)
 
@@ -93,7 +93,7 @@ class _LoginHarness:
         from authglow.models.mfa import MFALoginRequest
 
         if token_data is not None:
-            self.jwt.decode_token = MagicMock(return_value=token_data)
+            self.jwt.decode_token = AsyncMock(return_value=token_data)
         with (
             patch.object(
                 mfa_api,
@@ -338,7 +338,7 @@ class TestVerifyMfaLogin:
         from authglow.models.mfa import MFALoginRequest
 
         jwt_svc = MagicMock()
-        jwt_svc.decode_token = MagicMock(return_value=None)
+        jwt_svc.decode_token = AsyncMock(return_value=None)
         with pytest.raises(HTTPException) as exc:
             _run(
                 mfa_api.verify_mfa_login(

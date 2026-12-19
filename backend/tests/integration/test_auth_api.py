@@ -415,7 +415,7 @@ class TestTokenEndpointClientAuth:
         from authglow.core.datetime import utcnow as _utcnow
         from authglow.models.token import TokenData as _TokenData
 
-        mock_jwt.decode_token = MagicMock(
+        mock_jwt.decode_token = AsyncMock(
             return_value=_TokenData(
                 sub="user-1",
                 email="user@example.com",

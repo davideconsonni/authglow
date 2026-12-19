@@ -1,4 +1,4 @@
-"""PII masking helpers.
+"""PII masking and encryption helpers.
 
 Centralised utilities for hashing / truncating Personally
 Identifiable Information before it is persisted to disk or
@@ -21,6 +21,14 @@ Design choices:
   ``\u2026[truncated]`` marker so it is obvious the value was
   clipped.
 
+PG-06 / D3: the same module also owns the shared user PII field
+list and at-rest encryption helpers (AES-256-GCM random nonce via
+``core.crypto.encrypt_field`` / ``decrypt_field``) used by the File
+user repository and the future Postgres repository. Email lookup for
+SQL uses the deterministic ``core.crypto.email_lookup_key`` separately
+(``users.email_lookup UNIQUE NOT NULL``); PII columns remain
+encrypted/non-queryable.
+
 Pre-existing on-disk records (created before this module
 shipped) are *not* back-filled. They will be cleaned up by the
 existing retention sweep in each service (90 days for login
@@ -30,7 +38,10 @@ history, 365 days for the others).
 import hashlib
 import hmac
 import ipaddress
-from typing import Optional
+from typing import Optional, Tuple
+
+from authglow.core.crypto import decrypt_field, encrypt_field
+from authglow.core.json_types import JsonDict
 
 # User-agent length cap. The same value is used by
 # ``AuditService._USER_AGENT_MAX_LEN``; the duplication is
@@ -44,6 +55,17 @@ _IPV6_PREFIX_LEN = 48
 
 # Suffix appended when a string is truncated.
 _TRUNCATE_MARKER = "\u2026[truncated]"
+
+# Fields encrypted at rest with AES-256-GCM. Non-PII fields (id,
+# created_at, scopes, is_active, ...) remain plaintext. ``mfa_secret``
+# is intentionally not here — it has its own TOTP encryption envelope.
+PII_FIELDS: Tuple[str, ...] = (
+    "email",
+    "first_name",
+    "last_name",
+    "phone",
+    "avatar_url",
+)
 
 
 def hash_pii(value: Optional[str], secret_key: str) -> str:
@@ -99,3 +121,23 @@ def truncate(value: Optional[str], max_len: int = _USER_AGENT_MAX_LEN) -> str:
     if max_len <= len(_TRUNCATE_MARKER):
         return value[:max_len]
     return value[: max_len - len(_TRUNCATE_MARKER)] + _TRUNCATE_MARKER
+
+
+def encrypt_user_pii(data: JsonDict) -> JsonDict:
+    """Return a copy of *data* with every non-empty PII field encrypted."""
+    result = dict(data)
+    for field in PII_FIELDS:
+        value = result.get(field)
+        if value:
+            result[field] = encrypt_field(value)
+    return result
+
+
+def decrypt_user_pii(data: JsonDict) -> JsonDict:
+    """Return a copy of *data* with every non-empty PII field decrypted."""
+    result = dict(data)
+    for field in PII_FIELDS:
+        value = result.get(field)
+        if value:
+            result[field] = decrypt_field(value)
+    return result

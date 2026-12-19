@@ -72,7 +72,7 @@ class TestExtraClaimsAccessToken:
         unexpected = set(payload.keys()) - owned
         assert unexpected == set(), f"Unexpected claims: {unexpected}"
 
-    def test_extra_claims_none_treated_as_no_claims(self, jwt_service):
+    async def test_extra_claims_none_treated_as_no_claims(self, jwt_service):
         token = jwt_service.create_access_token(
             user_id="u-1",
             email="u@test.com",
@@ -80,7 +80,7 @@ class TestExtraClaimsAccessToken:
             extra_claims=None,
         )
         # No exception, token still valid
-        data = jwt_service.decode_token(token)
+        data = await jwt_service.decode_token(token)
         assert data is not None
         assert data.extra_claims in (None, {})
 
@@ -177,7 +177,7 @@ class TestExtraClaimsIDToken:
 
 
 class TestTokenDataExtraClaimsDecode:
-    def test_decode_exposes_extra_claims_dict(self, jwt_service):
+    async def test_decode_exposes_extra_claims_dict(self, jwt_service):
         token = jwt_service.create_access_token(
             user_id="u-rt",
             email="rt@test.com",
@@ -187,7 +187,7 @@ class TestTokenDataExtraClaimsDecode:
                 "https://authglow/claims/roles": ["admin"],
             },
         )
-        decoded = jwt_service.decode_token(token)
+        decoded = await jwt_service.decode_token(token)
         assert decoded is not None
         assert decoded.extra_claims is not None
         assert decoded.extra_claims["https://authglow/claims/tenant_id"] == "acme"
@@ -197,7 +197,7 @@ class TestTokenDataExtraClaimsDecode:
         for reserved in _RESERVED_CLAIMS:
             assert reserved not in (decoded.extra_claims or {})
 
-    def test_decode_keeps_typed_claims_on_fields(self, jwt_service):
+    async def test_decode_keeps_typed_claims_on_fields(self, jwt_service):
         token = jwt_service.create_access_token(
             user_id="u-typed",
             email="typed@test.com",
@@ -205,7 +205,7 @@ class TestTokenDataExtraClaimsDecode:
             audience=INTERNAL_AUDIENCE,
             extra_claims={"https://authglow/claims/x": "y"},
         )
-        decoded = jwt_service.decode_token(token)
+        decoded = await jwt_service.decode_token(token)
         assert decoded is not None
         assert decoded.sub == "u-typed"
         assert decoded.email == "typed@test.com"
@@ -216,7 +216,7 @@ class TestTokenDataExtraClaimsDecode:
 
 
 class TestCreateTokenResponseExtraClaims:
-    def test_create_token_response_forwards_extra_claims(self, jwt_service):
+    async def test_create_token_response_forwards_extra_claims(self, jwt_service):
         response = jwt_service.create_token_response(
             user_id="u-tr",
             email="tr@test.com",
@@ -224,7 +224,7 @@ class TestCreateTokenResponseExtraClaims:
             audience="client-1",
             extra_claims={"https://authglow/claims/tenant_id": "acme"},
         )
-        decoded = jwt_service.decode_token(response.access_token)
+        decoded = await jwt_service.decode_token(response.access_token)
         assert decoded is not None
         assert decoded.extra_claims is not None
         assert decoded.extra_claims["https://authglow/claims/tenant_id"] == "acme"

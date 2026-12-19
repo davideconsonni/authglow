@@ -45,7 +45,7 @@ def _mock_rbac_admin():
         aud="authglow-internal",
     )
     fake_svc = MagicMock()
-    fake_svc.decode_token = MagicMock(return_value=token_data)
+    fake_svc.decode_token = AsyncMock(return_value=token_data)
     with (
         patch("authglow.core.permissions.get_jwt_service", new_callable=AsyncMock) as mock_jwt,
         patch.object(RBACService, "get_user_permissions", new_callable=AsyncMock) as mock_perms,

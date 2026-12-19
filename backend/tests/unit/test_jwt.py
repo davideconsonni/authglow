@@ -4,12 +4,12 @@ from unittest.mock import patch
 
 
 class TestJWTTokenCreation:
-    def test_create_access_token_roundtrip(self, jwt_service):
+    async def test_create_access_token_roundtrip(self, jwt_service):
         token = jwt_service.create_access_token(
             user_id="user-123", email="test@example.com", scopes=["read", "write"]
         )
         assert isinstance(token, str)
-        decoded = jwt_service.decode_token(token)
+        decoded = await jwt_service.decode_token(token)
         assert decoded is not None
         assert decoded.sub == "user-123"
         assert decoded.email == "test@example.com"
@@ -17,63 +17,63 @@ class TestJWTTokenCreation:
         assert "write" in decoded.scopes
         assert decoded.token_type == "access"
 
-    def test_create_refresh_token_roundtrip(self, jwt_service):
+    async def test_create_refresh_token_roundtrip(self, jwt_service):
         token = jwt_service.create_refresh_token(
             user_id="user-456", email="refresh@example.com", scopes=["read"]
         )
-        decoded = jwt_service.decode_token(token)
+        decoded = await jwt_service.decode_token(token)
         assert decoded is not None
         assert decoded.sub == "user-456"
         assert decoded.token_type == "refresh"
 
-    def test_create_mfa_session_token_roundtrip(self, jwt_service):
+    async def test_create_mfa_session_token_roundtrip(self, jwt_service):
         token = jwt_service.create_mfa_session_token(user_id="user-789", email="mfa@example.com")
-        decoded = jwt_service.decode_token(token)
+        decoded = await jwt_service.decode_token(token)
         assert decoded is not None
         assert decoded.sub == "user-789"
         assert decoded.token_type == "mfa_session"
         assert decoded.scopes == []
 
-    def test_access_token_has_exp(self, jwt_service):
+    async def test_access_token_has_exp(self, jwt_service):
         token = jwt_service.create_access_token(
             user_id="user-exp", email="exp@example.com", scopes=["read"]
         )
-        decoded = jwt_service.decode_token(token)
+        decoded = await jwt_service.decode_token(token)
         assert decoded is not None
         assert decoded.exp is not None
         assert decoded.exp > datetime.now(timezone.utc) - timedelta(minutes=1)
 
-    def test_refresh_token_has_exp(self, jwt_service):
+    async def test_refresh_token_has_exp(self, jwt_service):
         token = jwt_service.create_refresh_token(
             user_id="user-exp", email="rexp@example.com", scopes=["read"]
         )
-        decoded = jwt_service.decode_token(token)
+        decoded = await jwt_service.decode_token(token)
         assert decoded is not None
         assert decoded.exp is not None
 
-    def test_token_type_default_is_access(self, jwt_service):
+    async def test_token_type_default_is_access(self, jwt_service):
         token = jwt_service.create_access_token(
             user_id="u1", email="t@example.com", scopes=["read"]
         )
-        decoded = jwt_service.decode_token(token)
+        decoded = await jwt_service.decode_token(token)
         assert decoded.token_type == "access"
 
-    def test_decode_invalid_token_returns_none(self, jwt_service):
-        result = jwt_service.decode_token("invalid.token.string")
+    async def test_decode_invalid_token_returns_none(self, jwt_service):
+        result = await jwt_service.decode_token("invalid.token.string")
         assert result is None
 
-    def test_decode_empty_token_returns_none(self, jwt_service):
-        result = jwt_service.decode_token("")
+    async def test_decode_empty_token_returns_none(self, jwt_service):
+        result = await jwt_service.decode_token("")
         assert result is None
 
-    def test_create_access_token_custom_expiry(self, jwt_service):
+    async def test_create_access_token_custom_expiry(self, jwt_service):
         token = jwt_service.create_access_token(
             user_id="u-custom",
             email="custom@example.com",
             scopes=["read"],
             expires_delta=timedelta(hours=1),
         )
-        decoded = jwt_service.decode_token(token)
+        decoded = await jwt_service.decode_token(token)
         assert decoded is not None
         delta = decoded.exp - datetime.now(timezone.utc)
         assert delta > timedelta(minutes=55)
@@ -103,31 +103,31 @@ class TestJWTTokenCreation:
 
 
 class TestJWTExpiration:
-    def test_expired_token_should_be_rejected(self, jwt_service):
+    async def test_expired_token_should_be_rejected(self, jwt_service):
         token = jwt_service.create_access_token(
             user_id="u-expired",
             email="expired@example.com",
             scopes=["read"],
             expires_delta=timedelta(seconds=-1),
         )
-        decoded = jwt_service.decode_token(token)
+        decoded = await jwt_service.decode_token(token)
         assert decoded is None, "Expired tokens should be rejected during decode"
 
-    def test_token_expires_in_the_future_is_valid(self, jwt_service):
+    async def test_token_expires_in_the_future_is_valid(self, jwt_service):
         token = jwt_service.create_access_token(
             user_id="u-valid",
             email="valid@example.com",
             scopes=["read"],
             expires_delta=timedelta(minutes=5),
         )
-        decoded = jwt_service.decode_token(token)
+        decoded = await jwt_service.decode_token(token)
         assert decoded is not None
 
-    def test_access_token_default_expiry_time(self, jwt_service):
+    async def test_access_token_default_expiry_time(self, jwt_service):
         token = jwt_service.create_access_token(
             user_id="u-def", email="def@example.com", scopes=["read"]
         )
-        decoded = jwt_service.decode_token(token)
+        decoded = await jwt_service.decode_token(token)
         assert decoded is not None
         delta = decoded.exp - datetime.now(timezone.utc)
         assert delta > timedelta(minutes=25)
@@ -252,27 +252,27 @@ class TestJWTIssuerValidation:
 class TestJWTJtiRevocation:
     """VAPT-013: Refresh and MFA-session tokens must carry jti for individual revocation."""
 
-    def test_refresh_token_has_jti(self, jwt_service):
+    async def test_refresh_token_has_jti(self, jwt_service):
         token = jwt_service.create_refresh_token(
             user_id="u-jti-rf", email="rf@test.com", scopes=["read"]
         )
-        decoded = jwt_service.decode_token(token)
+        decoded = await jwt_service.decode_token(token)
         assert decoded is not None
         assert decoded.jti is not None, "refresh token must have a jti"
         assert len(decoded.jti) == 36, "jti should be a UUID4 (36 chars)"
 
-    def test_mfa_session_token_has_jti(self, jwt_service):
+    async def test_mfa_session_token_has_jti(self, jwt_service):
         token = jwt_service.create_mfa_session_token(user_id="u-jti-mfa", email="mfa@test.com")
-        decoded = jwt_service.decode_token(token)
+        decoded = await jwt_service.decode_token(token)
         assert decoded is not None
         assert decoded.jti is not None, "MFA session token must have a jti"
         assert len(decoded.jti) == 36, "jti should be a UUID4 (36 chars)"
 
-    def test_access_token_has_jti(self, jwt_service):
+    async def test_access_token_has_jti(self, jwt_service):
         token = jwt_service.create_access_token(
             user_id="u-jti-at", email="at@test.com", scopes=["read"]
         )
-        decoded = jwt_service.decode_token(token)
+        decoded = await jwt_service.decode_token(token)
         assert decoded is not None
         assert decoded.jti is not None, "access token must have a jti"
 
@@ -287,14 +287,14 @@ class TestJWTJtiRevocation:
         token = jwt_service.create_refresh_token(
             user_id="u-jti-rf-rev", email="rf-rev@test.com", scopes=["read"]
         )
-        decoded = jwt_service.decode_token(token)
+        decoded = await jwt_service.decode_token(token)
         assert decoded is not None
         assert decoded.jti is not None
 
         await token_blacklist().revoke(decoded.jti, decoded.exp.timestamp())
-        assert token_blacklist().is_revoked(decoded.jti)
+        assert await token_blacklist().is_revoked(decoded.jti)
 
-        assert jwt_service.decode_token(token) is None
+        assert await jwt_service.decode_token(token) is None
 
     async def test_mfa_session_token_jti_revoked_rejected(self, jwt_service, test_settings):
         from authglow.services.auth.token_blacklist import (
@@ -307,11 +307,11 @@ class TestJWTJtiRevocation:
         token = jwt_service.create_mfa_session_token(
             user_id="u-jti-mfa-rev", email="mfa-rev@test.com"
         )
-        decoded = jwt_service.decode_token(token)
+        decoded = await jwt_service.decode_token(token)
         assert decoded is not None
         assert decoded.jti is not None
 
         await token_blacklist().revoke(decoded.jti, decoded.exp.timestamp())
-        assert token_blacklist().is_revoked(decoded.jti)
+        assert await token_blacklist().is_revoked(decoded.jti)
 
-        assert jwt_service.decode_token(token) is None
+        assert await jwt_service.decode_token(token) is None

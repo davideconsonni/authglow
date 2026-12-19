@@ -49,7 +49,7 @@ class TestDecodeTokenReadsAud:
         }
 
         with patch.object(svc, "_decode_token", return_value=payload):
-            token_data = svc.decode_token("fake-token")
+            token_data = asyncio.run(svc.decode_token("fake-token"))
             assert token_data is not None
             assert token_data.aud == "oidc-client-abc"
 
@@ -66,7 +66,7 @@ class TestDecodeTokenReadsAud:
         }
 
         with patch.object(svc, "_decode_token", return_value=payload):
-            token_data = svc.decode_token("fake-token")
+            token_data = asyncio.run(svc.decode_token("fake-token"))
             assert token_data is not None
             assert token_data.aud is None
 

@@ -1,8 +1,9 @@
 """Base class for storage-root JSON index repositories with a
 process-lifetime cache.
 
-The root-level indexes (``email_index.json``,
-``federated_identities.json``) are flat ``key -> user_id`` dicts read
+The root-level indexes (``federated_identities.json``; the email
+index moved to sharded files under ``email_index/`` for PERF-007) are
+flat ``key -> user_id`` dicts read
 on the login hot path. When each HTTP request constructed its own
 repository instance, the in-memory copy died with the request, so
 every upper-cache miss re-read and re-parsed the **whole** file —

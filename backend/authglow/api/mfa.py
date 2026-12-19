@@ -372,7 +372,7 @@ async def verify_mfa_login(
         raise HTTPException(status_code=401, detail="Session token required")
 
     # Decode session token
-    token_data = jwt_service.decode_token(session_token)
+    token_data = await jwt_service.decode_token(session_token)
     if not token_data or token_data.token_type != "mfa_session":
         raise HTTPException(status_code=401, detail="Invalid session token")
 

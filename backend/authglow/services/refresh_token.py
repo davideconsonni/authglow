@@ -32,6 +32,7 @@ from authglow.core.datetime import utcnow
 from authglow.core.executors import run_cpu_bound
 from authglow.models.refresh_token import RefreshToken
 from authglow.repositories.protocols import RefreshTokenRepository
+from authglow.repositories.uow import transactional
 from authglow.services.audit import AuditService
 from authglow.services.password import hash_password, verify_password_async
 
@@ -102,6 +103,7 @@ class RefreshTokenService:
     # CRUD + listing — persistence
     # ------------------------------------------------------------------
 
+    @transactional
     async def create_refresh_token(
         self,
         user_id: str,
@@ -140,8 +142,6 @@ class RefreshTokenService:
         )
 
         await self._repo.create(refresh_token)
-        await self._repo.add_to_id_index(refresh_token.token_id, refresh_token.token_lookup)
-        await self._repo.add_to_active_index(refresh_token.token_id)
 
         return refresh_token
 
@@ -178,6 +178,7 @@ class RefreshTokenService:
     # Rotation — guarded by named_lock + CAS retry
     # ------------------------------------------------------------------
 
+    @transactional
     async def validate_and_rotate(
         self,
         token: str,
@@ -267,7 +268,6 @@ class RefreshTokenService:
                     continue
 
                 await refresh_token_cache.delete(rt.token_lookup)
-                await self._repo.remove_from_active_index(rt.token_id)
                 return new_token, None
 
             return None, "Concurrent modification - please retry"
@@ -276,6 +276,7 @@ class RefreshTokenService:
     # Revocation — guarded by named_lock
     # ------------------------------------------------------------------
 
+    @transactional
     async def revoke_token(self, token: str, reason: Optional[str] = None) -> bool:
         """Revoke a specific refresh token."""
         rt = await self.get_refresh_token(token)
@@ -289,7 +290,6 @@ class RefreshTokenService:
 
             try:
                 await self._repo.update(rt)
-                await self._repo.remove_from_active_index(rt.token_id)
                 await refresh_token_cache.delete(rt.token_lookup)
 
                 from authglow.models.webhook_events import SESSION_REVOKED
@@ -303,6 +303,7 @@ class RefreshTokenService:
             except Exception:
                 return False
 
+    @transactional
     async def revoke_token_by_id(self, token_id: str, reason: Optional[str] = None) -> bool:
         """Revoke a refresh token by its database ID.
 
@@ -321,7 +322,6 @@ class RefreshTokenService:
 
             try:
                 await self._repo.update(rt)
-                await self._repo.remove_from_active_index(rt.token_id)
                 await refresh_token_cache.delete(rt.token_lookup)
 
                 from authglow.models.webhook_events import SESSION_REVOKED
@@ -335,6 +335,7 @@ class RefreshTokenService:
             except Exception:
                 return False
 
+    @transactional
     async def _revoke_token_family(
         self, token: RefreshToken, *, ip_address: Optional[str] = None
     ) -> int:
@@ -370,6 +371,7 @@ class RefreshTokenService:
         )
         return revoked_count
 
+    @transactional
     async def _revoke_descendants(self, token_id: str) -> int:
         """Recursively revoke a token and all its descendants."""
         revoked_count = 0
@@ -386,7 +388,6 @@ class RefreshTokenService:
                 rt_recheck.revoked_reason = "Token family revoked due to security violation"
 
                 await self._repo.update(rt_recheck)
-                await self._repo.remove_from_active_index(token_id)
                 await refresh_token_cache.delete(rt_recheck.token_lookup)
                 revoked_count += 1
 
@@ -395,6 +396,7 @@ class RefreshTokenService:
 
         return revoked_count
 
+    @transactional
     async def revoke_user_tokens(self, user_id: str, client_id: Optional[str] = None) -> int:
         """Revoke all refresh tokens for a user."""
         revoked = await self._repo.revoke_user_tokens(user_id=user_id, client_id=client_id)

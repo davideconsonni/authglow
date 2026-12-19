@@ -1,11 +1,11 @@
 """Unit tests for the File-backed email-index repository.
 
-Covers ``FileEmailIndexRepository``. The service-level behaviour
-(``UserStorage.create_user`` / ``update_email`` / ``delete_user``,
-which coordinate email index + user file under ``named_lock``) is
-exercised by the existing test suite (``test_storage.py``,
-``test_admin_users_phase2.py``, ``test_admin_pagination.py``,
-``test_concurrency.py``, etc.).
+Covers ``FileEmailIndexRepository`` (PERF-007 sharded layout).
+The service-level behaviour (``UserStorage.create_user`` /
+``update_email`` / ``delete_user``, which coordinate email index + user
+file under ``named_lock``) is exercised by the existing test suite
+(``test_storage.py``, ``test_admin_users_phase2.py``,
+``test_admin_pagination.py``, ``test_concurrency.py``, etc.).
 
 Each test class:
 
@@ -19,15 +19,46 @@ Conventions:
   Test fixtures pass lower-cased emails to match the service
   layer's invariant.
 * ``hash_index_key`` is exercised indirectly: after ``insert``,
-  the index file is JSON with the **HMAC-hashed** key, not the
+  the shard file is JSON with the **HMAC-hashed** key, not the
   plaintext email.
 """
+
+import json
+from pathlib import Path
+from typing import List
 
 from authglow.core.crypto import hash_index_key
 from authglow.repositories.file.email_index import (
     FileEmailIndexRepository,
 )
 from authglow.repositories.protocols import EmailIndexRepository
+
+
+def _emails_sharing_shard(count: int) -> List[str]:
+    """Return *count* emails whose HMAC keys share one shard prefix."""
+    groups: dict[str, List[str]] = {}
+    i = 0
+    while True:
+        email = f"user{i}@example.com"
+        prefix = hash_index_key(email)[:2]
+        bucket = groups.setdefault(prefix, [])
+        bucket.append(email)
+        if len(bucket) == count:
+            return bucket
+        i += 1
+
+
+def _emails_in_different_shards() -> tuple[str, str]:
+    """Return two emails whose HMAC keys land in different shards."""
+    first = "user0@example.com"
+    first_prefix = hash_index_key(first)[:2]
+    i = 1
+    while True:
+        candidate = f"user{i}@example.com"
+        if hash_index_key(candidate)[:2] != first_prefix:
+            return first, candidate
+        i += 1
+
 
 # ---------------------------------------------------------------------------
 # FileEmailIndexRepository
@@ -48,10 +79,10 @@ class TestFileEmailIndexRepository:
             assert hasattr(repo, method)
             assert callable(getattr(repo, method))
 
-    def test_index_lives_at_storage_root(self, test_settings):
+    def test_shard_dir_lives_at_storage_root(self, test_settings):
         repo = self._make_repo(test_settings)
-        # Pre-refactor layout: <storage>/email_index.json
-        assert repo._index_path() == f"{repo._storage_root}/email_index.json"
+        assert repo._shard_dir() == f"{repo._storage_root}/email_index"
+        assert repo._legacy_index_path() == f"{repo._storage_root}/email_index.json"
         # _storage_path was collapsed back to the root (no "./"
         # subdir prefix leaking into the path).
         assert repo._storage_path == repo._storage_root
@@ -74,18 +105,16 @@ class TestFileEmailIndexRepository:
         assert await repo.lookup("bob@example.com") == "user-new"
 
     async def test_index_uses_hmac_hashed_keys(self, test_settings):
-        """The on-disk file MUST use HMAC-hashed keys (never the
+        """The on-disk shard file MUST use HMAC-hashed keys (never the
         plaintext email). This is a security requirement."""
-        import json
-
         repo = self._make_repo(test_settings)
-        await repo.insert("plaintext@example.com", "user-1")
-        raw = repo._index_path()
-        # Read the file directly to verify the key is hashed
-        with open(raw, encoding="utf-8") as f:
+        email = "plaintext@example.com"
+        await repo.insert(email, "user-1")
+        shard_path = repo._shard_path(repo._shard_for_email(email))
+        with open(shard_path, encoding="utf-8") as f:
             data = json.load(f)
-        assert "plaintext@example.com" not in data
-        assert hash_index_key("plaintext@example.com") in data
+        assert email not in data
+        assert hash_index_key(email) in data
 
     async def test_lookup_is_case_sensitive_via_hash(self, test_settings):
         """The repository hashes whatever the caller passes. The
@@ -98,6 +127,48 @@ class TestFileEmailIndexRepository:
         await repo.insert("Carol@Example.com", "user-mixed")
         assert await repo.lookup("carol@example.com") == "user-lc"
         assert await repo.lookup("Carol@Example.com") == "user-mixed"
+
+    async def test_write_touches_only_target_shard(self, test_settings, monkeypatch):
+        repo = self._make_repo(test_settings)
+        first, second = _emails_in_different_shards()
+        await repo.insert(first, "user-1")
+
+        writes: List[str] = []
+        original = repo._write_shard
+
+        async def recording_write(shard, index):
+            writes.append(shard)
+            await original(shard, index)
+
+        monkeypatch.setattr(repo, "_write_shard", recording_write)
+        await repo.insert(second, "user-2")
+
+        assert writes == [repo._shard_for_email(second)]
+        first_data = json.loads(Path(repo._shard_path(repo._shard_for_email(first))).read_text())
+        second_data = json.loads(Path(repo._shard_path(repo._shard_for_email(second))).read_text())
+        assert first_data == {hash_index_key(first): "user-1"}
+        assert second_data == {hash_index_key(second): "user-2"}
+
+    async def test_lookup_loads_only_target_shard(self, test_settings, monkeypatch):
+        repo = self._make_repo(test_settings)
+        first, second = _emails_in_different_shards()
+        await repo.insert(first, "user-1")
+        await repo.insert(second, "user-2")
+
+        reads: List[str] = []
+        original = repo._read_shard
+
+        async def recording_read(shard):
+            reads.append(shard)
+            return await original(shard)
+
+        fresh_repo = self._make_repo(test_settings)
+        monkeypatch.setattr(fresh_repo, "_read_shard", recording_read)
+        assert await fresh_repo.lookup(first) == "user-1"
+        assert reads == [fresh_repo._shard_for_email(first)]
+        reads.clear()
+        assert await fresh_repo.lookup(second) == "user-2"
+        assert reads == [fresh_repo._shard_for_email(second)]
 
     # ----- remove -----
 
@@ -132,6 +203,18 @@ class TestFileEmailIndexRepository:
         snap2 = await repo.all()
         assert "injected" not in snap2
 
+    async def test_all_spans_multiple_shards(self, test_settings):
+        repo = self._make_repo(test_settings)
+        first, second = _emails_in_different_shards()
+        assert repo._shard_for_email(first) != repo._shard_for_email(second)
+        await repo.insert(first, "user-1")
+        await repo.insert(second, "user-2")
+        snap = await repo.all()
+        assert snap == {
+            hash_index_key(first): "user-1",
+            hash_index_key(second): "user-2",
+        }
+
     async def test_all_after_remove(self, test_settings):
         repo = self._make_repo(test_settings)
         await repo.insert("alice@example.com", "user-1")
@@ -145,20 +228,69 @@ class TestFileEmailIndexRepository:
     # ----- corrupt-JSON tolerance -----
 
     async def test_lookup_returns_none_on_corrupt_json(self, test_settings):
-        """The repository must tolerate a corrupt email index file
-        (return None for lookup) rather than raising — the
-        on-disk state is inherently racy in a file-based system.
-        """
+        """The repository must tolerate a corrupt shard file (return
+        None for lookup) rather than raising — the on-disk state is
+        inherently racy in a file-based system."""
         repo = self._make_repo(test_settings)
-        with open(repo._index_path(), "w", encoding="utf-8") as f:
-            f.write("not valid json {")
-        assert await repo.lookup("alice@example.com") is None
+        email = "alice@example.com"
+        path = repo._shard_path(repo._shard_for_email(email))
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        Path(path).write_text("not valid json {", encoding="utf-8")
+        assert await repo.lookup(email) is None
 
     async def test_all_returns_empty_on_corrupt_json(self, test_settings):
         repo = self._make_repo(test_settings)
-        with open(repo._index_path(), "w", encoding="utf-8") as f:
-            f.write("not valid json {")
+        email = "alice@example.com"
+        path = repo._shard_path(repo._shard_for_email(email))
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        Path(path).write_text("not valid json {", encoding="utf-8")
         assert await repo.all() == {}
+
+    # ----- legacy single-file migration -----
+
+    async def test_legacy_index_migrated_on_first_read(self, test_settings):
+        repo = self._make_repo(test_settings)
+        first, second = _emails_in_different_shards()
+        legacy = {
+            hash_index_key(first): "user-1",
+            hash_index_key(second): "user-2",
+        }
+        legacy_path = Path(repo._legacy_index_path())
+        legacy_path.write_text(json.dumps(legacy), encoding="utf-8")
+
+        assert await repo.lookup(first) == "user-1"
+
+        assert not legacy_path.exists()
+        assert await repo.lookup(second) == "user-2"
+        assert await repo.all() == legacy
+        for email in (first, second):
+            assert Path(repo._shard_path(repo._shard_for_email(email))).exists()
+
+    async def test_legacy_migration_merges_existing_shard(self, test_settings):
+        repo = self._make_repo(test_settings)
+        first, second, third = _emails_sharing_shard(3)
+        shard = repo._shard_for_email(first)
+        assert shard == repo._shard_for_email(second) == repo._shard_for_email(third)
+
+        shard_path = Path(repo._shard_path(shard))
+        shard_path.parent.mkdir(parents=True, exist_ok=True)
+        shard_path.write_text(json.dumps({hash_index_key(second): "user-2"}), encoding="utf-8")
+        Path(repo._legacy_index_path()).write_text(
+            json.dumps({hash_index_key(first): "user-1"}), encoding="utf-8"
+        )
+
+        assert await repo.all() == {
+            hash_index_key(first): "user-1",
+            hash_index_key(second): "user-2",
+        }
+        assert await repo.lookup(third) is None
+
+    async def test_corrupt_legacy_file_removed(self, test_settings):
+        repo = self._make_repo(test_settings)
+        legacy_path = Path(repo._legacy_index_path())
+        legacy_path.write_text("not valid json {", encoding="utf-8")
+        assert await repo.lookup("alice@example.com") is None
+        assert not legacy_path.exists()
 
 
 # ---------------------------------------------------------------------------
@@ -168,9 +300,9 @@ class TestFileEmailIndexRepository:
 
 class TestEmailIndexProcessCache:
     """The repository is shared process-wide through the dependency
-    factory and its parsed cache is served across requests. Reads hit
-    disk only on first load or when the staleness probe interval
-    has elapsed."""
+    factory and its parsed shard cache is served across requests.
+    Reads hit disk only on first load of a shard or when the staleness
+    probe interval has elapsed."""
 
     def _make_repo(self, test_settings) -> FileEmailIndexRepository:
         return FileEmailIndexRepository(settings=test_settings)
@@ -186,55 +318,55 @@ class TestEmailIndexProcessCache:
     def test_factory_isolates_by_storage_path(self, test_settings, tmp_path):
         from authglow.repositories.dependencies import get_email_index_repository
 
-        other = test_settings.model_copy(
-            update={"storage_path": str(tmp_path / "other-storage")}
-        )
-        assert (
-            get_email_index_repository(settings=test_settings)
-            is not get_email_index_repository(settings=other)
+        other = test_settings.model_copy(update={"storage_path": str(tmp_path / "other-storage")})
+        assert get_email_index_repository(settings=test_settings) is not get_email_index_repository(
+            settings=other
         )
 
     async def test_reads_do_not_touch_disk_within_interval(self, test_settings, monkeypatch):
         repo = self._make_repo(test_settings)
-        await repo.insert("alice@example.com", "user-1")
+        first, second = _emails_sharing_shard(2)
+        await repo.insert(first, "user-1")
+        # Discover the shard directory once so all() uses the cached set.
+        assert len(await repo.all()) == 1
 
         reads = []
-        original = repo._read_index
+        original = repo._read_shard
 
-        async def counting_read():
-            reads.append(1)
-            return await original()
+        async def counting_read(shard):
+            reads.append(shard)
+            return await original(shard)
 
-        monkeypatch.setattr(repo, "_read_index", counting_read)
-        assert await repo.lookup("alice@example.com") == "user-1"
-        assert await repo.lookup("nobody@example.com") is None
+        monkeypatch.setattr(repo, "_read_shard", counting_read)
+        assert await repo.lookup(first) == "user-1"
+        assert await repo.lookup(second) is None
         assert len(await repo.all()) == 1
-        assert reads == []  # every read served from the process cache
+        assert reads == []
 
     async def test_probe_picks_up_foreign_write(self, test_settings):
-        import json
         from datetime import timedelta
 
         from authglow.core.datetime import utcnow
 
         repo = self._make_repo(test_settings)
-        await repo.insert("alice@example.com", "user-1")
+        first, second = _emails_sharing_shard(2)
+        shard = repo._shard_for_email(first)
+        await repo.insert(first, "user-1")
+        # Warm the shard cache with the "second email absent" state.
+        assert await repo.lookup(second) is None
 
-        # Another replica appends a mapping straight to the shared file.
-        path = repo._index_path()
-        with open(path, encoding="utf-8") as f:
-            data = json.load(f)
-        data[hash_index_key("bob@example.com")] = "user-2"
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(data, f)
+        shard_path = Path(repo._shard_path(shard))
+        data = json.loads(shard_path.read_text(encoding="utf-8"))
+        data[hash_index_key(second)] = "user-2"
+        shard_path.write_text(json.dumps(data), encoding="utf-8")
 
         # Invisible while the cache is fresh...
-        assert await repo.lookup("bob@example.com") is None
+        assert await repo.lookup(second) is None
 
-        # ...the next read after the interval re-loads from disk.
-        repo._last_probe = utcnow() - timedelta(seconds=61)
-        assert await repo.lookup("bob@example.com") == "user-2"
-        assert await repo.lookup("alice@example.com") == "user-1"
+        # ...the next read after the interval re-loads that shard.
+        repo._shard_probed_at[shard] = utcnow() - timedelta(seconds=61)
+        assert await repo.lookup(second) == "user-2"
+        assert await repo.lookup(first) == "user-1"
 
     async def test_probe_disabled_by_zero_interval(self, test_settings):
         import json
@@ -244,18 +376,19 @@ class TestEmailIndexProcessCache:
 
         settings = test_settings.model_copy(update={"storage_index_refresh_seconds": 0})
         repo = FileEmailIndexRepository(settings=settings)
-        await repo.insert("alice@example.com", "user-1")
+        first, second = _emails_sharing_shard(2)
+        shard = repo._shard_for_email(first)
+        await repo.insert(first, "user-1")
+        assert await repo.lookup(second) is None
 
-        path = repo._index_path()
-        with open(path, encoding="utf-8") as f:
-            data = json.load(f)
-        data[hash_index_key("bob@example.com")] = "user-2"
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(data, f)
+        shard_path = Path(repo._shard_path(shard))
+        data = json.loads(shard_path.read_text(encoding="utf-8"))
+        data[hash_index_key(second)] = "user-2"
+        shard_path.write_text(json.dumps(data), encoding="utf-8")
 
-        repo._last_probe = utcnow() - timedelta(days=1)
-        assert await repo.lookup("bob@example.com") is None
-        assert await repo.lookup("alice@example.com") == "user-1"
+        repo._shard_probed_at[shard] = utcnow() - timedelta(days=1)
+        assert await repo.lookup(second) is None
+        assert await repo.lookup(first) == "user-1"
 
     async def test_probe_failure_keeps_serving_cache(self, test_settings, monkeypatch):
         from datetime import timedelta
@@ -263,43 +396,43 @@ class TestEmailIndexProcessCache:
         from authglow.core.datetime import utcnow
 
         repo = self._make_repo(test_settings)
-        await repo.insert("alice@example.com", "user-1")
+        email = "alice@example.com"
+        shard = repo._shard_for_email(email)
+        await repo.insert(email, "user-1")
 
-        async def broken_read():
+        async def broken_read(target_shard):
             raise OSError("storage unavailable")
 
-        monkeypatch.setattr(repo, "_read_index", broken_read)
-        repo._last_probe = utcnow() - timedelta(seconds=61)
+        monkeypatch.setattr(repo, "_read_shard", broken_read)
+        repo._shard_probed_at[shard] = utcnow() - timedelta(seconds=61)
         # The probe swallows the failure; reads keep being served from
         # the (possibly stale) cache.
-        assert await repo.lookup("alice@example.com") == "user-1"
+        assert await repo.lookup(email) == "user-1"
 
     async def test_write_merges_foreign_entries(self, test_settings):
-        """Read-modify-write starts from disk: a signup performed by
-        another replica is merged, never clobbered."""
-        import json
-
+        """Read-modify-write starts from the on-disk shard: a signup
+        performed by another replica on the same shard is merged, never
+        clobbered."""
         repo = self._make_repo(test_settings)
-        await repo.insert("alice@example.com", "user-1")
+        first, second, third = _emails_sharing_shard(3)
+        shard = repo._shard_for_email(first)
+        await repo.insert(first, "user-1")
 
-        path = repo._index_path()
-        with open(path, encoding="utf-8") as f:
-            data = json.load(f)
-        data[hash_index_key("bob@example.com")] = "user-2"
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(data, f)
+        shard_path = Path(repo._shard_path(shard))
+        data = json.loads(shard_path.read_text(encoding="utf-8"))
+        data[hash_index_key(second)] = "user-2"
+        shard_path.write_text(json.dumps(data), encoding="utf-8")
 
-        await repo.insert("carol@example.com", "user-3")
+        await repo.insert(third, "user-3")
 
-        with open(path, encoding="utf-8") as f:
-            final = json.load(f)
+        final = json.loads(shard_path.read_text(encoding="utf-8"))
         assert final == {
-            hash_index_key("alice@example.com"): "user-1",
-            hash_index_key("bob@example.com"): "user-2",
-            hash_index_key("carol@example.com"): "user-3",
+            hash_index_key(first): "user-1",
+            hash_index_key(second): "user-2",
+            hash_index_key(third): "user-3",
         }
         # The shared cache reflects the merged state as well.
-        assert await repo.lookup("bob@example.com") == "user-2"
+        assert await repo.lookup(second) == "user-2"
 
 
 # ---------------------------------------------------------------------------

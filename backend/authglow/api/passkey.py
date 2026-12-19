@@ -85,7 +85,7 @@ async def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Not authenticated",
         )
-    token_data = jwt_service.decode_token(token)
+    token_data = await jwt_service.decode_token(token)
 
     if not token_data or token_data.token_type != "access":
         raise HTTPException(
