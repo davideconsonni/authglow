@@ -69,4 +69,4 @@ Before finishing, read `.claude/skills/pr/SKILL.md` and write the pull request b
 - `## Evidence`
 - `## Merge Danger`
 
-Keep it concise and review-oriented: use the smallest useful visual (diff sketch, tree, call flow, etc.) for Summary, concrete before/after evidence from checks you actually ran, and an honest Door / Blast Radius call. Do not include the `Closes #N` line, raw logs, or commit the summary file; the workflow adds the closing link and deterministic metadata.
+Keep it concise and review-oriented: use the smallest useful visual (diff sketch, tree, call flow, etc.) for Summary, concrete before/after evidence from checks you actually ran, and an honest Door / Blast Radius call. Do not include the `Closes #N` line, the original issue spec (`## Issue`), changed-files/commit lists, or raw logs; the workflow prepends the issue spec and appends deterministic verification metadata. Do not commit the summary file.

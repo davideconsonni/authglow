@@ -138,7 +138,16 @@ jobs:
           gh issue view "$ISSUE_NUMBER" --json number,title,body,labels,comments \
             --jq '"# Issue #\(.number): \(.title)\n\n\(.body // "")\n\n## Labels\n" + ([.labels[].name] | join(", ")) + "\n\n## Comments\n" + ([.comments[] | "- " + (.body // "")] | join("\n"))' \
             > /tmp/factory/issue.md
-          wc -c /tmp/factory/issue.md
+          {
+            gh issue view "$ISSUE_NUMBER" --json number,title,body \
+              --jq '"## Issue\n**#\(.number) — \(.title)**\n\n\(.body // "")"'
+            comments=$(gh issue view "$ISSUE_NUMBER" --json comments \
+              --jq '[.comments[] | select(.author.login != "github-actions") | "- " + (.body // "")] | join("\n")')
+            if [ -n "$comments" ]; then
+              printf '\n\n### Issue comments\n\n%s\n' "$comments"
+            fi
+          } > /tmp/factory/issue-spec.md
+          wc -c /tmp/factory/issue.md /tmp/factory/issue-spec.md
 
       - name: Sign in to OpenCode
         env:
@@ -272,18 +281,31 @@ jobs:
           git diff --name-only "origin/${BASE_REF}...HEAD" > /tmp/factory/changed-files.txt
           echo "Changed files:"
           cat /tmp/factory/changed-files.txt
+          : > /tmp/factory/verification.md
 
-          (cd backend && python scripts/affected_tests.py --base "origin/${BASE_REF}" --run)
-
-          if grep -q '^frontend/' /tmp/factory/changed-files.txt; then
-            (cd frontend && npm run typecheck && npm run lint)
-            mapfile -t frontend_src < <(grep '^frontend/src/' /tmp/factory/changed-files.txt | sed 's#^frontend/##' || true)
-            if [ "${#frontend_src[@]}" -gt 0 ]; then
-              (cd frontend && npx vitest related --run --passWithNoTests "${frontend_src[@]}")
-            fi
+          (cd backend && python scripts/affected_tests.py --base "origin/${BASE_REF}" --run) 2>&1 \
+            | tee /tmp/factory/verify-backend.log
+          backend_summary="$(grep -E 'passed|failed|error' /tmp/factory/verify-backend.log | tail -n 1 || true)"
+          echo "- Backend affected tests: passed — \`cd backend && python scripts/affected_tests.py --base origin/${BASE_REF} --run\`" >> /tmp/factory/verification.md
+          if [ -n "$backend_summary" ]; then
+            printf '  - Result: %s\n' "$backend_summary" >> /tmp/factory/verification.md
           fi
 
-          python backend/scripts/check_docs.py
+          if grep -q '^frontend/' /tmp/factory/changed-files.txt; then
+            (cd frontend && npm run typecheck && npm run lint) 2>&1 \
+              | tee /tmp/factory/verify-frontend.log
+            mapfile -t frontend_src < <(grep '^frontend/src/' /tmp/factory/changed-files.txt | sed 's#^frontend/##' || true)
+            if [ "${#frontend_src[@]}" -gt 0 ]; then
+              (cd frontend && npx vitest related --run --passWithNoTests "${frontend_src[@]}") 2>&1 \
+                | tee -a /tmp/factory/verify-frontend.log
+            fi
+            echo "- Frontend checks: passed — \`cd frontend\` typecheck, lint, related Vitest tests" >> /tmp/factory/verification.md
+          else
+            echo "- Frontend checks: not applicable (no frontend files changed)" >> /tmp/factory/verification.md
+          fi
+
+          python backend/scripts/check_docs.py 2>&1 | tee /tmp/factory/verify-docs.log
+          echo "- Documentation drift check: passed — \`python backend/scripts/check_docs.py\`" >> /tmp/factory/verification.md
 
       - name: Push branch and open pull request
         id: open_pr
@@ -300,6 +322,11 @@ jobs:
           {
             echo "Closes #${ISSUE_NUMBER}"
             echo
+            if [ -s /tmp/factory/issue-spec.md ]; then
+              cat /tmp/factory/issue-spec.md
+              echo
+              echo
+            fi
             if [ -s /tmp/factory/pr-body.md ] \
               && grep -qE '^##[[:space:]]+Summary[[:space:]]*$' /tmp/factory/pr-body.md \
               && grep -qE '^##[[:space:]]+Evidence[[:space:]]*$' /tmp/factory/pr-body.md \
@@ -334,16 +361,20 @@ jobs:
             echo
             git diff --name-only "origin/${BASE_REF}...HEAD" | sed 's/^/- /'
             echo
-            echo "### Verification"
+            git diff --shortstat "origin/${BASE_REF}...HEAD" | sed 's/^/Diff: /'
             echo
-            echo "- Backend affected tests: passed"
-            if [ -s /tmp/factory/changed-files.txt ] && grep -q '^frontend/' /tmp/factory/changed-files.txt; then
-              echo "- Frontend typecheck, lint and related Vitest tests: passed"
+            echo "### Commits"
+            echo
+            git log --reverse --oneline "origin/${BASE_REF}..HEAD" | sed 's/^/- /'
+            echo
+            echo "### Verification (workflow)"
+            echo
+            if [ -s /tmp/factory/verification.md ]; then
+              cat /tmp/factory/verification.md
             fi
-            echo "- Documentation drift check: passed"
             echo "- Workflow run: ${RUN_URL}"
             echo
-            echo "<sub>Generated by the \`factory\` workflow. Review the code diff before merging.</sub>"
+            echo "<sub>Generated by the \`factory\` workflow. The Issue section is verbatim from GitHub; agent sections follow the \`pr\` skill.</sub>"
           } > /tmp/factory/final-pr-body.md
           pr_url="$(gh pr create --base "$BASE_REF" --head "$BRANCH" --title "Implement #${ISSUE_NUMBER}: ${title}" --body-file /tmp/factory/final-pr-body.md)"
           gh issue comment "$ISSUE_NUMBER" --body "Factory: PR aperta → ${pr_url}"
