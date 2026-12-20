@@ -56,3 +56,13 @@ End with a concise summary containing:
 - what changed and why (list the main files);
 - which checks/tests you ran and their results;
 - any remaining limitation or follow-up the reviewer should know.
+
+## Pull request body
+
+Before finishing, read `.claude/skills/pr/SKILL.md` and write the pull request body to `/tmp/factory/pr-body.md` following that skill's format. It must contain the three top-level sections:
+
+- `## Summary`
+- `## Evidence`
+- `## Merge Danger`
+
+Keep it concise and review-oriented: use the smallest useful visual (diff sketch, tree, call flow, etc.) for Summary, concrete before/after evidence from checks you actually ran, and an honest Door / Blast Radius call. Do not include the `Closes #N` line, raw logs, or commit the summary file; the workflow adds the closing link and deterministic metadata.
