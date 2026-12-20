@@ -10,6 +10,7 @@ boundary so no disk is touched.
 """
 
 import asyncio
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -327,6 +328,42 @@ class TestUserRoleEndpoints:
         assert out.role_name == "support"
         assert out.user_email == "user@example.com"
         audit.log_event.assert_awaited_once()
+
+    def test_assign_role_normalises_date_only_expires_at_to_utc(self):
+        from authglow.api import rbac as rbac_api
+
+        user = _user()
+        role = Role(name="support", permissions=[])
+        captured: dict[str, UserRole] = {}
+
+        async def _capture_assignment(user_role: UserRole) -> UserRole:
+            captured["assignment"] = user_role
+            return user_role
+
+        svc = _mock_rbac()
+        svc.get_role = AsyncMock(return_value=role)
+        svc.assign_role_to_user = AsyncMock(side_effect=_capture_assignment)
+        audit = AsyncMock()
+        with (
+            patch.object(rbac_api, "RBACService", return_value=svc),
+            patch.object(rbac_api, "UserStorage", return_value=_mock_storage(user)),
+        ):
+            out = _run(
+                rbac_api.assign_role_to_user(
+                    AssignRoleRequest(
+                        user_id="u-1", role_id="rid-1", expires_at="2030-01-01"
+                    ),
+                    current_user_id="admin",
+                    audit_service=audit,
+                )
+            )
+
+        expected = datetime(2030, 1, 1, tzinfo=timezone.utc)
+        assignment = captured["assignment"]
+        assert assignment.expires_at is not None
+        assert assignment.expires_at.utcoffset() == timedelta(0)
+        assert assignment.expires_at == expected
+        assert out.expires_at == expected
 
     def test_assign_role_user_not_found(self):
         from authglow.api import rbac as rbac_api

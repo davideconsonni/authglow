@@ -11,6 +11,7 @@ non-Administrator roles:
 """
 
 import asyncio
+from datetime import datetime, timezone
 
 import pytest
 from fastapi import FastAPI
@@ -211,3 +212,35 @@ class TestAdministratorKeepsFullAccess:
         assert client.get("/api/admin/users/search?q=boss").status_code == 200
         assert client.get("/api/admin/settings").status_code == 200
         assert client.get("/api/rbac/roles").status_code == 200
+
+
+class TestRoleAssignmentExpiration:
+    """Role assignments sent with a date-only expiry store a UTC instant."""
+
+    def test_assign_date_only_expires_at_stores_utc_aware(
+        self, admin_test_app, rbac_service
+    ):
+        client = admin_test_app(
+            "manager-1", "manager@test.com", {"manager": ["roles.manage"]}
+        )
+        role_resp = client.post(
+            "/api/rbac/roles",
+            json={"name": "support", "description": "", "permissions": []},
+        )
+        assert role_resp.status_code == 201, role_resp.text
+        role_id = role_resp.json()["role_id"]
+
+        resp = client.post(
+            "/api/rbac/user-roles",
+            json={
+                "user_id": "manager-1",
+                "role_id": role_id,
+                "expires_at": "2030-01-01",
+            },
+        )
+        assert resp.status_code == 201, resp.text
+        assert resp.json()["expires_at"] == "2030-01-01T00:00:00Z"
+
+        roles = asyncio.run(rbac_service.get_user_roles("manager-1"))
+        assigned = next(ur for ur in roles if ur.role_id == role_id)
+        assert assigned.expires_at == datetime(2030, 1, 1, tzinfo=timezone.utc)

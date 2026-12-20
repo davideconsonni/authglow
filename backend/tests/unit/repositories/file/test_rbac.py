@@ -14,9 +14,12 @@ Each test class:
 * validates Protocol conformance via ``isinstance(repo, <Protocol>)``.
 """
 
-from datetime import timedelta
+import json
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
+
+import pytest
 
 from authglow.core.datetime import utcnow
 from authglow.models.rbac import Permission, Role, UserRole
@@ -62,6 +65,31 @@ def _make_user_role(
             utcnow() + timedelta(days=expires_in_days) if expires_in_days is not None else None
         ),
     )
+
+
+def _write_persisted_assignment(
+    repo: FileUserRoleRepository,
+    assignment_id: str,
+    *,
+    user_id: str = "user-legacy",
+    role_id: str = "role-legacy",
+    expires_at: str,
+) -> Path:
+    path = Path(repo._path_for(assignment_id))
+    path.write_text(
+        json.dumps(
+            {
+                "assignment_id": assignment_id,
+                "user_id": user_id,
+                "role_id": role_id,
+                "assigned_by": "admin-1",
+                "assigned_at": "2025-12-01T00:00:00",
+                "expires_at": expires_at,
+            }
+        ),
+        encoding="utf-8",
+    )
+    return path
 
 
 # ---------------------------------------------------------------------------
@@ -261,6 +289,28 @@ class TestFileUserRoleRepository:
         repo = self._make_repo(test_settings)
         assert await repo.get_by_id("nope") is None
 
+    async def test_assign_date_only_expires_at_persists_utc_aware(self, test_settings):
+        repo = self._make_repo(test_settings)
+        ur = UserRole(
+            user_id="u-date",
+            role_id="r-date",
+            assigned_by="admin-1",
+            expires_at="2030-01-01",
+        )
+        await repo.assign(ur)
+        stored = json.loads(Path(repo._path_for(ur.assignment_id)).read_text(encoding="utf-8"))
+        assert stored["expires_at"] == "2030-01-01T00:00:00Z"
+        loaded = await repo.get_by_id(ur.assignment_id)
+        assert loaded is not None
+        assert loaded.expires_at == datetime(2030, 1, 1, tzinfo=timezone.utc)
+
+    async def test_get_by_id_reads_persisted_naive_expires_at_as_utc(self, test_settings):
+        repo = self._make_repo(test_settings)
+        _write_persisted_assignment(repo, "legacy-read", expires_at="2026-01-01T00:00:00")
+        loaded = await repo.get_by_id("legacy-read")
+        assert loaded is not None
+        assert loaded.expires_at == datetime(2026, 1, 1, tzinfo=timezone.utc)
+
     async def test_remove_removes(self, test_settings):
         repo = self._make_repo(test_settings)
         ur = _make_user_role()
@@ -325,6 +375,71 @@ class TestFileUserRoleRepository:
         await repo.assign(ur)
         result = await repo.list_for_user("u-noex")
         assert len(result) == 1
+
+    async def test_list_for_user_treats_persisted_naive_2026_01_01_as_expired(self, test_settings):
+        repo = self._make_repo(test_settings)
+        path = _write_persisted_assignment(
+            repo, "legacy-naive", expires_at="2026-01-01T00:00:00"
+        )
+        result = await repo.list_for_user("user-legacy")
+        assert result == []
+        assert not path.exists()
+
+    async def test_list_for_user_treats_persisted_non_utc_aware_expiration_as_expired(
+        self, test_settings
+    ):
+        repo = self._make_repo(test_settings)
+        path = _write_persisted_assignment(
+            repo, "legacy-offset", expires_at="2026-01-01T05:00:00+05:00"
+        )
+        result = await repo.list_for_user("user-legacy")
+        assert result == []
+        assert not path.exists()
+
+    async def test_list_for_user_keeps_future_naive_expires_at_as_utc(self, test_settings):
+        repo = self._make_repo(test_settings)
+        _write_persisted_assignment(repo, "legacy-future", expires_at="2099-01-01T00:00:00")
+        result = await repo.list_for_user("user-legacy")
+        assert len(result) == 1
+        assert result[0].expires_at == datetime(2099, 1, 1, tzinfo=timezone.utc)
+
+    @pytest.mark.parametrize(
+        ("expires_at", "expected_count"),
+        [
+            ("2026-01-01T00:00:00", 0),
+            ("2026-01-01T05:00:00+05:00", 0),
+            ("2099-01-01T00:00:00", 1),
+            ("2099-01-01T05:00:00+05:00", 1),
+        ],
+    )
+    async def test_list_all_handles_naive_and_non_utc_aware_expirations(
+        self, test_settings, expires_at, expected_count
+    ):
+        repo = self._make_repo(test_settings)
+        path = _write_persisted_assignment(repo, "all-1", expires_at=expires_at)
+        result = await repo.list_all()
+        assert len(result) == expected_count
+        assert path.exists() is (expected_count == 1)
+
+    @pytest.mark.parametrize(
+        ("expires_at", "expected_found"),
+        [
+            ("2026-01-01T00:00:00", False),
+            ("2026-01-01T05:00:00+05:00", False),
+            ("2099-01-01T00:00:00", True),
+            ("2099-01-01T05:00:00+05:00", True),
+        ],
+    )
+    async def test_find_assignment_handles_naive_and_non_utc_aware_expirations(
+        self, test_settings, expires_at, expected_found
+    ):
+        repo = self._make_repo(test_settings)
+        path = _write_persisted_assignment(
+            repo, "find-1", user_id="u-find", role_id="r-find", expires_at=expires_at
+        )
+        found = await repo.find_assignment("u-find", "r-find")
+        assert (found is not None) is expected_found
+        assert path.exists() is expected_found
 
 
 # ---------------------------------------------------------------------------
