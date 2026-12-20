@@ -44,10 +44,10 @@ jobs:
             ''|*[!0-9]*) echo "Invalid issue number: $ISSUE_NUMBER"; exit 1 ;;
           esac
 
-          permission=$(gh api "repos/${GITHUB_REPOSITORY}/collaborators/${ACTOR}/permission" --jq .permission 2>/dev/null || true)
-          case "$permission" in
-            admin|write|maintain|triage) echo "Actor ${ACTOR} has permission: ${permission}" ;;
-            *) echo "Actor ${ACTOR} is not allowed to trigger factory (permission: ${permission:-none})"; exit 1 ;;
+          role=$(gh api "repos/${GITHUB_REPOSITORY}/collaborators/${ACTOR}/permission" --jq .role_name 2>/dev/null || true)
+          case "$role" in
+            admin|write) echo "Actor ${ACTOR} has role: ${role}" ;;
+            *) echo "Actor ${ACTOR} is not allowed to trigger factory (role: ${role:-none})"; exit 1 ;;
           esac
 
           # A retry clears previous triage/failure markers.
