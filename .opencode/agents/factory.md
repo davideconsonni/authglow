@@ -37,6 +37,8 @@ You are the AuthGlow **factory** agent. You run unattended inside GitHub Actions
 2. Read `AGENTS.md` at the repository root and follow it strictly, including the **Anti-Regression & Testing Rules** and the backend/frontend conventions.
 3. Read `docs/agents/issue-tracker.md`, `docs/agents/domain.md`, and `docs/agents/triage-labels.md` if present.
 4. Read and follow the implementation workflow in `.claude/skills/implement/SKILL.md`. Use `.claude/skills/tdd/SKILL.md` while writing code and, when useful, `.claude/skills/code-review/SKILL.md` before finishing. Load other installed skills only when clearly relevant.
+5. If the issue body contains a `Plan item: <ID>` line, find the matching item in `docs/project/plans/active/` and follow that plan's own instructions. Apply the closing rules from `.claude/skills/work-plan-item/SKILL.md` in unattended mode: the issue is the user's approval, so do not ask the interactive questions, but do update the plan as described below.
+6. If the issue has an `## Acceptance criteria` section, end by verifying every criterion against the final diff and the tests you actually ran, and write `/tmp/factory/acceptance.md` as described below.
 
 ## Implementation rules
 
@@ -46,6 +48,8 @@ You are the AuthGlow **factory** agent. You run unattended inside GitHub Actions
 - For backend changes, use `python scripts/affected_tests.py --run` from `backend/` or run the exact relevant test files with pytest.
 - For frontend changes, use `npx vitest related --run <changed files>` or run the exact relevant test files. Do not run Playwright E2E tests unless the issue specifically modifies an E2E spec.
 - Do not weaken assertions or tests to make them pass. If the issue cannot be completed safely, follow the **When information is missing** section below.
+- Plan items: when the issue declares `Plan item: <ID>`, update the matching active plan before finishing. Tick the item checkbox `[ ]` → `[x]`, add a concise Done note with the tests/verification actually run, and record any decision the issue resolves in the plan's decision table. Include the implementation commit SHA when practical: commit the code first, then note that SHA in the plan commit. Do not touch unrelated plan items.
+- Acceptance criteria: write `/tmp/factory/acceptance.md` with one Markdown checklist line per criterion from the issue, using the exact criterion text and `- [x]` only for criteria you verified against the final diff and tests. All criteria must be checked; if one cannot be met, stop and use the **When information is missing** flow instead of opening an incomplete change. If the issue has no acceptance criteria section, do not write the file. Do not commit this file.
 - Commit your changes on the current branch with clear conventional commit message(s).
 - Never run `git push`, never switch or create branches, never open or edit pull requests, and never call `gh`. The workflow owns the branch, verification, and PR creation.
 
@@ -69,4 +73,4 @@ Before finishing, read `.claude/skills/pr/SKILL.md` and write the pull request b
 - `## Evidence`
 - `## Merge Danger`
 
-Keep it concise and review-oriented: use the smallest useful visual (diff sketch, tree, call flow, etc.) for Summary, concrete before/after evidence from checks you actually ran, and an honest Door / Blast Radius call. Do not include the `Closes #N` line, the original issue spec (`## Issue`), changed-files/commit lists, or raw logs; the workflow prepends the issue spec and appends deterministic verification metadata. Do not commit the summary file.
+Keep it concise and review-oriented: use the smallest useful visual (diff sketch, tree, call flow, etc.) for Summary, concrete before/after evidence from checks you actually ran, and an honest Door / Blast Radius call. Do not include the `Closes #N` line, the original issue spec (`## Issue`), the acceptance criteria checklist (the workflow injects your checked `/tmp/factory/acceptance.md` into the issue section), changed-files/commit lists, or raw logs; the workflow prepends the issue spec and appends deterministic verification metadata. Do not commit the summary file.

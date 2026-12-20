@@ -7,6 +7,7 @@
 
 ### Changed
 - Backend dependencies regenerated from `requirements.in` for Linux x86_64 with wheels only: FastAPI 0.165.2, uvicorn 0.56, httpx 0.29, pydantic 2.14.4, bcrypt 5.1, redis 8.2 and cachetools 8, with the documented `starlette<1.8.0` and `wrapt<1.17` caps kept.
+- Factory workflow: plan-derived issues carry `Plan item: <ID>`; the factory agent updates the matching active plan checkbox and Done note, and the PR body shows the verified acceptance criteria checked instead of the original unchecked issue list.
 - Frontend dependencies bumped (`jest-dom` 8, `jsdom` 31 and minor/patch updates). `typescript` stays at 6.0.3 because the `typescript-eslint` peer range is `<6.1.0`.
 
 ### Fixed

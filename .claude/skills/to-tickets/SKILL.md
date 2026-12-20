@@ -103,3 +103,5 @@ The end-to-end behaviour this ticket makes work, from the user's perspective, no
 </issue-template>
 
 In either form, avoid specific file paths or code snippets: they go stale fast. Exception: if a prototype produced a snippet that encodes a decision more precisely than prose can (state machine, reducer, schema, type shape), inline it and note briefly that it came from a prototype. Trim to the decision-rich parts, not a working demo, just the important bits.
+
+When a ticket derives from an item in a project plan (e.g. `RBAC-01`, `PG-08`, `PERF-005`), add a `Plan item: <ID>` line at the top of the issue body so the factory agent can locate the active plan and update its checkbox and Done note when the work lands.
