@@ -16,6 +16,9 @@ permissions:
   issues: write
   pull-requests: write
 
+env:
+  GH_REPO: ${{ github.repository }}
+
 concurrency:
   group: factory-issue-${{ github.event.issue.number || inputs.issue_number }}
   cancel-in-progress: false
