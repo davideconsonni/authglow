@@ -23,6 +23,7 @@ Business logic (``initialize_defaults``, ``user_has_permission``,
 ``update_role``) stays in the service.
 """
 
+from datetime import datetime, timezone
 from typing import List, Optional
 
 from authglow.core.datetime import utcnow
@@ -33,6 +34,24 @@ from authglow.repositories.protocols import (
     RoleRepository,
     UserRoleRepository,
 )
+
+
+def _as_utc(value: datetime) -> datetime:
+    """Return *value* as a UTC-aware datetime.
+
+    Naive timestamps (legacy role-assignment documents) are interpreted
+    as UTC so they compare safely against :func:`utcnow`.
+    """
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def _is_expired(expires_at: Optional[datetime], now: datetime) -> bool:
+    """Return ``True`` when *expires_at* is set and in the past."""
+    if expires_at is None:
+        return False
+    return _as_utc(expires_at) < now
 
 
 class FilePermissionRepository(BaseFileRepository, PermissionRepository):
@@ -237,7 +256,7 @@ class FileUserRoleRepository(BaseFileRepository, UserRoleRepository):
                 continue
             if ur.user_id != user_id:
                 continue
-            if ur.expires_at and ur.expires_at < now:
+            if _is_expired(ur.expires_at, now):
                 # Auto-delete expired assignment
                 await self._delete(file_path)
                 continue
@@ -263,7 +282,7 @@ class FileUserRoleRepository(BaseFileRepository, UserRoleRepository):
                 ur = UserRole(**data)
             except (ValueError, TypeError):
                 continue
-            if ur.expires_at and ur.expires_at < now:
+            if _is_expired(ur.expires_at, now):
                 await self._delete(file_path)
                 continue
             assignments.append(ur)
@@ -284,7 +303,7 @@ class FileUserRoleRepository(BaseFileRepository, UserRoleRepository):
             except (ValueError, TypeError):
                 continue
             if ur.user_id == user_id and ur.role_id == role_id:
-                if ur.expires_at and ur.expires_at < now:
+                if _is_expired(ur.expires_at, now):
                     await self._delete(file_path)
                     continue
                 return ur
