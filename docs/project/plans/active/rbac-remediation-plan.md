@@ -55,7 +55,7 @@ Cross-cutting rules:
 
 ## Wave 1 — Unblock (no decision required)
 
-### [ ] RBAC-01 — Normalise `expires_at` to UTC
+### [x] RBAC-01 — Normalise `expires_at` to UTC ✅ e9b458d
 - **Review finding**: R1 (Blocker).
 - **Goal**: remove the `TypeError` that breaks every authorized request for a user
   holding an expiring role assignment.
@@ -79,6 +79,17 @@ Cross-cutting rules:
 - **Done when**: the review repro (`ur.expires_at < utcnow()` with a naive value)
   no longer raises, and a previously poisoned file becomes readable again.
 - **Risk**: low; only the meaning of a date-only input is at stake (D4).
+- **Done** (e9b458d): naive `expires_at` is interpreted as UTC in the
+  `UserRole` and `AssignRoleRequest` validators and in every user-role
+  repository read path (`list_for_user`, `list_all`, `find_assignment`);
+  the admin UI sends end-of-day UTC ISO (`2030-01-01T23:59:59.999Z`).
+  Verified: `pytest` on `tests/unit/repositories/file/test_rbac.py`,
+  `tests/unit/test_rbac_api.py`, `tests/unit/test_rbac.py`,
+  `tests/integration/test_permission_enforcement.py` (142 passed);
+  `npm test -- src/pages/admin/AdminRbacPage.test.tsx` (27 passed);
+  `ruff check` and `ruff format --check` clean on touched modules;
+  `mypy` clean on the RBAC modules (pre-existing `core/async_io.py` errors
+  unchanged).
 
 ### [x] RBAC-02 — `ruff format` the RBAC modules ✅ a5d762b
 - **Review finding**: R11.
@@ -258,7 +269,7 @@ Cross-cutting rules:
 | D1 | May a `roles.manage` holder grant the `Authglow Administrator` role? | No — RBAC-04 returns 403 unless already an Administrator | RBAC-04, RBAC-12 |
 | D2 | Handle R2/OA-505 now, or accept the risk? | Now — the surface is admin-only and the change is small | RBAC-07 |
 | D3 | Does suspension revoke live sessions? | Yes — RBAC-03 step 2 | RBAC-03 |
-| D4 | `type="date"` `expires_at`: midnight UTC or end of day UTC? | End of day UTC, computed in the frontend, sent as ISO | RBAC-01 |
+| D4 | `type="date"` `expires_at`: midnight UTC or end of day UTC? | **Decided (2026-12-20): end of day UTC** — admin UI sends `YYYY-MM-DDT23:59:59.999Z`; backend normalises naive values to UTC | RBAC-01 ✅ |
 
 ## Non-goals
 
