@@ -1,0 +1,214 @@
+name: Factory
+
+on:
+  issues:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: "Issue number to implement"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: factory-issue-${{ github.event.issue.number || inputs.issue_number }}
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    name: Validate factory run
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'factory'
+    runs-on: ubuntu-latest
+    outputs:
+      skip: ${{ steps.guards.outputs.skip }}
+    steps:
+      - name: Check trigger, actor, branch and blockers
+        id: guards
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          case "$ISSUE_NUMBER" in
+            ''|*[!0-9]*) echo "Invalid issue number: $ISSUE_NUMBER"; exit 1 ;;
+          esac
+
+          permission=$(gh api "repos/${GITHUB_REPOSITORY}/collaborators/${ACTOR}/permission" --jq .permission 2>/dev/null || true)
+          case "$permission" in
+            admin|write|maintain|triage) echo "Actor ${ACTOR} has permission: ${permission}" ;;
+            *) echo "Actor ${ACTOR} is not allowed to trigger factory (permission: ${permission:-none})"; exit 1 ;;
+          esac
+
+          # A retry clears the previous failure marker.
+          gh issue edit "$ISSUE_NUMBER" --remove-label factory-failed >/dev/null 2>&1 || true
+
+          BRANCH="factory/issue-${ISSUE_NUMBER}"
+
+          existing_pr=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$existing_pr" ]; then
+            gh issue comment "$ISSUE_NUMBER" --body "Factory: esiste già la PR #${existing_pr} per questa issue; salto l'esecuzione."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${BRANCH}" >/dev/null 2>&1; then
+            gh issue comment "$ISSUE_NUMBER" --body "Factory: esiste già il branch \`${BRANCH}\` senza PR aperta; eliminalo prima di rilanciare."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          blocked=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${ISSUE_NUMBER}" --jq '.issue_dependencies_summary.blocked_by // 0')
+          if [ "${blocked:-0}" -gt 0 ]; then
+            gh issue comment "$ISSUE_NUMBER" --body "Factory: la issue è ancora bloccata da ${blocked} issue aperte; non avvio l'implementazione."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
+  implement:
+    name: Implement issue and open PR
+    needs: guard
+    if: needs.guard.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
+      BASE_REF: ${{ github.event.repository.default_branch }}
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: pip install -r requirements.txt
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: |
+          npm ci
+          cp .env.example .env
+
+      - name: Install OpenCode CLI
+        run: npm install --global @opencode/cli@2.6.4
+
+      - name: Prepare branch and issue context
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "factory/issue-${ISSUE_NUMBER}"
+          mkdir -p /tmp/factory
+          gh issue view "$ISSUE_NUMBER" --json number,title,body,labels,comments \
+            --jq '"# Issue #\(.number): \(.title)\n\n\(.body // "")\n\n## Labels\n" + ([.labels[].name] | join(", ")) + "\n\n## Comments\n" + ([.comments[] | "- " + (.body // "")] | join("\n"))' \
+            > /tmp/factory/issue.md
+          wc -c /tmp/factory/issue.md
+
+      - name: Run OpenCode factory agent
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+        run: |
+          set -euo pipefail
+          opencode run --standalone --archived --auto --agent factory \
+            --model opencode-go/deepseek-v4.1-flash \
+            --file /tmp/factory/issue.md \
+            "Implement GitHub issue #${ISSUE_NUMBER} in this repository. Read the attached issue file first, then follow AGENTS.md and the repository skills. Commit your changes on the current branch. Do not push, open a pull request, or switch branches." \
+            2>&1 | tee /tmp/factory/opencode-output.md
+
+      - name: Commit remaining changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! git diff --quiet || ! git diff --cached --quiet || [ -n "$(git ls-files --others --exclude-standard)" ]; then
+            git add -A
+            git commit -m "chore(factory): implement issue #${ISSUE_NUMBER}"
+          fi
+          if [ "$(git rev-list --count "origin/${BASE_REF}..HEAD")" -eq 0 ]; then
+            echo "::error::OpenCode produced no commits for issue #${ISSUE_NUMBER}"
+            exit 1
+          fi
+          git log --oneline "origin/${BASE_REF}..HEAD"
+
+      - name: Verify affected checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --name-only "origin/${BASE_REF}...HEAD" > /tmp/factory/changed-files.txt
+          echo "Changed files:"
+          cat /tmp/factory/changed-files.txt
+
+          (cd backend && python scripts/affected_tests.py --base "origin/${BASE_REF}" --run)
+
+          if grep -q '^frontend/' /tmp/factory/changed-files.txt; then
+            (cd frontend && npm run typecheck && npm run lint)
+            mapfile -t frontend_src < <(grep '^frontend/src/' /tmp/factory/changed-files.txt | sed 's#^frontend/##' || true)
+            if [ "${#frontend_src[@]}" -gt 0 ]; then
+              (cd frontend && npx vitest related --run --passWithNoTests "${frontend_src[@]}")
+            fi
+          fi
+
+          python backend/scripts/check_docs.py
+
+      - name: Push branch and open pull request
+        id: open_pr
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          BRANCH="factory/issue-${ISSUE_NUMBER}"
+          git push -u origin "$BRANCH"
+          title="$(gh issue view "$ISSUE_NUMBER" --json title --jq .title)"
+          {
+            echo "Closes #${ISSUE_NUMBER}"
+            echo
+            echo "Automated implementation by the \`factory\` workflow."
+            echo
+            echo "## Agent summary"
+            echo
+            if [ -f /tmp/factory/opencode-output.md ]; then
+              tail -c 12000 /tmp/factory/opencode-output.md
+            fi
+          } > /tmp/factory/pr-body.md
+          pr_url="$(gh pr create --base "$BASE_REF" --head "$BRANCH" --title "Implement #${ISSUE_NUMBER}: ${title}" --body-file /tmp/factory/pr-body.md)"
+          gh issue comment "$ISSUE_NUMBER" --body "Factory: PR aperta → ${pr_url}"
+          echo "pr_url=${pr_url}" >> "$GITHUB_OUTPUT"
+
+      - name: Report failure on issue
+        if: failure() && !cancelled()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh issue edit "$ISSUE_NUMBER" --add-label factory-failed || true
+          gh issue comment "$ISSUE_NUMBER" --body "Factory: esecuzione fallita. Dettagli nel run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
