@@ -328,6 +328,35 @@ class TestUserRoleEndpoints:
         assert out.user_email == "user@example.com"
         audit.log_event.assert_awaited_once()
 
+    def test_assign_role_normalises_date_only_expires_at_to_utc(self):
+        from datetime import datetime, timezone
+
+        from authglow.api import rbac as rbac_api
+
+        user = _user()
+        role = Role(name="support", permissions=[])
+        svc = _mock_rbac()
+        svc.get_role = AsyncMock(return_value=role)
+        svc.assign_role_to_user = AsyncMock(side_effect=lambda ur: ur)
+        audit = AsyncMock()
+        with (
+            patch.object(rbac_api, "RBACService", return_value=svc),
+            patch.object(rbac_api, "UserStorage", return_value=_mock_storage(user)),
+        ):
+            out = _run(
+                rbac_api.assign_role_to_user(
+                    AssignRoleRequest(
+                        user_id="u-1", role_id="rid-1", expires_at="2030-01-01"
+                    ),
+                    current_user_id="admin",
+                    audit_service=audit,
+                )
+            )
+        persisted = svc.assign_role_to_user.await_args.args[0]
+        assert persisted.expires_at == datetime(2030, 1, 1, tzinfo=timezone.utc)
+        assert persisted.expires_at.tzinfo is not None
+        assert out.expires_at == persisted.expires_at
+
     def test_assign_role_user_not_found(self):
         from authglow.api import rbac as rbac_api
 

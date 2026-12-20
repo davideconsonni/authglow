@@ -326,6 +326,52 @@ class TestFileUserRoleRepository:
         result = await repo.list_for_user("u-noex")
         assert len(result) == 1
 
+    async def test_list_for_user_treats_persisted_naive_expires_at_as_utc(self, test_settings):
+        """A previously persisted naive ``expires_at`` (2026-01-01) must be
+        readable as UTC: listing does not raise and auto-deletes the expired
+        assignment."""
+        repo = self._make_repo(test_settings)
+        ur = _make_user_role(user_id="u-naive", role_id="r-naive")
+        data = ur.model_dump(mode="json")
+        data["expires_at"] = "2026-01-01T00:00:00"
+        path = repo._path_for(ur.assignment_id)
+        await repo._write_json(path, data)
+        assert Path(path).exists()
+
+        result = await repo.list_for_user("u-naive")
+
+        assert result == []
+        assert not Path(path).exists()
+
+    async def test_list_all_tolerates_naive_and_non_utc_expires_at(self, test_settings):
+        repo = self._make_repo(test_settings)
+        naive = _make_user_role(user_id="u-all-naive", role_id="r-all-naive")
+        naive_data = naive.model_dump(mode="json")
+        naive_data["expires_at"] = "2026-01-01T00:00:00"
+        naive_path = repo._path_for(naive.assignment_id)
+        await repo._write_json(naive_path, naive_data)
+
+        offset = _make_user_role(user_id="u-all-offset", role_id="r-all-offset")
+        offset_data = offset.model_dump(mode="json")
+        offset_data["expires_at"] = "2026-01-01T00:00:00+02:00"
+        offset_path = repo._path_for(offset.assignment_id)
+        await repo._write_json(offset_path, offset_data)
+
+        assert await repo.list_all() == []
+        assert not Path(naive_path).exists()
+        assert not Path(offset_path).exists()
+
+    async def test_find_assignment_tolerates_persisted_naive_expires_at(self, test_settings):
+        repo = self._make_repo(test_settings)
+        ur = _make_user_role(user_id="u-find-naive", role_id="r-find-naive")
+        data = ur.model_dump(mode="json")
+        data["expires_at"] = "2026-01-01T00:00:00"
+        path = repo._path_for(ur.assignment_id)
+        await repo._write_json(path, data)
+
+        assert await repo.find_assignment("u-find-naive", "r-find-naive") is None
+        assert not Path(path).exists()
+
 
 # ---------------------------------------------------------------------------
 # Patched-settings construction smoke test

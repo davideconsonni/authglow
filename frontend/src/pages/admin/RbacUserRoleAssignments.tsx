@@ -52,7 +52,10 @@ export function RbacUserRoleAssignments() {
     setAssigning(true)
     try {
       const body: Record<string, unknown> = { user_id: searchUserId, role_id: selectedRole }
-      if (expiresAt) body.expires_at = expiresAt
+      if (expiresAt) {
+        // A date-only choice means end of that day UTC (D4).
+        body.expires_at = new Date(`${expiresAt}T23:59:59.999Z`).toISOString()
+      }
       await api.post('/api/rbac/user-roles', body)
       setSelectedRole(''); setExpiresAt('')
       notify.success('Role assigned.')

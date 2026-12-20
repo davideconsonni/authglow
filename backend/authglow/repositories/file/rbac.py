@@ -23,6 +23,7 @@ Business logic (``initialize_defaults``, ``user_has_permission``,
 ``update_role``) stays in the service.
 """
 
+from datetime import datetime, timezone
 from typing import List, Optional
 
 from authglow.core.datetime import utcnow
@@ -33,6 +34,17 @@ from authglow.repositories.protocols import (
     RoleRepository,
     UserRoleRepository,
 )
+
+
+def _as_utc(value: datetime) -> datetime:
+    """Return *value* as a UTC-aware datetime.
+
+    Naive timestamps are assumed to be UTC (legacy persisted documents);
+    aware timestamps are converted to UTC for comparison.
+    """
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
 
 
 class FilePermissionRepository(BaseFileRepository, PermissionRepository):
@@ -237,7 +249,7 @@ class FileUserRoleRepository(BaseFileRepository, UserRoleRepository):
                 continue
             if ur.user_id != user_id:
                 continue
-            if ur.expires_at and ur.expires_at < now:
+            if ur.expires_at and _as_utc(ur.expires_at) < now:
                 # Auto-delete expired assignment
                 await self._delete(file_path)
                 continue
@@ -263,7 +275,7 @@ class FileUserRoleRepository(BaseFileRepository, UserRoleRepository):
                 ur = UserRole(**data)
             except (ValueError, TypeError):
                 continue
-            if ur.expires_at and ur.expires_at < now:
+            if ur.expires_at and _as_utc(ur.expires_at) < now:
                 await self._delete(file_path)
                 continue
             assignments.append(ur)
@@ -284,7 +296,7 @@ class FileUserRoleRepository(BaseFileRepository, UserRoleRepository):
             except (ValueError, TypeError):
                 continue
             if ur.user_id == user_id and ur.role_id == role_id:
-                if ur.expires_at and ur.expires_at < now:
+                if ur.expires_at and _as_utc(ur.expires_at) < now:
                     await self._delete(file_path)
                     continue
                 return ur

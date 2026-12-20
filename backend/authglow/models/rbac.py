@@ -1,10 +1,10 @@
 """RBAC (Role-Based Access Control) models."""
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Optional
 from uuid import uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from authglow.core.datetime import utcnow
 
@@ -57,6 +57,16 @@ class UserRole(BaseModel):
     assigned_by: str  # user_id of admin who assigned
     assigned_at: datetime = Field(default_factory=utcnow)
     expires_at: Optional[datetime] = None  # Optional expiration
+
+    @field_validator("expires_at")
+    @classmethod
+    def _normalise_expires_at(cls, value: Optional[datetime]) -> Optional[datetime]:
+        """Treat naive timestamps as UTC so persisted documents stay readable."""
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
 
 
 # Request/Response models
@@ -124,6 +134,16 @@ class AssignRoleRequest(BaseModel):
     user_id: str
     role_id: str
     expires_at: Optional[datetime] = None
+
+    @field_validator("expires_at")
+    @classmethod
+    def _normalise_expires_at(cls, value: Optional[datetime]) -> Optional[datetime]:
+        """Treat naive timestamps (including date-only input) as UTC."""
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
 
 
 class UserRoleResponse(BaseModel):
