@@ -11,6 +11,11 @@ import { formatDateTime } from '../../lib/utils'
 import { notify } from '../../stores/toastStore'
 import type { Role, UserRoleAssignment } from './rbacTypes'
 
+/** A date-only expiration means the end of that day in UTC. */
+function endOfDayUtc(date: string): string {
+  return new Date(`${date}T23:59:59.999Z`).toISOString()
+}
+
 export function RbacUserRoleAssignments() {
   const [userEmail, setUserEmail] = useState('')
   const [selectedRole, setSelectedRole] = useState('')
@@ -52,7 +57,7 @@ export function RbacUserRoleAssignments() {
     setAssigning(true)
     try {
       const body: Record<string, unknown> = { user_id: searchUserId, role_id: selectedRole }
-      if (expiresAt) body.expires_at = expiresAt
+      if (expiresAt) body.expires_at = endOfDayUtc(expiresAt)
       await api.post('/api/rbac/user-roles', body)
       setSelectedRole(''); setExpiresAt('')
       notify.success('Role assigned.')

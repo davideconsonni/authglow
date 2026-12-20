@@ -373,7 +373,7 @@ describe('AdminRbacPage — user role assignments', () => {
       expect(mockApi.post).toHaveBeenCalledWith('/api/rbac/user-roles', {
         user_id: 'u-1',
         role_id: 'r-1',
-        expires_at: '2030-01-01',
+        expires_at: '2030-01-01T23:59:59.999Z',
       }),
     )
     expect(notify.success).toHaveBeenCalledWith('Role assigned.')
