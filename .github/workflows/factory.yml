@@ -138,6 +138,7 @@ jobs:
           gh issue view "$ISSUE_NUMBER" --json number,title,body,labels,comments \
             --jq '"# Issue #\(.number): \(.title)\n\n\(.body // "")\n\n## Labels\n" + ([.labels[].name] | join(", ")) + "\n\n## Comments\n" + ([.comments[] | "- " + (.body // "")] | join("\n"))' \
             > /tmp/factory/issue.md
+          gh issue view "$ISSUE_NUMBER" --json body --jq '.body // ""' > /tmp/factory/issue-body.md
           {
             gh issue view "$ISSUE_NUMBER" --json number,title,body \
               --jq '"## Issue\n**#\(.number) — \(.title)**\n\n\(.body // "")"'
@@ -173,7 +174,7 @@ jobs:
             --model opencode-go/deepseek-v4.1-flash \
             --format json \
             --file /tmp/factory/issue.md \
-            "Implement GitHub issue #${ISSUE_NUMBER} in this repository. Read the attached issue file first, then follow AGENTS.md and the repository skills. Commit your changes on the current branch. Do not push, open a pull request, or switch branches." \
+            "Implement GitHub issue #${ISSUE_NUMBER} in this repository. Read the attached issue file first, then follow AGENTS.md and the repository skills. If the issue has a 'Plan item: <ID>' line, update the matching active plan before finishing. Verify every acceptance criterion and record the checked checklist in /tmp/factory/acceptance.md as instructed by the factory agent prompt. Commit your changes on the current branch. Do not push, open a pull request, or switch branches." \
             > /tmp/factory/events.jsonl 2> /tmp/factory/opencode.log
           status=$?
           if [ -s /tmp/factory/opencode.log ]; then
@@ -272,6 +273,17 @@ jobs:
             exit 1
           fi
           git log --oneline "origin/${BASE_REF}..HEAD"
+
+      - name: Verify plan update and acceptance criteria
+        if: steps.needs_info.outputs.blocked != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 backend/scripts/factory_result_check.py \
+            --issue-body /tmp/factory/issue-body.md \
+            --issue-spec /tmp/factory/issue-spec.md \
+            --acceptance /tmp/factory/acceptance.md \
+            --base-ref "${BASE_REF}"
 
       - name: Verify affected checks
         if: steps.needs_info.outputs.blocked != 'true'
