@@ -50,8 +50,9 @@ jobs:
             *) echo "Actor ${ACTOR} is not allowed to trigger factory (permission: ${permission:-none})"; exit 1 ;;
           esac
 
-          # A retry clears the previous failure marker.
+          # A retry clears previous triage/failure markers.
           gh issue edit "$ISSUE_NUMBER" --remove-label factory-failed >/dev/null 2>&1 || true
+          gh issue edit "$ISSUE_NUMBER" --remove-label needs-info >/dev/null 2>&1 || true
 
           BRANCH="factory/issue-${ISSUE_NUMBER}"
 
@@ -221,7 +222,31 @@ jobs:
             exit 1
           fi
 
+      - name: Handle blocking questions
+        id: needs_info
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ -s /tmp/factory/needs-info.md ]; then
+            {
+              echo "Factory: sviluppo bloccato, servono ulteriori informazioni:"
+              echo
+              head -c 4000 /tmp/factory/needs-info.md
+              echo
+              echo
+              echo "Quando hai risposto, riapplica la label \`factory\` per riprendere."
+            } > /tmp/factory/needs-info-comment.md
+            gh issue comment "$ISSUE_NUMBER" --body-file /tmp/factory/needs-info-comment.md
+            gh issue edit "$ISSUE_NUMBER" --remove-label factory --add-label needs-info || true
+            echo "blocked=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "blocked=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Commit remaining changes
+        if: steps.needs_info.outputs.blocked != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -236,6 +261,7 @@ jobs:
           git log --oneline "origin/${BASE_REF}..HEAD"
 
       - name: Verify affected checks
+        if: steps.needs_info.outputs.blocked != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -257,6 +283,7 @@ jobs:
 
       - name: Push branch and open pull request
         id: open_pr
+        if: steps.needs_info.outputs.blocked != 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
