@@ -2,7 +2,11 @@
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-29
+
 ### Added
+- Official Docker images published to Docker Hub: `hellview/authglow` (API + React SPA, single container) and `hellview/authglow-backend` (API only), built for `linux/amd64` and `linux/arm64` by `.github/workflows/docker-publish.yml` on every `v*` tag push. Release tags produce `1.0.0`, `1.0`, `1`, and `latest` (pre-releases never move `latest`); the workflow supports a dry-run `workflow_dispatch`, smoke-tests the image (`/health`, SPA index for the full image) before pushing, and syncs the Docker Hub repository descriptions; both images now declare a `/health` `HEALTHCHECK`.
+- Documentation pass for 1.0.0: README and quick-setup rewritten around the published images and the two-image matrix; OAuth2/OIDC flow docs and the feature catalog fact-checked against the implementation (PKCE enforcement, persistent JTI blacklist, revocation/introspection errors, refresh-token family revocation and lifetimes, device grant defaults, federation generic-OIDC model, deployment/Docker documentation).
 - Postgres backend pre-work (plan `PG-01..07`): explicit keyring bootstrap independent of the repository backend, a Unit of Work seam (`repositories/uow.py`) with transactional compound flows, async token-blacklist and JWT revocation checks, repository-internal lookup indexes, a shared `email_lookup` HMAC key plus shared user PII encryption helpers, and a backend-neutral repository contract test suite (`tests/contracts/`).
 
 ### Changed

@@ -42,16 +42,19 @@ Before creating credentials, configure the consent screen:
 2. Click **Create Credentials** → **OAuth client ID**
 3. Choose **Web application**
 4. Set **Name**: `AuthGlow`
-5. Under **Authorized redirect URIs**, add:
+5. Under **Authorized redirect URIs**, add the static AuthGlow callback URI:
    ```
-   http://localhost:8000/api/federation/callback?provider_id=YOUR-PROVIDER-ID
+   http://localhost:8000/api/federation/callback
    ```
-   Replace `YOUR-PROVIDER-ID` with the ID you'll get after creating the provider in AuthGlow.
-   
-   For production, add your actual domain:
+   For production, add your actual domain (matching `BASE_URL`):
    ```
-   https://your-domain.com/api/federation/callback?provider_id=YOUR-PROVIDER-ID
+   https://auth.example.com/api/federation/callback
    ```
+   Do **not** append `?provider_id=...`: the callback URI is the same for every
+   provider. AuthGlow identifies the provider from the signed `state` JWT
+   generated at `/api/federation/login/{provider_id}` (the optional
+   `provider_id` query parameter on the callback is only validated against
+   that state if present).
 6. Click **Create**
 7. Copy the **Client ID** and **Client Secret**
 
@@ -74,9 +77,14 @@ Before creating credentials, configure the consent screen:
 | Icon URI | `https://www.google.com/favicon.ico` |
 
 4. Click **Save**
-5. The provider is created **disabled** by default — click the power icon to **enable** it
+5. The provider is created **enabled** by default and appears on the login
+   pages for the `dashboard` and `oauth2` contexts. Use the power icon on the
+   provider row to disable or re-enable it.
 
 ### Via API
+
+Creating a provider requires an admin token with the `clients.manage`
+permission (`POST /api/federation/providers`, 30 requests/minute):
 
 ```bash
 curl -X POST http://localhost:8000/api/federation/providers \
@@ -93,6 +101,16 @@ curl -X POST http://localhost:8000/api/federation/providers \
   }'
 ```
 
+Defaults applied when omitted: `enabled: true`, `scopes:
+["openid", "profile", "email"]`, `visible_contexts: ["dashboard", "oauth2"]`,
+and `claims_mapping` `{sub: external_id, email: email, name: name,
+given_name: given_name, family_name: family_name, picture: picture}`.
+The response never includes `client_secret`.
+
+Admin management endpoints: `GET /api/federation/admin/providers`,
+`GET|PUT|DELETE /api/federation/admin/providers/{provider_id}`, and
+`PATCH /api/federation/admin/providers/{provider_id}/toggle`.
+
 ### Verify Discovery
 
 Google's OIDC discovery should return a valid configuration:
@@ -107,15 +125,21 @@ Expected response includes:
 - `userinfo_endpoint`: `https://openidconnect.googleapis.com/v1/userinfo`
 - `issuer`: `https://accounts.google.com`
 
-### Update Redirect URI
+### Redirect URI
 
-After creating the provider in AuthGlow, copy its **ID** from the federation table (e.g., `a1b2c3d4-...`) and add it to Google's authorized redirect URIs:
+AuthGlow builds the callback URI from its `BASE_URL` setting:
 
 ```
-http://localhost:8000/api/federation/callback?provider_id=a1b2c3d4-...
+{BASE_URL}/api/federation/callback
 ```
 
-> You can add multiple redirect URIs (development, staging, production) in Google Cloud Console.
+It is identical for every provider — there is **no** `?provider_id=...`
+query string to register. Make sure `BASE_URL` is the exact public origin
+Google redirects to (`http://localhost:8000` locally, `https://auth.example.com`
+in production) and that the resulting callback URI is listed in Google Cloud
+Console under **Authorized redirect URIs**. You can add multiple redirect URIs
+(development, staging, production) in Google Cloud Console; select the right
+AuthGlow `BASE_URL` per environment.
 
 ## Authentication Flow
 
@@ -124,34 +148,40 @@ http://localhost:8000/api/federation/callback?provider_id=a1b2c3d4-...
    → Sees "or continue with" section with the Google button
 
 2. User clicks "Google"
-   → Redirected to https://accounts.google.com/o/oauth2/v2/auth
-     ?response_type=code
-     &client_id=...
-     &redirect_uri={authglow}/api/federation/callback?provider_id={id}
-     &scope=openid+profile+email
-     &state={random}
-     &nonce={random}
+   → Browser calls GET {BASE_URL}/api/federation/login/{provider_id}
+     → redirected to https://accounts.google.com/o/oauth2/v2/auth
+       ?response_type=code
+       &client_id=...
+       &redirect_uri={BASE_URL}/api/federation/callback
+       &scope=openid+profile+email
+       &state={signed JWT state embedding provider_id, nonce, oauth2 context}
+       &nonce={random}
 
 3. User signs in with Google
    (or is already signed in → instant redirect)
 
 4. Google redirects back to AuthGlow:
-   GET /api/federation/callback?provider_id={id}&code={code}&state={state}
+   GET /api/federation/callback?code={code}&state={signed state}
 
-5. AuthGlow exchanges the code for tokens:
+5. AuthGlow verifies the signed state (and provider_id binding if the query
+   parameter is also present) and exchanges the code for tokens:
    POST https://oauth2.googleapis.com/token
    → receives access_token, id_token
 
 6. AuthGlow fetches userinfo:
    GET https://openidconnect.googleapis.com/v1/userinfo
-   → receives: sub, email, name, picture, email_verified
+   → receives: sub, email, name, given_name, family_name, picture, email_verified
 
-7. AuthGlow maps claims to local user:
-   - sub (Google's user ID) → external_id
+7. AuthGlow maps claims to the local user using `claims_mapping`:
+   - sub → external_id (canonical identity key `(provider_id, external_id)`)
    - email → email
    - name → name
+   - given_name → given_name (stored as first_name)
+   - family_name → family_name (stored as last_name)
    - picture → picture
-   → Creates or links the user account
+   → Creates the user or links to an existing account. Auto-linking by email
+     only happens when the IdP asserts `email_verified`; otherwise the user
+     gets a 403 asking them to sign in with existing credentials first.
 
 8. AuthGlow issues its own tokens and completes the login/authorization flow
 ```
@@ -160,17 +190,21 @@ http://localhost:8000/api/federation/callback?provider_id=a1b2c3d4-...
 
 Google returns these standard claims via the userinfo endpoint:
 
-| Google Claim | AuthGlow Field | Notes |
-|---|---|---|
-| `sub` | `external_id` | Unique Google account identifier |
-| `email` | `email` | Always verified by Google (`email_verified: true`) |
-| `name` | `name` | Full display name |
-| `given_name` | (in name) | First name |
-| `family_name` | (in name) | Last name |
-| `picture` | `picture` | Profile picture URL |
-| `hd` | — | Google Workspace domain (if applicable) |
+| Google Claim | Default mapped field (`claims_mapping`) | Applied to user | Notes |
+|---|---|---|---|
+| `sub` | `external_id` | identity link `(provider_id, external_id)` | Unique Google account identifier |
+| `email` | `email` | `email` | Google asserts `email_verified`; required for auto-linking to an existing local account |
+| `name` | `name` | fallback for `first_name` when `given_name` is absent | Full display name |
+| `given_name` | `given_name` | `first_name` | First name |
+| `family_name` | `family_name` | `last_name` | Last name |
+| `picture` | `picture` | — | Profile picture URL (mapped claim; not copied onto the user record) |
+| `hd` | — | — | Google Workspace domain (if applicable); not mapped by default |
 
-Default mapping is correct for Google — no customization needed.
+The default mapping is correct for Google — no customization needed. You can
+override `claims_mapping` per provider (object of `idp_claim -> local_field`)
+to map additional or renamed claims. Profile updates (`given_name`/`name` →
+`first_name`, `family_name` → `last_name`) are applied on every subsequent
+login.
 
 ## Test Users
 
@@ -184,10 +218,27 @@ To go to production, click **Publish App** under the OAuth consent screen. Googl
 
 ## Important Notes
 
-- **Default redirect URI format**: `{api_url}/api/federation/callback?provider_id={provider_id}`
-  The `provider_id` query parameter is mandatory — AuthGlow uses it to identify which provider configuration to use.
-- **Email is always verified**: Google guarantees `email_verified: true` — AuthGlow trusts this and marks federated user emails as verified.
-- **Google does not support `offline_access` in the same way**: if you need refresh tokens from Google, add `access_type=offline` (not covered by the default OIDC flow).
+- **Redirect URI is static**: `{BASE_URL}/api/federation/callback` — no
+  `?provider_id=` query. The provider is resolved from the signed `state` JWT
+  issued by `GET /api/federation/login/{provider_id}`; if a `provider_id`
+  query parameter is also supplied it must match the state claim, otherwise
+  the callback returns `400 State provider does not match request`.
+- **`BASE_URL` must match Google's redirect URI exactly** — AuthGlow builds
+  the callback URI from `BASE_URL`, not from the request `Host` header.
+- **Email verification before account linking**: AuthGlow links a federated
+  identity to an existing local account with the same email only when the
+  IdP asserts `email_verified: true` (in userinfo or the `id_token`). New
+  federated users are created with `email_verified: true`.
+- **Google does not support `offline_access` in the same way**: AuthGlow
+  requests the provider's configured scopes; the default OIDC flow does not
+  send `access_type=offline`. Add the provider scopes you need (for example
+  `openid profile email`) and see Google's documentation if you need Google
+  refresh tokens for API access.
+- **Provider state**: new providers are enabled by default and visible in
+  both the `dashboard` and `oauth2` login contexts (`visible_contexts`).
+  Public endpoints (`GET /api/federation/providers`,
+  `GET /api/federation/login/{provider_id}`) are rate-limited (120/min and
+  20/min respectively); the callback is limited to 30/min.
 - **Rate limits**: Google has quota limits. For production, monitor your usage in Google Cloud Console.
 
 ## Testing with Playground

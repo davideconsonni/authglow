@@ -55,10 +55,13 @@ To use CIE, you must register your application with the CIE IdP:
 
 1. Request accreditation as a Service Provider through [AgID](https://www.agid.gov.it/) or [IPZS](https://www.ipzs.it/)
 2. Obtain `client_id`, `client_secret`, and the production Issuer URL
-3. Register your `redirect_uri`:
+3. Register your `redirect_uri` — the static AuthGlow callback built from `BASE_URL`:
    ```
-   https://your-domain.com/api/federation/callback?provider_id=YOUR-PROVIDER-ID
+   https://your-domain.com/api/federation/callback
    ```
+   Do **not** append `?provider_id=...`. The same callback URI is used for
+   every provider; AuthGlow resolves the provider from the signed `state` JWT
+   generated at `/api/federation/login/{provider_id}`.
 4. Specify the required security levels (L1, L2, L3)
 
 > **Official documentation**: see the [CIE Technical Manual](https://docs.italia.it/italia/cie/cie-manuale-tecnico-docs/) for the complete accreditation procedure.
@@ -79,9 +82,15 @@ To use CIE, you must register your application with the CIE IdP:
 | Client ID     | Your `client_id` from IPZS          |
 | Client Secret | Your `client_secret` from IPZS      |
 | Scopes        | `openid profile email`              |
-| Auth Levels   | `L1, L2, L3`                        |
+| Auth Levels   | `L1, L2, L3` (stored provider metadata) |
+
+The provider is created **enabled** by default and shown in the `dashboard` and
+`oauth2` login contexts.
 
 ### Via API
+
+Creating a provider requires an admin token with the `clients.manage`
+permission (`POST /api/federation/providers`, 30 requests/minute):
 
 ```bash
 curl -X POST https://your-domain.com/api/federation/providers \
@@ -97,6 +106,14 @@ curl -X POST https://your-domain.com/api/federation/providers \
     "auth_levels": ["L1", "L2", "L3"]
   }'
 ```
+
+The response never includes `client_secret`. When omitted, `enabled` defaults
+to `true`, `scopes` to `["openid", "profile", "email"]`, `visible_contexts` to
+`["dashboard", "oauth2"]`, and `claims_mapping` to the standard mapping
+(`sub -> external_id`, `email`, `name`, `given_name`, `family_name`,
+`picture`). Manage providers with `GET /api/federation/admin/providers`,
+`GET|PUT|DELETE /api/federation/admin/providers/{provider_id}`, and
+`PATCH /api/federation/admin/providers/{provider_id}/toggle`.
 
 ### Verify Discovery
 
@@ -120,7 +137,17 @@ CIE defines three security levels. The level is chosen during authentication bas
 | L2 | CIE with optical reading | NFC + MRZ scan or PIN |
 | L3 | CIE with certificate | NFC + PIN + client certificate |
 
-AuthGlow passes the requested level via the `acr_values` parameter to the CIE IdP.
+AuthGlow forwards the standard `acr_values` parameter to the external IdP
+when a caller supplies it on the login initiation endpoint:
+
+```
+GET /api/federation/login/{provider_id}?acr_values=https://www.spid.gov.it/SpidL2
+```
+
+The provider's `auth_levels` field is stored configuration metadata (shown in
+the admin UI); it does not automatically set `acr_values` on login. The
+default login buttons do not send `acr_values`, so configure your integration
+or rely on the IdP's default level if no explicit request is needed.
 
 Standard `acr_values` according to SPID/CIE specifications:
 - `https://www.spid.gov.it/SpidL1` — Level 1
@@ -134,7 +161,9 @@ Standard `acr_values` according to SPID/CIE specifications:
    → Login page shows "Entra con CIE" button
 
 2. Citizen clicks "Entra con CIE"
-   → AuthGlow sends 302 redirect to user's browser
+   → Browser requests GET {BASE_URL}/api/federation/login/{provider_id}
+   → AuthGlow sends 302 redirect to user's browser with
+     redirect_uri={BASE_URL}/api/federation/callback and a signed state JWT
    → Browser navigates to CIE IdP (public internet URL)
    → CIE IdP asks citizen to tap CIE card on phone NFC
 
@@ -143,12 +172,14 @@ Standard `acr_values` according to SPID/CIE specifications:
    → CIE IdP validates certificate against national CA
 
 4. CIE IdP redirects browser back to AuthGlow:
-   GET /api/federation/callback?provider_id=cie&code=AUTH_CODE&state=...
+   GET /api/federation/callback?code=AUTH_CODE&state={signed state}
 
-5. AuthGlow (server-to-server) exchanges code for tokens
-   → Receives access_token + id_token from CIE IdP
+5. AuthGlow verifies the signed state (provider_id is inside it), then
+   (server-to-server) exchanges code for tokens
+   → Receives access_token + id_token from CIE IdP (nonce verified)
    → Fetches citizen data from userinfo endpoint
-   → Maps claims to local user account (creates if first time)
+   → Maps claims to local user account (creates if first time; auto-links
+     to an existing email only when the IdP asserts email_verified)
 
 6. Citizen is logged in — AuthGlow issues its own tokens
    → Redirect back to your application with authorization code
@@ -158,13 +189,16 @@ Standard `acr_values` according to SPID/CIE specifications:
 
 Claims returned by the CIE IdP are mapped to AuthGlow user fields:
 
-| CIE/SPID Claim | AuthGlow Field |
-|---|---|
-| `sub` (NIS code) | `external_id` |
-| `email` | `email` |
-| `name` | `name` |
-| `family_name` | (included in `name` if `name` absent) |
-| `picture` | `picture` |
+Default `claims_mapping` (`idp_claim -> local_field`):
+
+| CIE/SPID Claim | AuthGlow Field | Applied to user |
+|---|---|---|
+| `sub` (NIS code) | `external_id` | canonical identity link `(provider_id, external_id)` |
+| `email` | `email` | `email` (auto-link to an existing account only when the IdP asserts `email_verified`) |
+| `name` | `name` | fallback for `first_name` when `given_name` is absent |
+| `given_name` | `given_name` | `first_name` |
+| `family_name` | `family_name` | `last_name` |
+| `picture` | `picture` | mapped claim (not copied onto the user record) |
 
 ### CIE-Specific Claims
 
@@ -183,13 +217,13 @@ Additional fields available (if authorized via scopes):
 | `data_rilascio_CIE` | Card issuance date |
 | `scadenza_CIE` | Card expiration date |
 
-Custom mapping is defined in the `claims_mapping` field of the provider configuration.
+Custom mapping is defined in the `claims_mapping` field of the provider configuration (an object of external claim name to AuthGlow field name; the default keys shown above are `sub`, `email`, `name`, `given_name`, `family_name`, `picture`). Additional CIE claims such as `codice_fiscale` or `nis` can be mapped there too, though only `external_id`, `email`, `given_name`/`name`, and `family_name` are written to the user record by the current federation callback.
 
 ## Enabling/Disabling
 
 Toggle a provider from the admin UI:
 - **Admin UI**: click the power icon on any provider row
-- **API**: `PATCH /api/federation/admin/providers/{id}/toggle`
+- **API**: `PATCH /api/federation/admin/providers/{provider_id}/toggle` (returns the updated provider with the flipped `enabled` flag)
 
 ## Testing Locally
 
@@ -201,7 +235,10 @@ CIE production endpoints are only available after accreditation. For local devel
 
 ## Direct Login (non-OAuth)
 
-The standard login page (`/auth/login`) also shows federation buttons. Citizens can use CIE to log into AuthGlow directly without going through an OAuth client.
+The standard login page (`/auth/login`) also shows federation buttons for
+providers whose `visible_contexts` include `dashboard` (the default for new
+providers). Citizens can use CIE to log into AuthGlow directly without going
+through an OAuth client.
 
 ## References
 

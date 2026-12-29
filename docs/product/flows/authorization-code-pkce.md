@@ -109,16 +109,17 @@ POST /oauth2/token   (form URL-encoded)   grant_type=authorization_code
 - PKCE `S256`: `SHA256(code_verifier)` MUST match the stored
   `code_challenge`.
 - The code is **marked used** (CAS-protected) → not reusable.
-- Issues: **access token** (JWT), **refresh token** (rotating), and an
-  **ID token** when `openid` is among the scopes.
+- Issues: **access token** (JWT), an **ID token** when `openid` is among the
+  scopes, and a rotating **refresh token** only when `offline_access` is among
+  the granted scopes.
 
 ```json
 {
   "access_token":  "...",
   "token_type":    "Bearer",
-  "expires_in":    3600,
+  "expires_in":    1800,
   "refresh_token": "...",
-  "scope":         "openid profile",
+  "scope":         "openid profile offline_access",
   "id_token":      "..."
 }
 ```
