@@ -17,10 +17,10 @@
 ### Login
 - **Dashboard login**: Authorization Code + PKCE via `/oauth2/authorize` and `/oauth2/token`; the dashboard receives httpOnly session cookies after the callback
 - **OAuth2/OIDC login**: `/oauth2/authorize` → login form → redirect with authorization code
-- Rate limiting: 10 attempts/minute on `/oauth2/authorize`
-- Automatic account lockout after 5 consecutive failed attempts (15 minutes, configurable)
+- Rate limiting: 30 requests/minute on `POST /api/oauth2/authorize`; MFA verification 10/minute; cookie refresh 30/minute
+- Automatic account lockout after 5 consecutive failed attempts (15 minutes)
 - User enumeration protection: identical error messages for nonexistent email and wrong password
-- Timing side-channel protection: random jitter in responses for users not found
+- Timing side-channel protection: dummy bcrypt verification on unknown-email and expired-password paths (`TIMING_LEAK_PROTECTION=true`), plus a dummy repository read and 0–49 ms jitter in `UserService.get_user_by_email`
 
 ### User Invitation (Admin)
 - `POST /api/users/invite` — admin invites a new user
@@ -42,13 +42,13 @@
 ### Email Verification
 - Verification email sent upon registration
 - `GET /auth/verify-email?token=...` — SPA confirmation page
-- `POST /api/email/verify` — API verification
-- `POST /api/email/resend-verification` — resend email (5/hour)
+- `POST /api/email/verify` — API verification (10/hour)
+- `POST /api/email/resend-verification` — resend email (3/hour)
 
 ### Phone Verification
 - OTP (6-digit numeric code, 10-minute expiry) via pluggable provider
-- `POST /api/phone/request` — generate + send code (5/hour, 60s cooldown)
-- `POST /api/phone/verify` — prove code, sets `phone_verified` (attempt-capped)
+- `POST /api/phone/request` — generate + send code (5/hour)
+- `POST /api/phone/verify` — prove code, sets `phone_verified` (10/hour; attempt-capped)
 - Providers: `always_allow` (dev default), `infobip_sms`, `infobip_whatsapp` (template-first)
 - Message template with `{code}` placeholder; overridable via env and admin settings UI
 - Changing the number (profile or admin) resets `phone_verified` automatically
@@ -94,13 +94,14 @@
 - Trusted device → skip MFA on subsequent logins
 
 ### MFA in OAuth2 Flow
-- During `POST /api/oauth2/authorize`: if MFA active → redirect to MFA page
-- `POST /oauth2/mfa-verify` — verify code, complete auth code
+- `POST /api/oauth2/authorize` returns `mfa_required: true` + `session_token` instead of an authorization code when MFA is active; the SPA renders the MFA step inline (no redirect to a separate page)
+- `POST /api/mfa/verify-oauth-login` (10/minute) — receives `session_token` + `code`, verifies the code, then either returns `consent_session_token` (consent still required) or completes the authorization code
+- `POST /oauth2/mfa-verify` (10/minute) — form-based variant (`session_token`, `code`, optional `trust_device`) that verifies the code and returns `authorization_code` + `redirect_url`
 - Trust device option available in OAuth2 flow as well
 
 ### MFA in first-party login
 - `POST /api/oauth2/authorize` returns `mfa_required: true` + `session_token` when MFA is active
-- `POST /api/mfa/verify-login` — receives `session_token`, `code`, and optional `trust_device` in the body, verifies the code and sets the httpOnly session cookies
+- `POST /api/mfa/verify-login` (10/minute) — receives `session_token`, `code`, and optional `trust_device` in the body, verifies the code, rotates a session refresh token and sets the httpOnly session cookies
 
 ### MFA Administration
 - Admin can reset a user's MFA: `POST /api/admin/users/{id}/reset-mfa` (blocked for federated users — managed by external IdP)
@@ -120,9 +121,8 @@
 - Challenge with 5-minute expiration
 
 ### Passwordless Authentication
-- `POST /api/passkey/auth/begin` — receives email, returns assertion options
-- Rate limit: 10 attempts/minute
-- `POST /api/passkey/auth/complete` — verifies assertion, returns JWT access token
+- `POST /api/passkey/auth/begin` — receives email, returns assertion options (30/minute)
+- `POST /api/passkey/auth/complete` — verifies assertion (30/minute), sets the httpOnly auth cookies and returns `access_token` + `refresh_token` (access token tagged with the internal first-party audience; inactive users get `401`, suspended users `423`)
 - Supports platform authenticator (Touch ID, Windows Hello) and cross-platform (YubiKey)
 - Available on both standard login page and OAuth2 authorize page
 
@@ -134,7 +134,7 @@
 ### User Management
 - `GET /api/passkey/list` — lists user's passkeys
 - `DELETE /api/passkey/{credential_id}` — removes a passkey
-- Dedicated HTML page: `/passkeys`
+- Managed from the SPA **Security** page (`/security`, `PasskeyManager`); there is no standalone `/passkeys` route
 
 ### Admin Management
 - `GET /api/admin/users/{id}/passkeys` — passkey count
@@ -149,52 +149,55 @@
 - `GET /oauth2/authorize` — single-page login + consent flow (inline)
 - `GET /api/oauth2/authorize-info` — returns public client info (name, logo, branding) for the login page
 - `POST /api/oauth2/authorize` — authenticates user, returns consent data inline (no separate consent page)
-- Verifies `client_id`, `redirect_uri` (against client whitelist)
+- Verifies `client_id`, `redirect_uri` (exact match against client whitelist)
 - Scope validation against client configuration
-- PKCE mandatory for public clients (S256)
-- PKCE configurable per client (optional for confidential)
+- PKCE mandatory for **all** clients: `ENFORCE_PKCE=true` by default requires `code_challenge_method=S256`; `plain` is rejected. Per-client `require_pkce` adds the same requirement for that client
 - If `require_consent=false`: skips consent, returns auth code directly
-- One-time authorization code with expiration (default 10 minutes)
+- One-time authorization code with expiration (default 10 minutes, `OAUTH2_AUTHORIZATION_CODE_EXPIRE_MINUTES`)
 - Race-condition protection: lock + optimistic concurrency versioning on code redemption
 
 ### Token Endpoint
-- `POST /oauth2/token` — supports 3 grant types:
+- `POST /oauth2/token` (60/minute) — supports 4 grant types: `authorization_code`, `client_credentials`, `refresh_token`, and `urn:ietf:params:oauth:grant-type:device_code`
 
 #### Authorization Code → Token
-- Requires `code`, `redirect_uri`, client authentication
-- Supports `client_secret_basic` (HTTP Basic Auth) and `client_secret_post`
+- Requires `code`, `redirect_uri`, client authentication (public clients send `client_id` without a secret)
+- Client auth methods: `client_secret_basic` (HTTP Basic Auth), `client_secret_post`, `client_secret_jwt`, `private_key_jwt`, or `none` for public clients
 - Public vs confidential clients: secret required only for confidential
-- PKCE validation: `code_verifier` → SHA256 → compared with `code_challenge`
-- Issues: access token (JWT RS256), refresh token, ID token (if scope `openid`)
+- PKCE validation: `code_verifier` → SHA256 → compared with `code_challenge`; S256 is mandatory for every client
+- Issues: access token (JWT RS256), refresh token **only when the granted scopes include `offline_access`** (OIDC Core §11), ID token (if scope `openid`)
 - Refresh token with automatic rotation
 
 #### Client Credentials
-- `grant_type=client_credentials` with `client_id` + `client_secret` (form body) or HTTP Basic Auth header (`client_secret_basic`)
+- `grant_type=client_credentials` with `client_id` + `client_secret` (form body) or HTTP Basic Auth header (`client_secret_basic`), or the JWT client-auth methods
 - Token tied to client, no real user
 - Perfect for M2M / service-to-service
 
 #### Refresh Token
-- `grant_type=refresh_token` with rotation
-- Old refresh token invalidated, new one issued
-- Cascade revocation if an already-used refresh token is reused (theft detection)
-- IP address tracked for audit
+- `grant_type=refresh_token` with rotation; requires client authentication and the client must be registered for the `refresh_token` grant
+- Old refresh token invalidated, new one issued with a fresh full lifetime (`REFRESH_TOKEN_EXPIRE_DAYS`, default 7 days)
+- Presenting an already-used token triggers whole-family revocation (theft detection) and returns `401 invalid_grant` with description `Token reuse detected - all tokens in family revoked`
+- IP address tracked for audit; RFC 6749 §6 `scope` narrowing supported
 
 ### Token Revocation (RFC 7009)
-- `POST /oauth2/revoke` — revokes refresh token
-- For JWT access tokens: stateless, but the `jti` is blacklisted in-process at logout, "revoke all sessions", and OAuth2 RP logout (`services/auth/token_blacklist.py`)
-- Always returns 200 OK (anti-scanning)
+- `POST /oauth2/revoke` (60/minute) — revokes refresh tokens and access tokens
+- Requires client authentication (HTTP Basic or form post). Missing credentials or a wrong client secret → `401 invalid_client`; supplying both Basic and form credentials → `400 invalid_request`
+- For JWT access tokens: the `jti` is added to the persistent **blacklist** stored through the repository backend (survives restarts and is shared across instances sharing storage), not an in-process set
+- Unknown, expired, invalid, or non-owned tokens return `200 {}` without changing anything (anti-scanning, RFC 7009 §2.2); tokens owned by another client are silently ignored
 
 ### Token Introspection (RFC 7662)
-- `POST /oauth2/introspect` — resource server queries token metadata
-- Requires client authentication
+- `POST /oauth2/introspect` (120/minute) — resource server queries token metadata
+- Requires client authentication (`401 invalid_client` on failure)
 - Supports access token and refresh token
-- Standard RFC 7662 response with `active`, `scope`, `sub`, `exp`, `iat`, etc.
+- Ownership/audience binding: tokens belonging to another client return `{"active": false}`
+- Standard RFC 7662 response with `active`, `scope`, `sub`, `exp`, `iat`, `client_id`, etc.; refresh-token responses also include `username`/`email` when active
 
 ### Logout (RP-Initiated)
-- `GET /oauth2/logout` — supports `id_token_hint`, `post_logout_redirect_uri`, `state`
-- Redirect URI validation (client whitelist, allows localhost in dev)
-- `POST /oauth2/logout` — logout with Bearer token, audit logging
-- Stateless: client must delete tokens on its side
+- `GET /oauth2/logout` (60/minute) — supports `id_token_hint`, `post_logout_redirect_uri`, `state`
+  - When `post_logout_redirect_uri` is given, `id_token_hint` is required (`400` otherwise); the redirect URI must exactly match one of the client's `allowed_post_logout_redirect_uris` (the client is resolved from the ID token's `aud`)
+  - Revokes the session's refresh tokens scoped to the client audience (the client identified by the ID token, or the first-party client for legacy tokens without `aud`), clears auth cookies, and appends `state` to the redirect. GET logout carries no bearer token, so it does not blacklist access-token JTIs; access tokens expire naturally (30 minutes by default)
+  - Supports **front-channel logout**: if other clients in the session registered a `frontchannel_logout_uri`, renders hidden iframes with each client's own pairwise `sid` before redirecting
+- `POST /oauth2/logout` (60/minute) — requires `Authorization: Bearer <access_token>`; decodes the token, revokes the session refresh tokens, blacklists the access-token `jti`, audits `oidc_logout_post`, and returns `{message: "Logged out successfully", note: ...}`
+- The response still reminds clients to delete their local tokens
 
 ### Callback Endpoint
 - The SPA receives the redirect at `/auth/callback`; the OAuth Playground uses `/admin/playground/oauth/callback`
@@ -227,7 +230,7 @@
 - Response types: `code` only — implicit (`token` / `id_token`) is rejected (OAuth 2.0 Security BCP)
 - Grant types: `authorization_code`, `refresh_token`, `client_credentials`, `urn:ietf:params:oauth:grant-type:device_code` (RFC 8628); ROPC (`password`) is not supported
 - Client authentication: `client_secret_basic`, `client_secret_post`, `client_secret_jwt`, `private_key_jwt`, `none` (public clients)
-- PKCE: `S256` (mandatory for public clients)
+- PKCE: `S256` mandatory for all clients (`ENFORCE_PKCE=true` by default; `plain` rejected)
 
 ---
 
@@ -275,11 +278,13 @@ direct user interaction with AuthGlow (login, consent — on the same page).
     |                  |                   |                       |
     |                  |                   | (7) If MFA active and |
     |                  |                   |  device NOT trusted   |
-    |                  |                   |  → MFA form inline    |
-    |                  | (7a) MFA form     |                       |
+    |                  |                   |  → mfa_required +     |
+    |                  |                   |    session_token      |
+    |                  | (7a) MFA step     |                       |
     |                  |<------------------|                       |
-    |                  | (7b) POST /oauth2/mfa-verify              |
+    |                  | (7b) POST /api/mfa/verify-oauth-login     |
     |                  |  code, session_token                     |
+    |                  |  (or /oauth2/mfa-verify form variant)     |
     |                  |------------------>|                       |
     |                  |                   |                       |
     |                  | (8) If MFA OK (or skip), consent screen   |
@@ -329,12 +334,12 @@ direct user interaction with AuthGlow (login, consent — on the same page).
 
 **Flow specifics:**
 - **Single-page**: login, MFA, and consent all happen on the same `/oauth2/authorize` page — no separate redirects between phases
-- **PKCE**: S256 mandatory for public clients (`is_confidential=false`); for confidential clients the code_challenge can be omitted if `require_pkce=false`
-- **MFA**: if the user has MFA active and the device is not trusted, the flow pauses after login and shows the MFA form inline; after MFA verification, consent proceeds
+- **PKCE**: S256 mandatory for **all** clients (`ENFORCE_PKCE=true` by default); `plain` is rejected. Per-client `require_pkce` also applies
+- **MFA**: if the user has MFA active and the device is not trusted, `POST /api/oauth2/authorize` returns `mfa_required: true` + `session_token` and the SPA shows the MFA step inline; after verification (`POST /api/mfa/verify-oauth-login` or `POST /oauth2/mfa-verify`) consent proceeds
 - **Consent skip**: if `require_consent=false` on the client, consent is skipped entirely and the auth code is returned directly after login
 - **Consent auto-skip**: if the user has already consented (consent is always remembered), authorization returns the redirect directly (no consent phase)
-- **One-time code**: authorization code is single-use (protected by lock + cross-process CAS)
-- **Refresh token rotation**: each refresh token use invalidates the previous one and issues a new one; if an already-used token is presented again, ALL of the user's refresh tokens are revoked (theft detection)
+- **One-time code**: authorization code is single-use (protected by lock + cross-process CAS); default lifetime 10 minutes
+- **Refresh token rotation**: refresh tokens are issued only when the granted scopes include `offline_access`. Each use invalidates the previous token and issues a new one with a fresh full lifetime; if an already-used token is presented again, its entire token **family** is revoked (`401 invalid_grant`, `Token reuse detected - all tokens in family revoked`) and `refresh_token_reuse_detected` is audited
 - **ID token**: issued only if `openid` is among the requested scopes; RS256-signed, contains `nonce` and `auth_time`
 
 ### Client Credentials Flow — Machine-to-Machine
@@ -390,9 +395,10 @@ Flow for obtaining new access tokens without requiring login.
       |                         | (2) Validation:
       |                         |  - RT exists?
       |                         |  - RT expired?
-      |                         |  - RT already used? → THEFT! Revoke all user tokens
+      |                         |  - RT already used? → THEFT! Revoke whole token family
       |                         |  - RT revoked?
       |                         |  - client_id match?
+      |                         |  - client authenticated?
       |                         |
       | (3a) Success:          |
       |  { access_token,       |
@@ -402,17 +408,19 @@ Flow for obtaining new access tokens without requiring login.
       |<------------------------|
       |                         |
       | (3b) Theft detected:    |
-      |  401 "Token reuse      |
-      |  detected. All tokens   |
-      |  revoked for security." |
+      |  401 invalid_grant      |
+      |  "Token reuse detected  |
+      |  - all tokens in family |
+      |  revoked"               |
       |<------------------------|
 ```
 
 **Specifics:**
-- Each use invalidates the previous refresh token
-- New refresh token has same expiration as the original (not extended)
-- If an already-used token is presented again → automatic revocation of all user's refresh tokens
-- Refresh tokens are stored as SHA256 hashes on the filesystem
+- Refresh tokens are issued only when the granted scopes include `offline_access`
+- Each use invalidates the previous refresh token (rotation)
+- New refresh token gets a fresh full lifetime (`REFRESH_TOKEN_EXPIRE_DAYS`, default 7 days), measured from the rotation
+- If an already-used token is presented again → automatic revocation of the whole token **family** (`parent_token_id` chain) and audit event `refresh_token_reuse_detected`
+- Refresh tokens are opaque: stored as bcrypt `token_hash` plus an HMAC-SHA256 `token_lookup` (keyed with `SECRET_KEY`) used for O(1) lookup; the plaintext is never persisted
 
 ### OpenID Connect Discovery Flow
 
@@ -471,25 +479,32 @@ Auto-configuration flow for OIDC clients.
     |<---------------|                   |
 ```
 
-**Note:** AuthGlow is stateless — logout only invalidates the refresh token server-side.
-The client is responsible for deleting access tokens and ID tokens on its side.
+**Note:** Logout is server-side session termination, not stateless:
+- `GET /oauth2/logout` requires `id_token_hint` whenever `post_logout_redirect_uri` is supplied, validates the redirect against the client's `allowed_post_logout_redirect_uris`, revokes the session's refresh tokens scoped to the ID token audience, clears auth cookies, and (if the client registered `frontchannel_logout_uri` on any session client) renders front-channel logout iframes carrying each client's pairwise `sid` before redirecting with `state`.
+- `POST /oauth2/logout` requires `Authorization: Bearer <access_token>`; it blacklists the access-token `jti`, revokes the session refresh tokens for the token audience, audits `oidc_logout_post`, and returns a JSON acknowledgement.
+- Access tokens are JWTs and expire client-side; blacklisted JTIs are rejected immediately. The client should still delete its local tokens.
 
 ### Token Revocation (RFC 7009)
 
 ```
-  Client App              AuthGlow
-      |                       |
-      | POST /oauth2/revoke  |
-      |  token=REFRESH_TOKEN |
-      |  token_type_hint=refresh_token
-      |  (optional: client auth)
-      |---------------------->|
-      |                       | Marks RT as revoked
-      |                       | Audit log
-      |                       |
-      | 200 OK (always)       |  ← Per RFC 7009, always 200
-      |<----------------------|    to prevent scanning
+  Client App (authenticated)  AuthGlow
+      |                           |
+      | POST /oauth2/revoke       |
+      |  token=REFRESH_OR_ACCESS  |
+      |  token_type_hint=...      |
+      |  client auth (Basic/form) |
+      |-------------------------->|
+      |                           | Bad/missing client auth → 401 invalid_client
+      |                           | Refresh token (owned) → revoked
+      |                           | Access JWT (owned) → jti added to persistent blacklist
+      |                           | Unknown/non-owned token → no-op
+      | 200 {}                    |
+      |<--------------------------|  ← RFC 7009 §2.2: valid client, 200 for any token
 ```
+
+Note: client authentication failures are **not** swallowed as `200 {}`; they return
+`401 invalid_client` (RFC 6749 §5.2). Supplying both Basic and form credentials →
+`400 invalid_request`.
 
 ### Token Introspection (RFC 7662)
 
@@ -517,7 +532,7 @@ The client is responsible for deleting access tokens and ID tokens on its side.
 |----------|--------|-----|-------------|
 | `/oauth2/authorize` | GET | 6749 | Authorization page (SPA route; the `authorization_endpoint` advertised in discovery) |
 | `/api/oauth2/authorize` | POST | 6749 | Authorization request: authenticates and returns consent data, an MFA challenge, or a code |
-| `/oauth2/token` | POST | 6749 | Token endpoint (code→token, client_credentials, refresh) |
+| `/oauth2/token` | POST | 6749, 8628 | Token endpoint (authorization_code, client_credentials, refresh_token, device_code) |
 | `/oauth2/revoke` | POST | 7009 | Token revocation |
 | `/oauth2/introspect` | POST | 7662 | Token introspection |
 | `/oauth2/userinfo` | GET | OIDC | UserInfo endpoint |
@@ -546,33 +561,35 @@ The client is responsible for deleting access tokens and ID tokens on its side.
 ## 7. OAuth2 Client Management
 
 ### Client CRUD (Admin)
-- `POST /api/oauth-clients` — create OAuth2 client (10/hour rate limit)
+- `POST /api/oauth-clients` — create OAuth2 client (60/hour rate limit)
 - `GET /api/oauth-clients` — list with pagination and `active_only` filter
 - `GET /api/oauth-clients/{id}` — single client detail
-- `PUT /api/oauth-clients/{id}` — update (30/hour)
-- `DELETE /api/oauth-clients/{id}` — delete (20/hour)
+- `PUT /api/oauth-clients/{id}` — update (120/hour)
+- `DELETE /api/oauth-clients/{id}` — delete (60/hour)
 - Client secret is shown ONLY ONCE at creation
 
 ### Client Properties
 - `client_name`, `description`, `logo_uri`, `homepage_uri`, `terms_uri`, `privacy_uri`
-- `custom_css` — per-client CSS override for consent screen branding (scoped to `.authglow-consent`)
+- `branding` — typed `ClientBranding` object for consent-screen theming: `primary_color`, `surface_color`, `text_color`, `font_family`, `border_radius`, `logo_url`, plus optional `light` and `dark` `BrandingVariant` overrides (no arbitrary CSS)
 - `redirect_uris` — whitelist URI list for callback
-- `allowed_scopes` — space-separated authorized scopes for this client
-- `grant_types` — allowed grant types (authorization_code, client_credentials, device_code, etc.)
+- `allowed_post_logout_redirect_uris` — exact-match whitelist for RP-Initiated Logout redirects
+- `frontchannel_logout_uri` — optional OIDC Front-Channel Logout iframe URL
+- `allowed_scopes` — authorized scopes for this client
+- `grant_types` — allowed grant types (authorization_code, client_credentials, refresh_token, device_code, etc.)
 - `token_endpoint_auth_method` — `client_secret_basic`, `client_secret_post`, `client_secret_jwt`, `private_key_jwt`, or `none` (public)
 - `public_jwk` — public JWK registered for `private_key_jwt` client auth
 - `client_secret_jwt_key` — server-minted symmetric key for HS256 `client_secret_jwt` (shown once, Fernet-encrypted at rest)
 - `dpop_bound` — if true, token endpoint requires a DPoP proof (RFC 9449) and issues sender-constrained tokens
 - `require_par` — if true, authorize requires a pushed `request_uri` (RFC 9126, OA-501)
 - `is_confidential` — if true, requires client_secret for token endpoint
-- `require_pkce` — if true, PKCE mandatory
+- `require_pkce` — if true, PKCE is mandatory for this client (S256 is already mandatory for every client while `ENFORCE_PKCE=true`, the default)
 - `require_consent` — if true, always show consent screen; if false, skip consent and return auth code directly
-- `access_token_lifetime` / `refresh_token_lifetime` — per-client custom TTL
+- `access_token_lifetime` / `refresh_token_lifetime` — per-client TTL fields stored on the client record (exposed via the API). Access-token issuance currently uses the global `ACCESS_TOKEN_EXPIRE_MINUTES` (default 30) and refresh tokens the global `REFRESH_TOKEN_EXPIRE_DAYS` (default 7 days)
 - Activation/deactivation: `POST /api/oauth-clients/{id}/activate` and `/deactivate`
 
 ### Secret Rotation
-- `POST /api/oauth-clients/{id}/rotate-secret` (10/day)
-- New secret shown only once
+- `POST /api/oauth-clients/{id}/rotate-secret` (60/day) — new secret shown only once
+- `POST /api/oauth-clients/{id}/rotate-jwt-key` (60/day) — rotates the symmetric `client_secret_jwt` key
 
 ### Default Client (Fallback)
 - Predefined client via env (`OAUTH2_CLIENT_ID`/`OAUTH2_CLIENT_SECRET`)
@@ -585,8 +602,8 @@ The client is responsible for deleting access tokens and ID tokens on its side.
 ### Consent Screen
 - Single-page inline consent: login → consent all on `/oauth2/authorize` (no separate consent page)
 - Shows: client logo, name, description, requested scopes with descriptions, branding links
-- Per-client custom CSS support via `custom_css` field (scoped to `.authglow-consent`)
-- Neutral default theme (slate/white) when no custom CSS is set — fully overrideable
+- Per-client branding via the typed `ClientBranding` fields (`primary_color`, `surface_color`, `text_color`, `font_family`, `border_radius`, `logo_url`, optional light/dark variants) — no arbitrary CSS
+- Neutral default theme (slate/white) when no branding is configured
 - If user `require_consent=false` on client: consent skipped entirely
 - If user already consented: auto-skip consent screen (consent is always persisted automatically)
 - `POST /oauth2/consent` — approve/deny; consent is always persisted automatically
@@ -602,7 +619,7 @@ The client is responsible for deleting access tokens and ID tokens on its side.
 
 ### Consent Preview
 - Eye/Preview button in the OAuth Clients table (only for clients with `require_consent=true`)
-- Modal preview shows exact consent screen with client's branding, scopes, and custom CSS applied
+- Modal preview shows the exact consent screen with the client's branding, scopes, and logo applied
 
 ### Scope Descriptions
 - `openid`, `profile`, `email`, `phone`, `address`, `offline_access`, `read`, `write` with human-readable descriptions
@@ -614,11 +631,12 @@ The client is responsible for deleting access tokens and ID tokens on its side.
 ## 9. Refresh Token Management
 
 ### Creation and Rotation
-- Refresh tokens created during `authorization_code` grant
-- Automatic rotation: each use invalidates the previous one and generates a new one
-- Theft detection: if an already-used token is presented again → revocation of ALL tokens for that user
-- Configurable expiration (default 7 days for users, customizable per client)
-- IP address and user-agent recorded
+- Refresh tokens created during the `authorization_code` and `device_code` grants, and by the first-party dashboard flow — **only when the granted scopes include `offline_access`** (OIDC Core §11)
+- Automatic rotation: each use invalidates the previous one and generates a new child token (`parent_token_id` chain)
+- Theft detection: if an already-used token is presented again → revocation of the token's whole **family** (root + descendants), `401 invalid_grant` (`Token reuse detected - all tokens in family revoked`), audit event `refresh_token_reuse_detected`
+- Configurable expiration: `REFRESH_TOKEN_EXPIRE_DAYS` (default 7 days), reset to the full lifetime on every rotation. The client model also carries a `refresh_token_lifetime` field, but issuance currently reads the global setting
+- Storage: bcrypt `token_hash` + HMAC-SHA256 `token_lookup` keyed with `SECRET_KEY`; the plaintext token is never persisted
+- IP address and user-agent recorded; client must be authenticated and registered for the `refresh_token` grant
 
 ### Cache
 - In-memory cache of valid refresh tokens (TTL 60s, max 5000 entries)
@@ -635,11 +653,11 @@ The client is responsible for deleting access tokens and ID tokens on its side.
 ## 10. API Key Management
 
 ### Creation and Usage
-- `POST /api/keys` — create API key (10/hour) with name, scopes, optional expiration
+- `POST /api/keys` — create API key (60/hour) with name, scopes, optional expiration
 - Key (plaintext) shown ONLY ONCE
 - Format: `ak_` + random (stored as bcrypt hash)
 - Usable via `X-API-Key` header or `Authorization: Bearer ak_...`
-- `POST /api/token/api-key` — exchange API key for JWT access token
+- `POST /api/token/api-key` — exchange API key for JWT access token (10/minute)
 
 ### CRUD
 - `GET /api/keys` — list own keys
@@ -664,10 +682,10 @@ The client is responsible for deleting access tokens and ID tokens on its side.
 ## 11. Role-Based Access Control (RBAC)
 
 ### Permission Management
-- Full CRUD: `POST/GET/DELETE /api/rbac/permissions`
+- Full CRUD: `POST/GET/DELETE /api/rbac/permissions` (plus `GET /api/rbac/permissions/{permission_id}`)
 - Each permission has `name` and `description`
-- Examples: `users.read`, `users.write`, `roles.read`, `roles.write`
-- Protected by `require_admin()` or `require_permission("roles.read")`
+- Seeded permission vocabulary: `users.manage`, `sessions.manage`, `clients.manage`, `keys.manage`, `system.manage`, `roles.manage`, `admin.read`, `roles.read`
+- Admin authority is **role-based, not scope-based**: holding the OAuth `admin` scope does not grant admin endpoints. The seeded **Authglow Administrator** role grants the administrative permissions, and routes are gated with `require_user_with_permission(...)` / admin-role checks
 
 ### Role Management
 - Full CRUD: `POST/GET/PATCH/DELETE /api/rbac/roles`
@@ -719,12 +737,12 @@ The client is responsible for deleting access tokens and ID tokens on its side.
 - `GET /api/admin/sessions` — all active sessions with details
 - `POST /api/admin/tokens/refresh/{id}/revoke`
 - `POST /api/admin/sessions/cleanup`
-- HTML page: `/admin/sessions`
+- SPA route: `/admin/sessions`
 
 ### Consent Management
 - `GET /api/admin/oauth-consents` — consent list with email filter
 - `POST /api/admin/oauth-consents/{id}/revoke`
-- HTML page: `/admin/oauth-consents`
+- SPA route: `/admin/consents`
 
 ### Password Reset Admin
 - `GET /api/admin/password-resets` — reset token list (with `active_only` filter)
@@ -733,7 +751,7 @@ The client is responsible for deleting access tokens and ID tokens on its side.
 - `POST /api/admin/password-resets/cleanup` — cleanup expired
 - `GET /api/admin/password-resets/stats` — statistics
 
-### Admin HTML Pages
+### Admin SPA Routes
 - `/admin` — dashboard
 - `/admin/users` — user management
 - `/admin/oauth-clients` — OAuth2 clients
@@ -744,22 +762,26 @@ The client is responsible for deleting access tokens and ID tokens on its side.
 - `/admin/rbac` — roles and permissions
 - `/admin/jwk-keys` — JWK keys
 - `/admin/federation` — federation providers
-- `/admin/device-authorizations` — device authorization requests (+ `/new` tool)
-- `/admin/settings` — runtime settings (read-only)
-- `/admin/rate-limits` — rate-limit status
-- `/admin/playground` — API playground
+- `/admin/device-authorizations` — device authorization requests (+ `/admin/device-authorizations/new` tool)
+- `/admin/settings` — runtime settings (editable; restart-required fields flagged)
+- `/admin/rate-limits` — rate-limit configuration and live status
+- `/admin/webhooks` — webhooks and deliveries
+- `/admin/playground` — OAuth Playground
+- `/admin/playground/oauth/callback` — OAuth Playground redirect callback
 
 ### Admin Settings & Rate Limits
-- `GET /api/admin/settings` — current runtime settings (masked secrets)
-- `GET /api/admin/settings/schema` — JSON schema of all configurable settings
-- `GET /api/admin/rate-limits` — current per-route rate limits
-- `GET /api/admin/rate-limits/status` — live rate-limit status
+- `GET /api/admin/settings` — current runtime settings grouped by category (secrets excluded), with `restart_required` metadata (60/minute)
+- `PATCH /api/admin/settings` — update overridable runtime settings, persisted via `SettingsOverrideService` (60/minute)
+- `GET /api/admin/settings/schema` — settings schema metadata for the settings UI (60/minute)
+- `GET /api/admin/rate-limits` — current per-route rate limits (60/minute)
+- `PUT /api/admin/rate-limits/config` — update per-route rate-limit overrides (30/minute)
+- `GET /api/admin/rate-limits/status` — live rate-limit status (60/minute)
 
 ### JWK Key Management
 - `GET /api/admin/jwk-keys` — keyring status (all keys)
 - `POST /api/admin/jwk-keys/rotate` — rotate active key
 - `POST /api/admin/jwk-keys/{kid}/revoke` — revoke key (not the active one)
-- Active key is copied as symlink to `private_key.pem` / `public_key.pem`
+- Active key is copied to `private_key.pem` / `public_key.pem` for compatibility (regular file copies, not symlinks, so the keystore works on Windows too)
 
 ---
 
@@ -779,26 +801,29 @@ The client is responsible for deleting access tokens and ID tokens on its side.
 ### User Preferences
 - `GET /api/profile/me/preferences` — saved preferences
 - `PATCH /api/profile/me/preferences` — update preferences
-- Model: `UserPreferences` (theme, language, notifications, etc.)
+- Model: `UserPreferences` (`email_notifications`, `security_alerts`, `marketing_emails`, `theme`, `language`, `timezone`, `profile_visibility`, `show_email`, `session_timeout`, `require_mfa_always`)
 
-### User HTML Pages
+### User SPA Routes
 - `/dashboard` — personal dashboard
 - `/profile` — profile management
-- `/passkeys` — passkey management
+- `/security` — security settings, including passkey management (`PasskeyManager`) and MFA
+- `/sessions` — active refresh-token sessions
+- `/api-keys` — personal API keys
+- `/device-authorizations` — approved/pending device authorization grants
 
 ---
 
 ## 14. Security Features
 
 ### Rate Limiting
-- Per-IP with `slowapi` (in-memory, suitable for single-process)
-- Protected endpoints: login (5/min), registration (5/min), password reset (5/hour), MFA verify (3/min), API key creation (10/hour), client creation (10/hour), etc.
-- `SlowAPIMiddleware` integrated
+- Per-IP with `slowapi` (in-memory storage, suitable for single-process; use an orchestrator/gateway limiter when scaling horizontally)
+- Per-route limits and overridable configuration, e.g. `POST /api/oauth2/authorize` 30/min, `POST /oauth2/token` 60/min, `POST /api/users` 120/min, password reset request 5/hour, MFA verify 10/min, passkey authentication 30/min, API key creation 60/hour, OAuth client creation 60/hour. See [§30](#30-oidc-endpoint-rate-limits) and `/api/admin/rate-limits`
+- `SlowAPIMiddleware` integrated; live limits and config are exposed on `/admin/rate-limits`
 
 ### CSRF Protection
-- CSRF tokens generated per form (login, MFA, consent)
-- Server-side validation with session ID via HttpOnly cookie
+- CSRF token bound to the HttpOnly `csrf_session_id` cookie and validated by `CSRFMiddleware` on cookie-authenticated state-changing requests; bearer-token requests are CSRF-immune by construction
 - Token expiration: 30 minutes
+- Tokens are persisted through the repository layer; failures emit `csrf_token_mismatch`
 
 ### CORS
 - Configurable via env: `CORS_ALLOWED_ORIGINS`, `CORS_ALLOW_CREDENTIALS`, etc.
@@ -824,8 +849,8 @@ The client is responsible for deleting access tokens and ID tokens on its side.
 - Protects against DoS via oversized payloads
 
 ### Timing Side-Channel Protection
-- Random jitter (0-50ms) in responses for users not found
-- I/O padding to normalize "found" vs "not found" profiles
+- Dummy bcrypt verification on unknown-email login and expired-password paths (`verify_dummy_password_async`, VAPT-050)
+- Dummy repository read plus 0–49 ms random jitter in `UserService.get_user_by_email` to normalize found vs. not-found profiles
 - Disableable via `TIMING_LEAK_PROTECTION=false`
 
 ### Password Policy
@@ -841,40 +866,40 @@ The client is responsible for deleting access tokens and ID tokens on its side.
 ### Secure Token Design
 - JWT signed with RS256 (RSA 2048 bit)
 - ID token, access token, refresh token with separate scopes and TTLs
-- Refresh token: SHA256 hash in database, never in plaintext
+- Refresh token: bcrypt hash plus an HMAC-SHA256 lookup keyed with `SECRET_KEY`, never stored in plaintext
 - Automatic key rotation with configurable period (default 90 days)
 
 ---
 
-## 15. Storage System (fsspec)
+## 15. Storage System (fsspec & Repository Layer)
 
-### Supported Backends
-- **file** — local filesystem, human-readable JSON
-- **s3** — AWS S3
-- **gcs** — Google Cloud Storage
-- **abfs** — Azure Blob Storage
+### Storage Architecture
+- Services depend on repository Protocols (`authglow/repositories/protocols/`), not concrete files
+- `REPOSITORY_BACKEND` selects the repository implementation (currently `file`); a new backend registers via `register_backend()`
+- The `file` repository reads/writes JSON through an fsspec filesystem selected by `STORAGE_BACKEND` (`file`, `s3`, `gcs`, `abfs`) and rooted at `STORAGE_PATH`
+- JWT keyring persistence lives under `KEYS_DIR` (fsspec file store, independent of `REPOSITORY_BACKEND`)
+
+### Supported Object Stores
+- **file** - local filesystem, human-readable JSON
+- **s3** - AWS S3
+- **gcs** - Google Cloud Storage
+- **abfs** - Azure Blob Storage
 
 ### Configuration
-- `STORAGE_BACKEND` and `STORAGE_PATH` via env
+- `STORAGE_BACKEND`, `STORAGE_PATH`, `KEYS_DIR` via env
 - Cloud-specific credentials: `AWS_ACCESS_KEY_ID`, `GOOGLE_APPLICATION_CREDENTIALS`, etc.
-- Transparent switch: no code changes needed
+- Transparent switch: no service or API code changes needed
 
 ### Stored Data
-- Users (JSON per user_id)
-- Email index (email → user_id mapping)
-- OAuth2 authorization codes
-- Refresh tokens
-- OAuth2 clients
-- OAuth2 consents
-- API keys
-- Email verification tokens
-- Password reset tokens
-- MFA backup codes
-- MFA trusted devices
-- Passkeys
-- RBAC roles and permissions
-- User-role assignments
-- User preferences
+- Users, email index, user preferences, login history, security events, admin actions
+- Sessions, refresh tokens, token blacklist, authorization codes, PAR requests, device authorizations
+- OAuth2 clients, consents, federated identities, federation providers
+- API keys, API-key claim policies, client and global claim policies
+- Email verification, phone verification, password reset tokens, CSRF tokens
+- MFA secrets, backup codes, trusted devices, passkeys and WebAuthn challenges
+- RBAC roles, permissions, user-role assignments
+- Settings overrides, rate-limit config, webhooks and deliveries
+- JWT keyring (`keys_dir`), including the persisted setup token
 
 ### Concurrency
 - Named in-process locks for read-modify-write operations
@@ -883,8 +908,8 @@ The client is responsible for deleting access tokens and ID tokens on its side.
 
 ### Cache
 - In-memory user cache (TTL 300s, max 2000 entries)
-- Refresh token cache (TTL 60s, max 5000 entries)
-- Cachetools (TTLCache)
+- Refresh token cache keyed by `token_lookup` (TTL 60s, max 5000 entries)
+- Backed by `cachetools.TTLCache`; optional Redis support in the cache layer
 
 ---
 
@@ -904,7 +929,7 @@ The client is responsible for deleting access tokens and ID tokens on its side.
   - **welcome** — welcome with temporary password (invite) or without (registration)
   - **password_reset** — reset link with expiration
   - **security_alert** — security event notification
-- Customizable Jinja2 templates
+- Jinja2 templates stored as files under `backend/authglow/templates/emails/` (edited in source/deployment, not from the admin UI)
 - Variables: `user_name`, `verification_url`, `reset_url`, `company_name`, etc.
 
 ### Configuration
@@ -918,58 +943,61 @@ The client is responsible for deleting access tokens and ID tokens on its side.
 
 ## 17. UI Customization & Theming
 
-### Environment Variables
-- `UI_COMPANY_NAME`, `UI_SUPPORT_EMAIL`
-- `UI_PRIVACY_POLICY_URL`, `UI_TERMS_OF_SERVICE_URL`
-- `UI_LOGO_URL`, `UI_LOGO_DARK_URL` (light/dark mode)
-- `UI_PRIMARY_COLOR`, `UI_SECONDARY_COLOR`
-- `UI_BACKGROUND_COLOR`, `UI_BACKGROUND_DARK`
-- `UI_TEXT_COLOR`, `UI_TEXT_DARK`
+### Server-side Branding Settings
+- Scalar settings: `COMPANY_NAME` (default `"AuthGlow"`), `LOGO_URL` (optional), `FAVICON_URL` (optional)
+- Available via environment variables and the runtime settings API (`GET/PATCH /api/admin/settings`, persisted by `SettingsOverrideService`); email templates use `company_name`
+- The bundled SPA ships with its built-in AuthGlow branding and design tokens; it does not currently fetch these Settings
+- There are no `UI_*` theming variables, no `ui_context` dictionary, and no server-rendered Jinja2 page templates - the UI is a React SPA
 
-### Theme
-- Light/dark mode support
-- CSS custom properties (variables) injected from `ui_context`
-- Client-side theme switcher JS
-- Applied uniformly to all pages (login, dashboard, admin, consent, etc.)
+### Per-client Consent Branding
+- Each OAuth2 client can define a typed `ClientBranding` object (`primary_color`, `surface_color`, `text_color`, `font_family`, `border_radius`, `logo_url`, plus optional `light` and `dark` `BrandingVariant` overrides)
+- Applied to the authorize/consent screen rendered by the SPA; arbitrary custom CSS is not supported
 
-### UI Context
-- `ui_context` dictionary computed once (cached property on Settings)
-- Injected into all Jinja2 templates
+### SPA Theme
+- Themes: `professional` (default light), `dark`, and `auto` (follows `prefers-color-scheme`)
+- Stored in `localStorage` under `auth-theme` and synced to the user's profile preferences (`theme`) when signed in
+- Theme switcher available in the SPA; theme tokens are implemented with Tailwind CSS and CSS custom properties
 
 ---
 
 ## 18. Initial Setup Wizard
 
 ### Flow
-- `GET /api/setup/check` — verifies if setup is needed (no users in the system)
-- `GET /setup` — HTML wizard page (redirects to `/login` if already completed)
-- `POST /api/setup/create-admin` — create first admin
-  - Validates password policy
-  - Sets scopes: `["read", "write", "admin"]`
-  - Auto-verifies email (skips verification for initial admin)
-  - Blocked if users already exist
+- `GET /api/setup/check` (20/minute) - returns `{needs_setup, message}`; setup is needed when the user store is empty
+- `/setup` - SPA wizard route (guarded when setup is already complete)
+- `POST /api/setup/create-admin` (5/minute) - create the first administrator
+  - Requires `Authorization: Bearer <setup_token>` (403 when missing or invalid; 500 if no setup token is configured)
+  - Returns `404` once any user exists
+  - Validates the password policy (400 on failure)
+  - Sets scopes `["read", "write"]`, `is_bootstrap=True`, `email_verified=True`, and assigns the seeded **Authglow Administrator** RBAC role
+  - Returns `{message, user_id, email}`; protected by a named lock to prevent concurrent creation
+
+### Setup Token
+- Configured explicitly via `SETUP_TOKEN`, or generated on first boot and persisted to `<keys_dir>/setup_token`
+- The generated token is logged once at `WARNING` as `setup_token_generated` and reused across restarts (no regeneration on reload)
+- The token remains on disk after setup; the endpoint is permanently closed once the first user exists
 
 ---
 
 ## 19. Audit Logging
 
 ### Tracked Events
-- **Authentication**: `login_success`, `login_failed`, `login_mfa_required`, `login_success_with_mfa`, `login_attempt_while_locked`
-- **Account**: `user_registered`, `user_invited`, `user_updated`, `user_deleted`, `account_locked`
-- **MFA**: `mfa_enabled`, `mfa_verification_failed`
-- **OAuth2**: `oauth_client_created/updated/deleted/activated/deactivated`, `oauth_client_secret_rotated`, `oauth2_consent_granted/denied`, `oauth_consent_revoked_by_admin`
-- **Token**: `refresh_token_revoked`, `refresh_token_revoked_by_admin`, `access_token_revoke_requested`, `oidc_logout`, `oidc_logout_post`
-- **API Keys**: `api_key_created/updated/revoked/deleted`, `api_key_used`, `api_key_auth_success`, `api_key_invalid`, `api_key_locked`
-- **Password**: `password_reset_requested/completed/failed`, `password_changed`, `password_change_failed`
-- **Email**: `email_verified`, `email_verification_failed`, `email_verification_resent`
-- **Admin**: `bulk_user_operation`, `mfa_reset_by_admin`, `admin_deleted_passkey`, `admin_revoked_password_resets`, `jwk_key_rotated/revoked`
-- **System**: `all_refresh_tokens_revoked`
+Audit events are structured JSON logs written through `structlog` (`authglow.audit`). Examples by area:
+- **Authentication & sessions**: `login_success`, `login_failed`, `logout`, `session_created`, `session_revoked`, `account_locked`, `account_unlocked`
+- **Account & profile**: `user_registered`, `user_invited`, `profile_updated`, `email_changed`, `email_verified`, `email_verification_failed`, `phone_verified`, `phone_verification_failed`, `password_changed`, `password_reset_requested`, `password_reset_completed`, `password_reset_failed`, `account_deleted`
+- **MFA, passkeys & trusted devices**: `mfa_enabled`, `mfa_disabled`, `mfa_verified`, `mfa_failed`, `backup_codes_generated`, `backup_code_used`, `backup_code_failed`, `passkey_registered`, `passkey_authenticated`, `passkey_authentication_failed`, `passkey_deleted`, `trusted_device_added`, `trusted_device_removed`
+- **OAuth2/OIDC**: `authorization_code_issued`, `authorization_code_redeemed`, `access_token_issued`, `access_token_refreshed`, `id_token_issued`, `refresh_token_issued`, `refresh_token_rotated`, `refresh_token_revoked`, **`refresh_token_reuse_detected`**, `token_introspected`, `consent_granted`, `oauth2_consent_denied`, `consent_revoked`, `device_code_created`, `device_code_authorized`, `device_code_denied`, `device_code_expired`, `oidc_logout`, `oidc_logout_post`, `par_request_created`
+- **OAuth2 clients & admin**: `oauth_client_created/updated/deleted/activated/deactivated`, `oauth_client_secret_rotated`, `oauth_client_jwt_key_rotated`, DCR `oauth_client_dynamic_registration/updated_dcr/deleted_dcr`, `admin_user_created/updated/deleted`, `admin_role_assigned/removed`, `admin_consent_revoked`, `admin_token_revoked`, `admin_mfa_reset`, `admin_revoked_password_resets`, `jwk_key_rotated`, `jwk_key_revoked`
+- **API keys**: `api_key_created`, `api_key_used`, `api_key_revoked`, `api_key_rotated`, `api_key_expired`, `api_key_invalid`, `api_key_locked`
+- **Federation**: `federated_login_initiated`, `federated_login_success`, `federated_login_failed`, `federated_account_linked`, `federated_account_unlinked`
+- **Security & system**: `csrf_token_mismatch`, `rate_limit_exceeded`, `brute_force_detected`, `suspicious_activity`, `all_refresh_tokens_revoked`, `unhandled_exception`
 
 ### Severity Levels
-- `info`, `warning`, `high`
+- Default levels: `info`, `warning`, `critical`; callers can override with `info`/`warning`/`error` (unhandled exceptions use `error`)
 
 ### Email Privacy
-- `AUDIT_EMAIL_LOG_LEVEL`: `mask` (default, obscures domain), `hash` (SHA256), `none` (plaintext)
+- `AUDIT_EMAIL_LOG_LEVEL`: `hash` (default, SHA-256-based), `mask` (obscures local/domain parts), `none` (plaintext; rejected in production)
+- IP addresses are truncated/masked and user agents truncated regardless of level
 
 ---
 
@@ -1026,18 +1054,22 @@ Requests pass through, outermost first:
 - `get_settings()` with `@lru_cache` (singleton)
 
 ### Docker
-- Dockerfile included (Python 3.13-slim)
-- Volume for data persistence (`/app/data`)
-- `.env` file for runtime configuration
+- Two images published on Docker Hub for `linux/amd64` and `linux/arm64`:
+  - `hellview/authglow` (root `Dockerfile`): Python 3.13-slim runtime with the FastAPI API and the pre-built React SPA served from one origin
+  - `hellview/authglow-backend` (`backend/Dockerfile`): API only (no SPA assets)
+- Both run as the unprivileged `appuser` (uid 1000), default to `PORT=8080` and `UVICORN_WORKERS=1`, and declare a `HEALTHCHECK` against `GET http://127.0.0.1:$PORT/health`
+- Volume for data persistence (`/app/data`); `.env` or environment variables for runtime configuration
+- Published automatically on `v*` tag pushes by `.github/workflows/docker-publish.yml`; see [Docker Guide](../getting-started/docker.md)
 
 ### Test Suite
-- Unit tests (145 files): every service and model, plus the repository conformance suite
-- Integration tests (43 files): API endpoints, CORS, HTTPS, rate limit, security headers
+- Unit tests (150 files): services, models, API handlers, and repository Protocol conformance checks
+- Integration tests (43 files): API endpoints, CORS, HTTPS, rate limits, security headers
 - Conformance tests (2 files): OAuth2/OIDC matrix and PAR (`tests/conformance/`)
-- A parametrized Protocol conformance suite (`tests/unit/repositories/test_protocols.py`) drives contract checks across every repository impl
+- Contract tests (5 files): API and protocol contracts (`tests/contracts/`)
+- A parametrized Protocol conformance suite (`tests/unit/repositories/test_protocols.py`) drives contract checks across every repository implementation
 - `conftest.py` with shared fixtures
 - `pytest` with `asyncio_mode=auto` (performance micro-benchmarks excluded by default via `-m 'not performance'`)
-- Frontend: 81 Vitest files and 10 Playwright specs (`frontend/e2e/`)
+- Frontend: 91 Vitest test files and 10 Playwright specs (`frontend/e2e/`)
 
 ---
 
@@ -1076,56 +1108,51 @@ Requests pass through, outermost first:
 
 ## 22. OIDC Federation (External Identity Providers)
 
-AuthGlow can act as an OIDC Relying Party, delegating authentication to external identity providers.
-One infrastructure, any provider — just a configuration entry.
+AuthGlow can act as a generic OIDC Relying Party, delegating authentication to external identity providers. All providers use the same configuration and code path - there are no provider-specific adapters (SPID, GitHub, Facebook, Apple, and others are configured as OIDC providers if they expose a compatible OIDC discovery endpoint).
 
 ### Federated Login
-- OIDC Discovery: automatic `.well-known/openid-configuration` resolution
-- Authorization Code + PKCE flow toward external IdP
-- ID Token validation: `iss`, `aud`, `exp`, `iat`, `nonce`, signature verification against JWKS
-- UserInfo endpoint fetching and claims mapping
-- Auto-create / auto-link user accounts by external ID or email
-- RP-Initiated Logout propagation (when supported by the IdP)
-- Per-provider toggle: enable/disable from admin UI without deleting configuration
+- OIDC Discovery from the provider's `issuer` (`.well-known/openid-configuration`)
+- Authorization Code flow toward the external IdP with the provider's configured scopes and a signed, stateless `state` JWT (HS256, 10-minute expiry, binding `provider_id`, `nonce`, and optional OAuth2 context)
+- Static callback URI: `${BASE_URL}/api/federation/callback` (no `?provider_id=` suffix required; the provider is resolved from the signed state, and a `provider_id` query parameter, if supplied, must match the state)
+- ID token validation: signature via the provider JWKS, `iss`, `aud`, `exp`, `iat`, and `nonce` (when present); UserInfo is fetched and claims are mapped
+- Identity resolution on `(provider_id, external_id)`: existing links are reused; an existing local account with the same email is linked only when the IdP asserts `email_verified` (otherwise `403`); inactive accounts get `403`, suspended accounts `423`
+- New federated users are created with `email_verified=true`, scopes `["read"]`, a random unusable password hash, and `is_federated=true`
+- Subsequent logins can refresh `first_name` (from mapped `given_name` or `name`) and `last_name` (from `family_name`); `picture` is mapped but not copied to the user record
+- OAuth2 bridge: when initiated with `client_id` and `oauth_redirect_uri` (plus optional `scope`, `app_state`, `code_challenge`, `code_challenge_method`, `response_type`, `oidc_nonce`), the callback continues into AuthGlow's OAuth2 authorization-code/consent flow
+- Per-provider enable/disable toggle without deleting configuration
 
-### Supported Providers (natively)
-Any OIDC-compliant provider works out of the box:
+### Configuration Model (`ExternalIdpConfig`)
+- `label`, `description`, `issuer` (http/https only), `client_id`, `client_secret`, `scopes` (default `["openid","profile","email"]`), `icon_uri`, `logo_uri`
+- `enabled` (default `true`)
+- `auth_levels` - optional list stored as metadata (e.g. `["L1","L2","L3"]`); `acr_values` is forwarded to the IdP only when explicitly supplied on the login endpoint
+- `visible_contexts` - default `["dashboard","oauth2"]`; filters where the provider appears in the login UI
+- `claims_mapping` - object `{external_idp_claim: local_field}`; default:
+  `{"sub": "external_id", "email": "email", "name": "name", "given_name": "given_name", "family_name": "family_name", "picture": "picture"}`
+- `rate_limit_per_minute` - optional per-provider override (1-1000)
+- API responses use `ExternalIdpConfigResponse` and omit `client_secret`
 
-| Provider | Type | Notes |
-|---|---|---|
-| **CIE** (Carta d'Identità Elettronica) | OIDC | L1/L2/L3, custom claims (codice_fiscale, NIS) |
-| **SPID** (Sistema Pubblico di Identità Digitale) | OIDC | Multiple IdP levels |
-| **Google** | OIDC | accounts.google.com |
-| **Microsoft / Entra ID** | OIDC | Multi-tenant support |
-| **Apple** | OIDC | Private Email Relay support |
-| **Keycloak** | OIDC | Any realm |
-| **Auth0, Okta** | OIDC | Enterprise IdPs |
-| **GitHub, Facebook** | OAuth2 | Via lightweight adapter |
+### Admin Endpoints
+- `POST /api/federation/providers` - create provider (30/minute; permission `clients.manage`; validates issuer scheme)
+- `GET /api/federation/admin/providers` - list all providers including disabled (permission `clients.manage` or `admin.read`)
+- `GET /api/federation/admin/providers/{provider_id}` - single provider (same permissions)
+- `PUT /api/federation/admin/providers/{provider_id}` - partial update (60/minute; `clients.manage`)
+- `DELETE /api/federation/admin/providers/{provider_id}` - delete (60/minute; `clients.manage`)
+- `PATCH /api/federation/admin/providers/{provider_id}/toggle` - flip `enabled` (`clients.manage`)
 
-### CIE-Specific Features
-- `acr_values` for security levels (L1/L2/L3)
-- Custom claims mapping: codice_fiscale, NIS, data_nascita, etc.
-- NFC-based authentication handled transparently by the CIE IdP
-- Full documentation: [cie.md](../guides/federation/cie.md)
-
-### Admin Management
-- CRUD for external IdP configurations
-- Enable/disable toggle per provider
-- Claims mapping configuration per provider
-- Rate limiting on create/update/delete
+### Public Endpoints
+- `GET /api/federation/providers` (120/minute) - enabled providers; optional `?context=dashboard|oauth2` filters by `visible_contexts`; returns `id`, `label`, `description`, `icon_uri`, `logo_uri`
+- `GET /api/federation/login/{provider_id}` (20/minute) - starts the federated login; `404` if missing/disabled, `502` if the IdP cannot be reached; accepts `redirect_uri`, `acr_values`, and optional OAuth2 bridge parameters
+- `GET /api/federation/callback` (30/minute) - handles the IdP redirect; `400` on invalid/expired state or provider mismatch
+- `POST /api/oauth2/federated-consent` - exchanges the pending consent-session cookie (`__Host-authglow-consent-session`) for consent-screen data when federation bridges into an OAuth2 consent flow
 
 ### Login UI Integration
-- Federation buttons rendered on:
-  - OAuth2 authorize page (`/oauth2/authorize`)
-  - Standard login page (`/auth/login`)
-- "Or continue with" section below the password form
-- Provider icons and labels dynamically loaded from enabled providers
+- Federation buttons render below the password form under "or continue with"
+- Shown on the standard login page (`/auth/login`, `context=dashboard`) and the OAuth2 authorize page (`/oauth2/authorize`, `context=oauth2`)
+- Provider icon/logo and label come from the public providers endpoint; nothing renders when no provider matches the context
 
-### Playground
-- Federation flow available in the OAuth Playground for testing
-- Simulate redirect to external IdP with configurable parameters
-
-> For detailed CIE-specific setup, see [cie.md](../guides/federation/cie.md).
+### Integration Guides
+- [Google](../guides/federation/google.md)
+- [CIE (Carta d'Identita Elettronica)](../guides/federation/cie.md) - CIE-specific claims such as `codice_fiscale` and `nis` can be added to `claims_mapping`; only `external_id`, `email`, `given_name`/`name`, and `family_name` are written to the local user by the current callback
 
 ---
 
@@ -1144,7 +1171,7 @@ Any OIDC-compliant provider works out of the box:
 | Token Revocation                            | RFC 7009 | Compliant               |
 | Token Introspection                         | RFC 7662 | Compliant               |
 | JWT Profile for OAuth 2.0 Client Auth       | RFC 7523 | Compliant            |
-| Device Authorization Grant                  | RFC 8628 | Compliant (S)              |
+| Device Authorization Grant                  | RFC 8628 | Compliant                |
 | DPoP (sender-constrained tokens)            | RFC 9449 | Compliant, ES256              |
 | FAPI 2.0 Security Profile                    | Part 2   | Partial — see section 31 |
 | OAuth 2.0 Security BCP                       | RFC 9700 | Compliant               |
@@ -1243,14 +1270,15 @@ the auth session.
 
 | Endpoint                  | Method | Notes                                                                      |
 |---------------------------|--------|----------------------------------------------------------------------------|
-| `GET /oauth2/logout`      | GET    | RP-Initiated Logout. Validates `id_token_hint`, `post_logout_redirect_uri`. |
-| `POST /oauth2/logout`     | POST   | Same semantics; supports bearer-token logout for audit.                    |
-| UserInfo | GET | Standard OIDC claims scoped to the granted `scope`. |
+| `GET /oauth2/logout`      | GET    | RP-Initiated Logout. When `post_logout_redirect_uri` is present, `id_token_hint` is required (`400` otherwise). Resolves the client from the ID token `aud`, validates the redirect against `allowed_post_logout_redirect_uris`, revokes the session's refresh tokens scoped to that audience, clears auth cookies, renders front-channel logout iframes (if any session client registered `frontchannel_logout_uri`), and redirects with `state` appended. |
+| `POST /oauth2/logout`     | POST   | Requires `Authorization: Bearer <access_token>`. Decodes the token, blacklists the access-token `jti`, revokes the session's refresh tokens for the token audience, audits `oidc_logout_post`, and returns `{message, note}`. |
+| `GET /oauth2/userinfo`    | GET    | Standard OIDC claims scoped to the granted `scope`. |
 
-Logout parameters: `id_token_hint`, `post_logout_redirect_uri` (strict
-match against `allowed_post_logout_redirect_uris`), and `state`.
-AuthGlow is stateless — logout invalidates the refresh token and blacklists
-the access-token `jti`; the client deletes its own tokens.
+- Logout parameters: `id_token_hint`, `post_logout_redirect_uri`, and `state`
+- Front-channel logout iframes carry each client's own pairwise `sid` (never another client's `sid`); a lookup failure degrades to the hint client only
+- `GET /oauth2/logout` carries no bearer token and therefore does not blacklist access-token JTIs; access tokens expire naturally (`ACCESS_TOKEN_EXPIRE_MINUTES`, default 30)
+- `POST /oauth2/logout` persists the JTI blacklist through the token blacklist repository, so revocation survives restarts and is shared across instances using the same storage
+- Clients should still delete their local tokens after logout
 
 ---
 
@@ -1266,20 +1294,59 @@ endpoints, `jwks_uri`, `registration_endpoint`, supported scopes, grant types
 
 ---
 
-## 30. OIDC Endpoint Rate Limits
+## 30. OAuth2 / OIDC Endpoint Rate Limits
 
-| Endpoint                                 | Rate limit           |
-|------------------------------------------|----------------------|
-| `GET /.well-known/openid-configuration`  | 60/minute per IP     |
-| `GET /.well-known/jwks.json`             | 60/minute per IP     |
-| `GET /oauth2/userinfo`                   | 120/minute per IP    |
-| `POST /oauth2/logout`                    | 30/minute per IP     |
-| `POST /oauth2/register`                  | 60/minute per IP     |
-| `GET /oauth2/register/{id}`              | 120/minute per IP    |
-| `PUT /oauth2/register/{id}`              | 60/minute per IP     |
-| `DELETE /oauth2/register/{id}`           | 20/minute per IP     |
-| `POST /oauth2/device/authorize`          | per-client           |
-| `GET/POST /oauth2/jwks/status`           | 60/minute per IP     |
+All limits are per client IP via `slowapi` (`get_remote_address`) unless noted; admins can inspect and override them from `/admin/rate-limits` (`GET /api/admin/rate-limits`, `PUT /api/admin/rate-limits/config`).
+
+| Endpoint                                     | Rate limit        |
+|----------------------------------------------|-------------------|
+| `GET /.well-known/openid-configuration`      | 120/minute        |
+| `GET /.well-known/jwks.json`                 | 120/minute        |
+| `GET /oauth2/jwks/status`                    | 120/minute        |
+| `GET /oauth2/userinfo`                       | 120/minute        |
+| `GET /oauth2/logout`                         | 60/minute         |
+| `POST /oauth2/logout`                        | 60/minute         |
+| `POST /api/oauth2/authorize`                 | 30/minute         |
+| `POST /api/oauth2/consent/check`             | 30/minute         |
+| `POST /oauth2/consent`                       | 30/minute         |
+| `POST /oauth2/token`                         | 60/minute         |
+| `POST /api/token/api-key`                    | 10/minute         |
+| `POST /oauth2/revoke`                        | 60/minute         |
+| `POST /oauth2/introspect`                    | 120/minute        |
+| `POST /oauth2/par`                           | 60/minute         |
+| `POST /oauth2/device/authorize`              | 30/minute         |
+| `POST /api/oauth2/device/verify`             | 30/minute         |
+| `POST /api/oauth2/device/approve`            | 30/minute         |
+| `POST /api/oauth2/device/deny`               | 30/minute         |
+| `POST /api/oauth2/device/authorizations/{user_code}/revoke` | 30/minute |
+| `GET /api/oauth2/device/authorizations`      | 60/minute         |
+| `POST /oauth2/register`                      | 120/minute        |
+| `GET /oauth2/register/{id}`                  | 120/minute        |
+| `PUT /oauth2/register/{id}`                  | 120/minute        |
+| `DELETE /oauth2/register/{id}`               | 60/minute         |
+| `POST /oauth2/mfa-verify`                    | 10/minute         |
+| `POST /api/mfa/verify-login`                 | 10/minute         |
+| `POST /api/mfa/verify-oauth-login`           | 10/minute         |
+| `POST /api/passkey/auth/begin`               | 30/minute         |
+| `POST /api/passkey/auth/complete`            | 30/minute         |
+| `POST /api/users` (registration)             | 120/minute        |
+| `POST /api/password/reset/request`           | 5/hour            |
+| `POST /api/password/reset/confirm`           | 10/hour           |
+| `POST /api/email/verify`                     | 10/hour           |
+| `POST /api/email/resend-verification`        | 3/hour            |
+| `POST /api/phone/request`                    | 5/hour            |
+| `POST /api/phone/verify`                     | 10/hour           |
+| `GET /api/federation/providers`              | 120/minute        |
+| `GET /api/federation/login/{provider_id}`    | 20/minute         |
+| `GET /api/federation/callback`               | 30/minute         |
+| `POST /api/federation/providers`             | 30/minute         |
+| `PUT/DELETE /api/federation/admin/providers/{provider_id}` | 60/minute |
+| `GET /api/meta`                              | 60/minute         |
+| `GET /api/demo/inbox`                        | 60/minute         |
+
+Notes:
+- The limiter uses in-memory storage, so counters are per process; use an external gateway or orchestrator limiter when scaling horizontally
+- Per-client `rate_limit_per_minute` is stored on federation providers; per-route overrides are persisted through the rate-limit config repository and refreshed by workers
 
 ---
 
@@ -1314,18 +1381,21 @@ product. **Orthogonal to `app_env`** — a demo deployment keeps
 `app_env=production`, so every production security validator (SECRET_KEY
 strength, OAuth2 defaults, DEBUG) still applies. Enabled with `DEMO_MODE=true`.
 
-- **Seeded demo admin** — on startup `seed_demo_user()` (`services/demo.py`)
+- **Seeded demo admin** - on startup `seed_demo_user()` (`services/demo.py`)
   creates (or refreshes) the well-known demo user (`DEMO_USER_EMAIL`, default
-  `admin@example.com`) with `read/write/admin` scope. The password is generated
-  at boot with `secrets.token_urlsafe(16)`, rotates on every restart, and is
-  **never logged or persisted**. The seed is idempotent — on a stateless demo
+  `admin@example.com`) with OAuth scopes `["read", "write"]` and the
+  **Authglow Administrator** RBAC role (admin authority comes from the role,
+  not a scope). The password is generated at boot with
+  `secrets.token_urlsafe(16)`, rotates on every restart, and is
+  **never logged or persisted**. The seed is idempotent - on a stateless demo
   instance (no disk) the user is recreated after every reset.
-- **Warning banner + demo credentials** — `GET /api/meta` (public,
-  rate-limited `20/minute`) returns `demo_mode`, `demo_banner_text`, and — only
-  when `demo_mode=true` — the demo email + boot-time password. The frontend
-  surfaces a warning banner on the login page, the OAuth authorize page, and
-  inside the app shell for authenticated users.
-- **Demo inbox (no mail provider needed)** — demo instances typically run
+- **Warning banner + demo credentials** - `GET /api/meta` (public,
+  rate-limited `60/minute`) returns `{"demo_mode": false}` when demo mode is
+  off; when `demo_mode=true` it also returns `demo_banner_text`, the demo
+  email, and the boot-time password. The frontend surfaces a warning banner on
+  the login page, the OAuth authorize page, and inside the app shell for
+  authenticated users.
+- **Demo inbox (no mail provider needed)** - demo instances typically run
   without an SMTP/API provider (`EMAIL_BACKEND=console`), so emails land on
   `stderr` and anonymous visitors never see their verification/reset codes.
   When `demo_mode=true` the email factory wraps every provider in
@@ -1333,7 +1403,7 @@ strength, OAuth2 defaults, DEBUG) still applies. Enabled with `DEMO_MODE=true`.
   still goes to the configured provider (console output is unchanged for the
   operator) and the rendered message is also captured in an **in-memory
   mailbox** (wiped on every restart, like the rest of the stateless demo
-  data). `GET /api/demo/inbox?email=...` (public, rate-limited `30/minute`)
+  data). `GET /api/demo/inbox?email=...` (public, rate-limited `60/minute`)
   returns the emails addressed to that address, and the frontend shows them
   in a "Demo inbox" panel on the post-registration login page, the email
   verification page, and the password-reset "check your email" screen, so the
@@ -1351,6 +1421,7 @@ strength, OAuth2 defaults, DEBUG) still applies. Enabled with `DEMO_MODE=true`.
 
 | Date       | Change                                                                         |
 |------------|--------------------------------------------------------------------------------|
+| 2026-12-29 | 1.0.0 documentation pass: corrected OAuth2/OIDC endpoint behavior (PKCE, offline_access, logout, revocation/introspection, device flow), federation endpoints, RBAC vocabulary, SPA routes, theming, storage repository layer, Docker images, rate limits, audit events, and demo mode details. |
 | 2026-12    | Catalog realigned with the current API surface: router split (`api/auth.py` aggregator), middleware stack, test counts, endpoint paths. |
 | 2026-09    | Added PAR (`POST /oauth2/par`, RFC 9126) and its conformance coverage.         |
 | 2026-08    | Added demo inbox (`GET /api/demo/inbox`, in-memory email capture in demo mode). |

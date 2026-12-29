@@ -57,7 +57,7 @@ The scope is always validated: unknown scopes are filtered or rejected
 {
   "access_token": "...",
   "token_type":   "Bearer",
-  "expires_in":   3600,
+  "expires_in":   1800,
   "scope":        "api"
 }
 ```
@@ -74,7 +74,7 @@ DPoP proof is required and the token is issued with a `cnf` claim.
 | RFC 6749 §4.4 | **Conformant**. |
 | Scope | **Strictly validated** — scopes outside `allowed_scopes` are filtered or rejected (no custom scope issued). |
 | Clients without `client_credentials` grant | Rejected via `grant_types`. |
-| Lifetime | Per-client `access_token_lifetime` applied. |
+| Lifetime | Global `ACCESS_TOKEN_EXPIRE_MINUTES` (default 30 minutes, `expires_in` 1800); the per-client `access_token_lifetime` field is stored but not applied yet. |
 | ROPC | Never allowed here. |
 
 ---

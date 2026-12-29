@@ -14,9 +14,44 @@ It runs unchanged on AWS ECS/Fargate, Google Cloud Run, Fly.io, Railway, Render,
   - Multi-stage build: compiles the SPA using `node:26-slim`.
   - Final stage copies `frontend/dist` to `FRONTEND_DIST_DIR=/app/frontend/dist` in a `python:3.13-slim` base image.
   - Serves both API endpoints and the React single-page application from the same origin.
+  - Published on Docker Hub as `hellview/authglow`.
 - **API-Only (`backend/Dockerfile`)**:
   - Python-only image serving the pure REST API and OpenAPI Swagger documentation.
   - Used when the frontend is hosted on a separate CDN or external origin.
+  - Published on Docker Hub as `hellview/authglow-backend`.
+
+### Docker Hub Distribution
+
+Both images are published to Docker Hub for `linux/amd64` and `linux/arm64` by
+`.github/workflows/docker-publish.yml`:
+
+- **Trigger**: push of any `v*` tag (and manual `workflow_dispatch` with an optional
+  `dry_run`, which builds and smoke-tests both images without pushing). Non-tag
+  runs never push.
+- **Tags** (from `docker/metadata-action`): release tags such as `v1.0.0` publish
+  `1.0.0`, `1.0`, `1`, and `latest`. Pre-release tags (for example `v1.1.0-rc.1`)
+  publish only their exact version and never move `latest`. Pin an exact version
+  tag or image digest for production.
+- **Pre-push smoke test**: each matrix entry builds `linux/amd64` locally, starts
+  the container on a fixed port with an ephemeral data dir and test secret, and
+  verifies `GET /health`. The full image also verifies the SPA shell on `/` and
+  `/setup`; the API-only image verifies `/` returns the API identity JSON and
+  `/setup` returns `404`.
+- **Multi-arch push**: after the smoke test, Buildx builds `linux/amd64,linux/arm64`
+  (QEMU emulates arm64) and pushes the manifest list with GitHub Actions layer
+  caching.
+- **Repository bootstrap and descriptions**: the workflow logs into Docker Hub
+  with `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN`, creates the two public
+  repositories if they do not exist yet (best-effort), and syncs their
+  descriptions from `.github/dockerhub/authglow.md` and
+  `.github/dockerhub/authglow-backend.md`.
+- **Runtime conventions**: both images run as `appuser` (uid/gid 1000), listen on
+  `PORT` (default `8080`), honor `UVICORN_WORKERS` (default `1`), and persist
+  state under `/app/data` (mount a volume there; bind mounts must be writable by
+  uid 1000).
+
+End-user documentation for the images lives in
+[docs/product/getting-started/docker.md](../../product/getting-started/docker.md).
 
 ### Single-Origin Routing
 
