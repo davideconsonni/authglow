@@ -28,6 +28,8 @@ docs/
 | Role / Intent | Target Area | Recommended Starting Point |
 |---|---|---|
 | **I want to run or integrate with AuthGlow** | `docs/product/` | [`product/getting-started/quick-setup.md`](product/getting-started/quick-setup.md) |
+| **I want to run the Docker images** | `docs/product/` | [`product/getting-started/docker.md`](product/getting-started/docker.md) |
+| **I want to deploy, scale, or publish images** | `docs/internals/` | [`internals/architecture/deployment.md`](internals/architecture/deployment.md) |
 | **I want to implement or review an OAuth2/OIDC flow** | `docs/product/` | [`product/flows/README.md`](product/flows/README.md) |
 | **I want to check supported standards & features** | `docs/product/` | [`product/reference/features.md`](product/reference/features.md) |
 | **I am an AI agent / Developer extending AuthGlow** | `docs/internals/` | [`../ARCHITECTURE.md`](../ARCHITECTURE.md) and [`internals/architecture/`](internals/architecture/) |

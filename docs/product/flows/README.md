@@ -42,9 +42,12 @@ Each file uses the same structure:
 ## Common conventions (apply to every flow)
 
 - **UTC on every timestamp** — no naive datetimes anywhere.
-- **Token storage**: JWT access token (per-client lifetime), refresh token
-  with rotation, short-lived authorization code.
-- **Rate limiting** per IP (or per token) on every flow endpoint.
+- **Token storage**: JWT access token (`ACCESS_TOKEN_EXPIRE_MINUTES`, default
+  30 minutes; the per-client `access_token_lifetime` field is stored but not
+  currently used for issuance), refresh token with rotation (bcrypt hash plus
+  HMAC-SHA256 lookup, issued only with `offline_access`), short-lived
+  authorization code (default 10 minutes).
+- **Rate limiting** per IP on every flow endpoint (`slowapi` in-memory storage).
 - **Audit logging** (structlog) on every consent/revoke/token event.
 - Time-based expiry everywhere; sessions are short-lived records persisted
   with an expiry (`repositories/file/session.py`), never long-lived
