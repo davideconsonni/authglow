@@ -212,6 +212,15 @@ unique constraint in the same migration that creates the table:
 - **`webauthn_challenges`**: `challenge` PK, `user_id`, `expires_at`, `type`;
   index on `expires_at`; `get` auto-deletes expired challenges.
 
+### PG-19 — API keys (`0009_pg19_tables`)
+
+- **`api_keys`**: `key_id` PK, full `APIKey` model (JSONB `scopes` and
+  `allowed_ips`, hashed key, lockout/usage/revocation fields, UTC
+  timestamps); indexes on `key_prefix`, `(user_id, created_at)`, `expires_at`,
+  `created_at`. `get_by_prefix` is the native candidate lookup (rotation just
+  updates the prefix); `list_for_user`/`list_all` order by `created_at` desc;
+  `cleanup_expired` deletes expired AND inactive keys only.
+
 ## Migrations
 
 - Alembic config: `backend/alembic.ini`, async env `backend/migrations/env.py`

@@ -549,3 +549,39 @@ webauthn_challenges_table = Table(
     Column("type", String(32), nullable=False),
     Index("ix_webauthn_challenges_expires_at", "expires_at"),
 )
+
+
+# ---------------------------------------------------------------------------
+# API keys (PG-19)
+# ---------------------------------------------------------------------------
+
+api_keys_table = Table(
+    "api_keys",
+    Base.metadata,
+    Column("key_id", String(64), primary_key=True),
+    Column("user_id", String(64), nullable=False),
+    Column("name", Text, nullable=False),
+    Column("description", Text, nullable=True),
+    Column("key_prefix", String(64), nullable=False),
+    Column("key_hash", Text, nullable=False),
+    Column("scopes", JsonDocument, nullable=False, server_default=text("'[]'::jsonb")),
+    Column("is_active", Boolean, nullable=False, server_default=true()),
+    Column("failed_validation_attempts", Integer, nullable=False, server_default=text("0")),
+    Column("locked_until", UtcDateTime, nullable=True),
+    Column("expires_at", UtcDateTime, nullable=True),
+    Column("never_expires", Boolean, nullable=False, server_default=false()),
+    Column("last_used_at", UtcDateTime, nullable=True),
+    Column("total_requests", Integer, nullable=False, server_default=text("0")),
+    Column("last_used_ip", Text, nullable=True),
+    Column("last_used_ua", Text, nullable=True),
+    Column("created_at", UtcDateTime, nullable=False, server_default=func.now()),
+    Column("created_by", Text, nullable=False),
+    Column("revoked_at", UtcDateTime, nullable=True),
+    Column("revoked_by", Text, nullable=True),
+    Column("allowed_ips", JsonDocument, nullable=False, server_default=text("'[]'::jsonb")),
+    Column("tier", Text, nullable=True),
+    Index("ix_api_keys_key_prefix", "key_prefix"),
+    Index("ix_api_keys_user_id_created_at", "user_id", "created_at"),
+    Index("ix_api_keys_expires_at", "expires_at"),
+    Index("ix_api_keys_created_at", "created_at"),
+)

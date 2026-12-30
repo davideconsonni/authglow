@@ -94,8 +94,8 @@ class TestRegistryFailFast:
     def test_postgres_entity_not_implemented_yet_raises_clearly(self):
         pg = SimpleNamespace(repository_backend="postgres")
         with pytest.raises(ValueError, match="has no repository for entity") as excinfo:
-            deps.get_api_key_repository(settings=pg)
-        assert "api_key" in str(excinfo.value)
+            deps.get_login_history_repository(settings=pg)
+        assert "login_history" in str(excinfo.value)
 
     def test_mocked_settings_fall_back_to_file(self, test_settings):
         from unittest.mock import MagicMock

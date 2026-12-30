@@ -343,6 +343,9 @@ _POSTGRES_BACKEND: _BackendMap = {
     "webauthn_challenge": _postgres_factory(
         "authglow.repositories.postgres.session", "PostgresWebAuthnChallengeRepository"
     ),
+    "api_key": _postgres_factory(
+        "authglow.repositories.postgres.api_key", "PostgresAPIKeyRepository"
+    ),
 }
 
 register_backend("file", _FILE_BACKEND)
