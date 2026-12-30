@@ -77,6 +77,15 @@ sub-millisecond statements (`refresh_tokens` insert/update ≈0.1 ms, user looku
 | 60 | 1 | 1122 | 0 | 18.90 | 4000 / 5600 | 1500 / 2600 | 1900 / 2800 |
 | 60 | 4 | 1954 | 0 | 32.94 | 1200 / 1400 | 380 / 520 | 610 / 780 |
 | 100 | 4 | 2488 | 0 | 41.91 | 2000 / 3300 | 580 / 1100 | 930 / 1500 |
+| 100 | 4 separate instances × 1 worker | 2461 | 0 | 41.45 | 2100 / 3200 | 570 / 1000 | 960 / 1500 |
+
+The last row is four independent Uvicorn processes on distinct ports (one
+worker each) sharing the same PostgreSQL database and keyring/files directory;
+virtual users are spread evenly across instances and each VU sticks to one
+instance for its refresh chain. It matches the 4-worker single-instance result
+within noise, confirming that separate application instances scale the same way
+as in-process workers. All instances must share `SECRET_KEY`, `KEYS_DIR` and the
+same database.
 
 Reading the table:
 
@@ -109,11 +118,17 @@ podman run -d --rm --name authglow-pg \
   --database-url postgresql://postgres:localdev@127.0.0.1:55432/authglow_load \
   --users 30 --duration 60s
 
-# Same scenario spread over four Uvicorn workers:
+# Same scenario spread over four Uvicorn workers in one instance:
 .venv/Scripts/python tests/load/run_baseline.py \
   --repository-backend postgres \
   --database-url postgresql://postgres:localdev@127.0.0.1:55432/authglow_load_4w \
   --users 60 --workers 4 --duration 60s
+
+# Four separate single-worker Uvicorn processes (distinct ports) sharing DB/keyring:
+.venv/Scripts/python tests/load/run_baseline.py \
+  --repository-backend postgres \
+  --database-url postgresql://postgres:localdev@127.0.0.1:55432/authglow_load_4i \
+  --instances 4 --users 100 --duration 60s
 ```
 
 See the [load harness README](../../../backend/tests/load/README.md) for flags,

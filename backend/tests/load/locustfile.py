@@ -36,10 +36,15 @@ if not MANIFEST_PATH:
 with open(MANIFEST_PATH, encoding="utf-8") as fh:
     MANIFEST: Dict[str, Any] = json.load(fh)
 
-API_BASE = os.environ.get("LOADTEST_API_BASE", MANIFEST["api_base"])
+API_BASES = [
+    base.strip()
+    for base in os.environ.get("LOADTEST_API_BASE", MANIFEST["api_base"]).split(",")
+    if base.strip()
+]
 
 _pool_lock = threading.Lock()
 _vu_counter = itertools.count()
+_base_counter = itertools.count()
 
 
 def assign_credential() -> Dict[str, str]:
@@ -67,7 +72,9 @@ class LoadUserBase(HttpUser):
     wait_time = between(1, 3)
 
     def on_start(self) -> None:
-        self.base = API_BASE
+        # Spread virtual users evenly across the configured instances; each VU
+        # stays on one instance so its refresh-token chain stays local.
+        self.base = API_BASES[next(_base_counter) % len(API_BASES)]
         self.client_id = MANIFEST["client_id"]
         self.redirect_uri = MANIFEST["redirect_uri"]
         self.scope = MANIFEST.get("scope", authflow.DEFAULT_SCOPE)

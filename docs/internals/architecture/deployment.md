@@ -83,7 +83,9 @@ inside one container — deliberately opt-in, not a default.
   that makes in-container workers useless. The app is already built for multiple independent
   processes sharing storage: JSON record writes are atomic and carry an optimistic `_version` for
   compare-and-swap, and the JWT keyring and root-index caches re-probe the storage layer on a fixed
-  interval, so no in-process coordination is required across replicas or workers.
+  interval, so no in-process coordination is required across replicas or workers. With PostgreSQL,
+  every instance must point at the same database with the same `SECRET_KEY` and a shared `KEYS_DIR`
+  (or shared fsspec keystore); startup handles first-party client/RBAC default races across workers.
 - **Before raising `UVICORN_WORKERS`**, account for the state that is per-process and would be
   multiplied by N:
   - In-memory caches (`CACHE_BACKEND=memory`) become N private copies with no shared invalidation —

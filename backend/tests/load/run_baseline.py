@@ -10,6 +10,8 @@ Usage (from ``backend/``, venv Python with ``requirements-load.txt``)::
     python tests/load/run_baseline.py --users 30 --duration 60s
     python tests/load/run_baseline.py --repository-backend postgres \\
         --database-url postgresql://... --users 30 --duration 60s
+    python tests/load/run_baseline.py --repository-backend postgres \\
+        --database-url postgresql://... --instances 4 --users 100 --duration 60s
 
 Point it at a staging instance instead (no server lifecycle, still seeds)::
 
@@ -129,10 +131,14 @@ def start_server(
     bcrypt_rounds: Optional[int],
     repository_backend: str = "file",
     database_url: Optional[str] = None,
+    secret_key: Optional[str] = None,
+    oauth2_client_secret: Optional[str] = None,
 ) -> subprocess.Popen:
     """Spawn uvicorn on a disposable file/Postgres instance; return the proc."""
     keys_dir = data_dir / "keys"
     storage_path = data_dir / "storage"
+    # Each instance needs its own log even when they share a data dir.
+    log_path = data_dir / f"server-{port}.log"
     keys_dir.mkdir(parents=True, exist_ok=True)
     storage_path.mkdir(parents=True, exist_ok=True)
     if repository_backend == "postgres":
@@ -150,13 +156,15 @@ def start_server(
         # pydantic-settings still reads for unset keys) seeds a demo admin
         # that silently breaks the create-admin bootstrap below.
         "DEMO_MODE": "false",
-        "SECRET_KEY": secrets.token_urlsafe(48),
+        # Shared across all local instances of one run: PII encryption,
+        # lookup HMACs, CSRF and tokens must agree between instances.
+        "SECRET_KEY": secret_key or secrets.token_urlsafe(48),
         "KEYS_DIR": str(keys_dir),
         "STORAGE_PATH": str(storage_path),
         "REPOSITORY_BACKEND": repository_backend,
         "SETUP_TOKEN": SETUP_TOKEN,
         "OAUTH2_CLIENT_ID": "loadtest-dashboard",
-        "OAUTH2_CLIENT_SECRET": secrets.token_urlsafe(32),
+        "OAUTH2_CLIENT_SECRET": oauth2_client_secret or secrets.token_urlsafe(32),
         # Pinned explicitly so a stray BCRYPT_ROUNDS in backend/.env cannot
         # skew the baseline: the whole point is comparable before/after runs.
         "BCRYPT_ROUNDS": str(bcrypt_rounds or 12),
@@ -182,7 +190,7 @@ def start_server(
             "note: uvicorn --workers on Windows spawns processes that inherit "
             "this environment; supported, but timings then include spawn noise"
         )
-    with open(data_dir / "server.log", "wb") as server_log:
+    with open(log_path, "wb") as server_log:
         proc = subprocess.Popen(
             cmd,
             cwd=str(BACKEND_DIR),
@@ -322,7 +330,8 @@ def summarize(out_dir: Path, csv_prefix: Path, meta: Dict[str, Any]) -> None:
         f"{meta['duration']}; seeded users: {meta['seed_users']}"
     )
     lines.append(
-        f"- Server: uvicorn workers={meta['workers']}, bcrypt_rounds="
+        f"- Server: instances={meta.get('instances', 1)}, uvicorn workers="
+        f"{meta['workers']} per instance, bcrypt_rounds="
         f"{meta['bcrypt_rounds']}, rate limiter disabled "
         f"(pre-seeded config), {meta.get('repository_backend', 'file')} storage"
     )
@@ -388,7 +397,13 @@ def main() -> int:
         "--seed-users", type=int, default=0, help="pool size (0 = 2x --users, see respawn note)"
     )
     parser.add_argument("--port", type=int, default=8899)
-    parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument("--workers", type=int, default=1, help="uvicorn workers per local instance")
+    parser.add_argument(
+        "--instances",
+        type=int,
+        default=1,
+        help="number of separate local uvicorn instances (ports port, port+1, ...)",
+    )
     parser.add_argument(
         "--repository-backend",
         choices=("file", "postgres"),
@@ -439,6 +454,7 @@ def main() -> int:
     # wraps off live accounts (a shared email re-trips theft detection).
     seed_users = args.seed_users or args.users * 2
     base = args.base_url or f"http://127.0.0.1:{args.port}"
+    locust_base = base
     setup_token = args.setup_token or SETUP_TOKEN
     client_id = args.client_id or (
         "loadtest-dashboard"
@@ -446,6 +462,9 @@ def main() -> int:
         else sys.exit("--client-id is required with --base-url")
     )
     redirect_uri = args.redirect_uri
+
+    if args.instances < 1:
+        parser.error("--instances must be >= 1")
 
     database_url = args.database_url or os.environ.get("DATABASE_URL")
     if not args.base_url and args.repository_backend == "postgres":
@@ -461,20 +480,47 @@ def main() -> int:
     log(f"results -> {out_dir}")
     log(f"instance data -> {data_dir} (disposable)")
 
-    server_proc: Optional[subprocess.Popen] = None
+    server_procs: List[subprocess.Popen] = []
     exit_code = 0
     try:
         if not args.base_url:
-            server_proc = start_server(
+            bases = [f"http://127.0.0.1:{args.port + i}" for i in range(args.instances)]
+            base = bases[0]
+            shared_secret_key = secrets.token_urlsafe(48)
+            shared_client_secret = secrets.token_urlsafe(32)
+            # Start the first instance and wait for it before spawning the
+            # others: the shared keyring is bootstrapped once, then the
+            # remaining instances reuse it.
+            first = start_server(
                 args.port,
                 data_dir,
                 args.workers,
                 args.bcrypt_rounds,
                 repository_backend=args.repository_backend,
                 database_url=database_url,
+                secret_key=shared_secret_key,
+                oauth2_client_secret=shared_client_secret,
             )
-            log(f"uvicorn pid {server_proc.pid}; waiting for /health ...")
-            wait_for_health(base)
+            server_procs.append(first)
+            log(f"uvicorn pid {first.pid} on {bases[0]}; waiting for /health ...")
+            wait_for_health(bases[0])
+            for offset, instance_base in enumerate(bases[1:], start=1):
+                proc = start_server(
+                    args.port + offset,
+                    data_dir,
+                    args.workers,
+                    args.bcrypt_rounds,
+                    repository_backend=args.repository_backend,
+                    database_url=database_url,
+                    secret_key=shared_secret_key,
+                    oauth2_client_secret=shared_client_secret,
+                )
+                server_procs.append(proc)
+                wait_for_health(instance_base)
+                log(f"uvicorn pid {proc.pid} on {instance_base}; healthy")
+            # Locust spreads VUs across the comma-separated base list;
+            # seeding stays on the first instance.
+            locust_base = ",".join(bases)
 
         manifest_path = out_dir / "manifest.json"
         if args.skip_seed and manifest_path.exists():
@@ -503,7 +549,12 @@ def main() -> int:
         manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 
         rc = run_locust(
-            manifest_path, base, args.users, args.spawn_rate, args.duration, out_dir / "baseline"
+            manifest_path,
+            locust_base,
+            args.users,
+            args.spawn_rate,
+            args.duration,
+            out_dir / "baseline",
         )
         summarize(
             out_dir,
@@ -516,25 +567,28 @@ def main() -> int:
                 "duration": args.duration,
                 "seed_users": len(creds),
                 "workers": args.workers,
+                "instances": args.instances,
                 "bcrypt_rounds": args.bcrypt_rounds or 12,
                 "repository_backend": args.repository_backend,
                 "platform": platform.platform(),
                 "cpu": os.cpu_count(),
                 "python": platform.python_version(),
-                "base": base,
+                "base": locust_base,
             },
         )
         exit_code = rc if rc != 0 else 0
         if rc != 0:
             log(f"locust exited with code {rc}")
     finally:
-        if server_proc is not None:
-            log("stopping server")
-            server_proc.terminate()
-            try:
-                server_proc.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                server_proc.kill()
+        if server_procs:
+            log(f"stopping {len(server_procs)} server instance(s)")
+            for proc in server_procs:
+                proc.terminate()
+            for proc in server_procs:
+                try:
+                    proc.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
     return exit_code
 
 
