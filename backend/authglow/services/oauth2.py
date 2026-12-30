@@ -157,13 +157,20 @@ class OAuth2Service:
         await self._repository.create(auth_code)
         return auth_code
 
-    async def get_authorization_code(self, code: str) -> Optional[AuthorizationCode]:
+    async def get_authorization_code(
+        self, code: str, *, include_used: bool = False
+    ) -> Optional[AuthorizationCode]:
         """Get and validate an authorization code.
 
         The repository handles the absent / corrupt / expired (and
-        auto-deleted) / already-used policy.
+        auto-deleted) / already-used policy. ``include_used=True`` is used
+        only to detect code reuse and revoke tokens issued from it.
         """
-        return await self._repository.get_by_code(code)
+        return await self._repository.get_by_code(code, include_used=include_used)
+
+    async def record_issued_access_token(self, code: str, jti: str) -> None:
+        """Bind the issued access-token ``jti`` to *code* for reuse revocation."""
+        await self._repository.set_access_token_jti(code, jti)
 
     async def mark_code_as_used(self, code: str) -> bool:
         """Mark an authorization code as used.

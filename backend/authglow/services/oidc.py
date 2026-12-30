@@ -1,10 +1,12 @@
 """OpenID Connect service."""
 
+from datetime import datetime
 from typing import List, Optional
 
 from authglow.core.json_types import JsonDict
 from authglow.models.oidc import SCOPE_TO_CLAIMS, UserInfoResponse
 from authglow.models.user import User
+from authglow.services.oidc_claims import ClaimsEssentialMissingError, apply_claims_request
 from authglow.services.user import UserService as UserStorage
 
 
@@ -15,84 +17,137 @@ class OIDCService:
         """Initialize OIDC service."""
         self.user_storage = UserStorage()
 
-    async def get_user_info(self, user_id: str, scopes: List[str]) -> Optional[UserInfoResponse]:
-        """Get user info based on requested scopes.
+    @staticmethod
+    def _standard_claims(user: User) -> JsonDict:
+        """Every OIDC Core §5.1 standard claim the user has data for.
+
+        The dict is the single source of truth: ``get_user_info`` filters it
+        by scopes (and the ``claims`` request parameter), ``build_user_claims``
+        by scopes, and the ID token builder uses it when a client explicitly
+        requests an ``id_token`` claim via the ``claims`` parameter.
+        """
+        claims: JsonDict = {}
+
+        def _text(attr: str) -> Optional[str]:
+            value = getattr(user, attr, None)
+            return value if isinstance(value, str) and value else None
+
+        first_name = _text("first_name")
+        last_name = _text("last_name")
+        middle_name = _text("middle_name")
+        if first_name or last_name or middle_name:
+            name_parts = [p for p in (first_name, middle_name, last_name) if p]
+            if name_parts:
+                claims["name"] = " ".join(name_parts)
+            if first_name:
+                claims["given_name"] = first_name
+            if last_name:
+                claims["family_name"] = last_name
+            if middle_name:
+                claims["middle_name"] = middle_name
+
+        nickname = _text("nickname")
+        if nickname:
+            claims["nickname"] = nickname
+        email = _text("email")
+        if email:
+            claims["preferred_username"] = email
+        profile_url = _text("profile_url")
+        if profile_url:
+            claims["profile"] = profile_url
+        avatar_url = _text("avatar_url")
+        if avatar_url:
+            claims["picture"] = avatar_url
+        website = _text("website")
+        if website:
+            claims["website"] = website
+        gender = _text("gender")
+        if gender:
+            claims["gender"] = gender
+        birthdate = _text("birthdate")
+        if birthdate:
+            claims["birthdate"] = birthdate
+        zoneinfo = _text("zoneinfo") or _text("timezone")
+        if zoneinfo:
+            claims["zoneinfo"] = zoneinfo
+        locale = _text("locale") or _text("language")
+        if locale:
+            claims["locale"] = locale
+        updated_at = getattr(user, "updated_at", None)
+        if isinstance(updated_at, datetime):
+            claims["updated_at"] = int(updated_at.timestamp())
+
+        if email:
+            claims["email"] = email
+            claims["email_verified"] = getattr(user, "email_verified", False) is True
+
+        phone = _text("phone")
+        if phone:
+            claims["phone_number"] = phone
+            claims["phone_number_verified"] = getattr(user, "phone_verified", False) is True
+
+        address = getattr(user, "address", None)
+        if isinstance(address, dict) and address:
+            claims["address"] = address
+
+        return claims
+
+    async def get_user_info(
+        self,
+        user_id: str,
+        scopes: List[str],
+        requested_claims: Optional[JsonDict] = None,
+    ) -> Optional[UserInfoResponse]:
+        """Get user info based on requested scopes and the ``claims`` parameter.
 
         Args:
             user_id: User identifier
             scopes: List of requested scopes (openid, profile, email, phone, address)
+            requested_claims: Parsed OIDC Core §5.5 ``claims`` request, when
+                sent on the authorization request. Its ``userinfo`` section
+                may request individual claims beyond the granted scopes.
 
         Returns:
-            UserInfoResponse with claims based on scopes
+            UserInfoResponse with claims based on scopes/claims request.
+
+        Raises:
+            ClaimsEssentialMissingError: when an ``essential`` userinfo claim
+                is not available.
         """
-        # Get user from storage
         user = await self.user_storage.get_user(user_id)
         if not user:
             return None
 
-        # Build user info response based on scopes
-        user_info_data: JsonDict = {
-            "sub": user_id  # Required claim
-        }
+        available = self._standard_claims(user)
+        scope_claims = self.filter_claims_by_scopes(
+            {**available, "sub": user_id}, scopes
+        )
+        scope_claims.pop("sub", None)
 
-        # Add claims based on requested scopes
-        if "profile" in scopes:
-            # Profile scope claims - use getattr for optional fields
-            first_name = getattr(user, "first_name", None)
-            last_name = getattr(user, "last_name", None)
+        if requested_claims:
+            sub_request = requested_claims.get("userinfo") or {}
+            if sub_request:
+                filtered, missing = apply_claims_request(
+                    "userinfo",
+                    requested_claims,
+                    {**available, "sub": user_id},
+                )
+                if missing:
+                    raise ClaimsEssentialMissingError(
+                        "Essential claims requested by the client are not available: "
+                        + ", ".join(sorted(missing))
+                    )
+                filtered.pop("sub", None)
+                scope_claims = {**scope_claims, **filtered}
 
-            if first_name or last_name:
-                name_parts = []
-                if first_name:
-                    name_parts.append(first_name)
-                    user_info_data["given_name"] = first_name
-                if last_name:
-                    name_parts.append(last_name)
-                    user_info_data["family_name"] = last_name
-                if name_parts:
-                    user_info_data["name"] = " ".join(name_parts)
+        return UserInfoResponse(sub=user_id, **scope_claims)
 
-            if user.email:
-                user_info_data["preferred_username"] = user.email
-
-            # Optional profile fields - handle gracefully
-            avatar_url = getattr(user, "avatar_url", None)
-            if avatar_url:
-                user_info_data["picture"] = avatar_url
-
-            timezone = getattr(user, "timezone", None)
-            if timezone:
-                user_info_data["zoneinfo"] = timezone
-
-            language = getattr(user, "language", None)
-            if language:
-                user_info_data["locale"] = language
-
-            updated_at = getattr(user, "updated_at", None)
-            if updated_at:
-                user_info_data["updated_at"] = int(updated_at.timestamp())
-
-        if "email" in scopes and user.email:
-            # Email scope claims
-            user_info_data["email"] = user.email
-            user_info_data["email_verified"] = getattr(user, "email_verified", False)
-
-        if "phone" in scopes:
-            # Phone scope claims
-            phone = getattr(user, "phone", None)
-            if phone:
-                user_info_data["phone_number"] = phone
-                user_info_data["phone_number_verified"] = getattr(user, "phone_verified", False)
-
-        if "address" in scopes:
-            address = getattr(user, "address", None)
-            if address:
-                user_info_data["address"] = address
-
-        return UserInfoResponse(**user_info_data)
+    def build_all_standard_claims(self, user: User) -> JsonDict:
+        """Return every available OIDC standard claim for *user* (no sub)."""
+        return self._standard_claims(user)
 
     def build_user_claims(self, user: User, scopes: List[str]) -> JsonDict:
-        """Build user claims dict for ID token based on scopes.
+        """Build user claims dict based on scopes.
 
         Args:
             user: User object
@@ -101,65 +156,7 @@ class OIDCService:
         Returns:
             Dictionary of user claims
         """
-        claims = {}
-
-        # Profile scope
-        if "profile" in scopes:
-            # Use getattr with defaults to handle missing attributes gracefully
-            first_name = getattr(user, "first_name", None)
-            last_name = getattr(user, "last_name", None)
-
-            if first_name:
-                claims["given_name"] = first_name
-            if last_name:
-                claims["family_name"] = last_name
-            if first_name or last_name:
-                name_parts = []
-                if first_name:
-                    name_parts.append(first_name)
-                if last_name:
-                    name_parts.append(last_name)
-                claims["name"] = " ".join(name_parts)
-
-            if user.email:
-                claims["preferred_username"] = user.email
-
-            # Optional profile fields - handle gracefully if missing
-            avatar_url = getattr(user, "avatar_url", None)
-            if avatar_url:
-                claims["picture"] = avatar_url
-
-            timezone = getattr(user, "timezone", None)
-            if timezone:
-                claims["zoneinfo"] = timezone
-
-            language = getattr(user, "language", None)
-            if language:
-                claims["locale"] = language
-
-            updated_at = getattr(user, "updated_at", None)
-            if updated_at:
-                claims["updated_at"] = int(updated_at.timestamp())
-
-        # Email scope
-        if "email" in scopes:
-            claims["email"] = user.email
-            claims["email_verified"] = getattr(user, "email_verified", False)
-
-        # Phone scope
-        if "phone" in scopes:
-            phone = getattr(user, "phone", None)
-            if phone:
-                claims["phone_number"] = phone
-                claims["phone_number_verified"] = getattr(user, "phone_verified", False)
-
-        # Address scope
-        if "address" in scopes:
-            address = getattr(user, "address", None)
-            if address:
-                claims["address"] = address
-
-        return claims
+        return self.filter_claims_by_scopes(self._standard_claims(user), scopes)
 
     def filter_claims_by_scopes(self, claims: JsonDict, scopes: List[str]) -> JsonDict:
         """Filter claims based on requested scopes.

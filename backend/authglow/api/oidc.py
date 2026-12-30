@@ -428,16 +428,34 @@ async def userinfo(
                 headers=headers,
             ) from exc
 
-    # Get user info based on scopes
-    user_info = await oidc_service.get_user_info(token_data.sub, token_data.scopes)
+    # Get user info based on scopes + the authorization request's ``claims``
+    # parameter (carried in the access token, see oidc_claims constant).
+    from authglow.services.oidc_claims import (
+        ACCESS_TOKEN_CLAIMS_REQUEST_KEY,
+        ClaimsEssentialMissingError,
+    )
+
+    extra_claims = dict(token_data.extra_claims or {})
+    requested_claims = extra_claims.pop(ACCESS_TOKEN_CLAIMS_REQUEST_KEY, None)
+    try:
+        user_info = await oidc_service.get_user_info(
+            token_data.sub,
+            token_data.scopes,
+            requested_claims=requested_claims,
+        )
+    except ClaimsEssentialMissingError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
 
     if not user_info:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
 
     # Return user info excluding None values
     result = user_info.model_dump(exclude_none=True)
-    if token_data.extra_claims:
-        result.update(token_data.extra_claims)
+    if extra_claims:
+        result.update(extra_claims)
     return result
 
 

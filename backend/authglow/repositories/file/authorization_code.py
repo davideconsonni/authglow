@@ -75,18 +75,20 @@ class FileAuthorizationCodeRepository(BaseFileRepository, AuthorizationCodeRepos
         path = self._path_for(code.code)
         await self._write_json(path, code.model_dump(mode="json"))
 
-    async def get_by_code(self, code: str) -> Optional[AuthorizationCode]:
+    async def get_by_code(
+        self, code: str, *, include_used: bool = False
+    ) -> Optional[AuthorizationCode]:
         """Return the code, or ``None``.
 
         ``None`` is returned for:
           * missing file,
           * corrupt JSON,
           * invalid Pydantic payload,
-          * already-used code,
+          * already-used code (unless ``include_used=True``),
           * expired code (file is auto-deleted).
 
         The ``_version`` field managed by ``read_json_versioned``
-        is popped transparently — the model never sees it.
+        is popped transparently - the model never sees it.
         """
         path = self._path_for(code)
         if not await self._exists(path):
@@ -101,7 +103,7 @@ class FileAuthorizationCodeRepository(BaseFileRepository, AuthorizationCodeRepos
             auth_code = AuthorizationCode(**data)
         except Exception:
             return None
-        if auth_code.used:
+        if auth_code.used and not include_used:
             return None
         if utcnow() > auth_code.expires_at:
             # Auto-delete expired codes on read (matches the
@@ -148,6 +150,29 @@ class FileAuthorizationCodeRepository(BaseFileRepository, AuthorizationCodeRepos
                 # read on the next iteration.
                 continue
         return False
+
+    async def set_access_token_jti(self, code: str, jti: str) -> None:
+        """Record the access-token ``jti`` bound to *code* (best effort)."""
+        path = self._path_for(code)
+        for _ in range(self.MAX_CAS_RETRIES):
+            if not await self._exists(path):
+                return
+            try:
+                data, version = await self._read_json_versioned(path)
+            except (ValueError, TypeError):
+                return
+            if data is None:
+                return
+            try:
+                auth_code = AuthorizationCode(**data)
+            except Exception:
+                return
+            auth_code.issued_access_token_jti = jti
+            try:
+                await self._write_json_versioned(path, auth_code.model_dump(mode="json"), version)
+                return
+            except Exception:
+                continue
 
     async def delete(self, code: str) -> None:
         """Remove the code. No-op if absent."""

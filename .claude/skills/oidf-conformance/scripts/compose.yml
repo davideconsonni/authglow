@@ -1,0 +1,53 @@
+services:
+  mongodb:
+    image: ${MONGODB_IMAGE:-mongo:6.0.13}
+    volumes:
+      - mongo-data:/data/db
+  nginx:
+    image: registry.gitlab.com/openid/conformance-suite/nginx:${IMAGE_TAG:-latest}
+    ports:
+      - "8443:8443"
+      - "8444:8444"
+    networks:
+      default:
+        aliases:
+          - localhost.emobix.co.uk
+    depends_on:
+      - server
+  server:
+    image: registry.gitlab.com/openid/conformance-suite:${IMAGE_TAG:-latest}
+    environment:
+      BASE_URL: ${BASE_URL:-https://localhost.emobix.co.uk:8443}
+      BASE_MTLS_URL: ${BASE_MTLS_URL:-https://localhost.emobix.co.uk:8444}
+      MONGODB_HOST: mongodb
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      OIDC_GOOGLE_CLIENTID: ${OIDC_GOOGLE_CLIENTID:-google-client}
+      OIDC_GOOGLE_SECRET: ${OIDC_GOOGLE_SECRET:-google-secret}
+      OIDC_GITLAB_CLIENTID: ${OIDC_GITLAB_CLIENTID:-gitlab-client}
+      OIDC_GITLAB_SECRET: ${OIDC_GITLAB_SECRET:-gitlab-secret}
+    depends_on:
+      - mongodb
+  authglow:
+    image: authglow-conformance:local
+    hostname: authglow
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: "8080"
+      SECRET_KEY: "${AUTHGLOW_SECRET_KEY:?set AUTHGLOW_SECRET_KEY to a 32+ char random string}"
+      ISSUER: "http://authglow:8080"
+      BASE_URL: "http://authglow:8080"
+      FRONTEND_BASE_URL: "http://authglow:8080"
+      OAUTH2_FIRST_PARTY_REDIRECT_URI: "http://authglow:8080/auth/callback"
+      PASSKEY_RP_ID: "authglow"
+      PASSKEY_ORIGIN: "http://authglow:8080"
+      DEMO_MODE: "true"
+      CORS_ALLOWED_ORIGINS: "http://authglow:8080"
+      # Conformance-only relaxations (keep defaults in production):
+      ENFORCE_PKCE: "false"
+      OAUTH2_STATE_MIN_LENGTH: "10"
+    volumes:
+      - authglow-data:/app/data
+volumes:
+  mongo-data:
+  authglow-data:
