@@ -6,7 +6,7 @@ ids: PG-NNN
 
 # Postgres Repository Backend — Piano di handoff multi-sessione (2026-12-19)
 
-> **Status**: Wave 0–4 quasi chiusa — PG-08…PG-23 completati; resta PG-24 (cutover, docs, baseline).
+> **Status**: **Piano chiuso** — Wave 0–4 completate (PG-01…PG-24); backend `postgres` operativo e documentato.
 > Ultima verifica piano: 2026-12-30.
 > **Origine**: PERF-010 (`perf-fix-plan.md`), audit del layer repository del 2026-12-19.
 > **Scope**: implementare `REPOSITORY_BACKEND=postgres` dietro i protocolli esistenti,
@@ -621,11 +621,27 @@ ids: PG-NNN
   contract platform completo verde su postgres (zero skip) + test integrazione
   webhook; test registry verifica copertura entità eccetto keystore (D1).
 
-### [ ] PG-24 — Cutover, documentazione, baseline
+### [x] PG-24 — Cutover, documentazione, baseline
 - **Change**: documentare setup Postgres da zero (DB vuoto + `alembic upgrade head`),
   rollback (dump DB + backup file), `ARCHITECTURE.md`/`deployment.md`; eseguire contract
   suite completa e load test (`tests/load/run_baseline.py`) su Postgres; aggiornare
   `perf-fix-plan.md` PERF-010 e chiudere il piano. **Migrazione dati file→DB esclusa (D5).**
+- **Fix** (commit `e6ef674`): `deployment.md` con setup da DB vuoto
+  (`alembic upgrade head`, revisioni `0001`…`0013`), backup/ripristino
+  (`pg_dump`/`pg_restore`) e rollback applicativo al backend file; aggiornati
+  `ARCHITECTURE.md`, `repository-pattern.md`, `features.md`, `.env.example` e
+  descrizione `Settings.repository_backend`; `tests/load/run_baseline.py` supporta
+  `--repository-backend postgres` + `--database-url` (migra DB vuoto, disabilita
+  rate limit in DB, avvia uvicorn in modalità postgres); `perf-fix-plan.md`
+  PERF-010 chiuso.
+- **Verifica** (2026-12-30): contract suite completa su `file`+`postgres`
+  **92 test verdi, zero skip**; intera `tests/integration/` verde su Postgres;
+  unit mirati config/registry/stack/models verdi; `check_docs.py`, `ruff`,
+  `mypy` puliti. Load baseline Postgres (`--users 30 --duration 60s`, 1 worker,
+  bcrypt 12, podman `postgres:16`): 786 richieste, **0 falli**, login e2e
+  p50/p95/p99 1900/5200/6500 ms, refresh rotation 1400/4000/5300 ms (5.57/s),
+  aggregato 1100/3300/5400 ms (13.27 req/s). Podman test container fermato,
+  working tree pulito.
 
 ---
 
@@ -668,3 +684,4 @@ ids: PG-NNN
 | 2026-12-30 | PG-21 | PG-21 | `cb7d0ca`: repository Postgres token_blacklist (jti HMAC, indice scadenza) + migrazione 0011; contract credentials completo verde su postgres; Wave 3 chiusa |
 | 2026-12-30 | PG-22 | PG-22 | `33ca2f8`: repository Postgres audit (login_history/admin_action/security_event) + migrazione 0012; contract platform + test integrazione verdi; restano 2 skip webhook |
 | 2026-12-30 | PG-23 | PG-23 | `af24983`: repository Postgres webhook/webhook_delivery (secret cifrato, cap 50, newest-first) + migrazione 0013; contract platform completo verde senza skip |
+| 2026-12-30 | PG-24 | PG-24 | `e6ef674`: docs cutover/rollback (ARCHITECTURE, deployment, repository-pattern, features, .env.example), supporto Postgres in run_baseline.py, PERF-010 chiuso; contract 92 verdi zero skip, integration verdi, baseline Postgres 30u/60s 0 falli |
