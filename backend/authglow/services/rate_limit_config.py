@@ -85,10 +85,33 @@ def iter_effective_routes(app: "FastAPI") -> Any:
     Transparently recurses into lazily-included routers: FastAPI >= 0.141
     wraps ``include_router`` results in ``_IncludedRouter`` placeholders
     whose ``effective_candidates()`` resolve prefixes and expose the real
-    routes. Older versions expose plain routes directly — handled by the
-    same duck-typed walk (no private class imports, so version drift in
-    FastAPI internals degrades to "fewer routes found", never a crash).
+    routes. Older versions expose plain routes directly. FastAPI >= 0.170
+    returns lightweight candidates instead of route objects: an
+    ``_EffectiveRouteContext`` already carries ``path``/``endpoint``, while
+    an ``_APIRouteCandidate`` defers context construction to the parent
+    router's ``_get_api_route_context()`` — both shapes are resolved
+    duck-typed here. No private class imports, so version drift in FastAPI
+    internals degrades to "fewer routes found", never a crash.
     """
+
+    def _resolve_candidate(parent: Any, candidate: Any) -> Any:
+        if getattr(candidate, "path", None) is not None and (
+            getattr(candidate, "endpoint", None) is not None
+        ):
+            return candidate
+        resolver = getattr(parent, "_get_api_route_context", None)
+        if callable(resolver):
+            try:
+                context = resolver(candidate)
+            except Exception:
+                logger.warning("route_candidate_resolution_failed")
+            else:
+                if context is not None and getattr(context, "path", None) is not None:
+                    return context
+        context = getattr(candidate, "context", None)
+        if context is not None and getattr(context, "path", None) is not None:
+            return context
+        return candidate
 
     def _walk(routes: Any) -> Any:
         for route in routes:
@@ -99,7 +122,13 @@ def iter_effective_routes(app: "FastAPI") -> Any:
                 except Exception:
                     logger.warning("route_candidates_enumeration_failed")
                     candidates = []
-                yield from _walk(candidates)
+                resolved = [
+                    candidate
+                    if callable(getattr(candidate, "effective_candidates", None))
+                    else _resolve_candidate(route, candidate)
+                    for candidate in candidates
+                ]
+                yield from _walk(resolved)
                 continue
             endpoint = getattr(route, "endpoint", None)
             path = getattr(route, "path", None)
