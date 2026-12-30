@@ -133,6 +133,9 @@ clear `ValueError` at repository resolution. `postgres` additionally requires
   missing/behind) or `DatabaseUnavailableError` (cannot connect).
 - Readiness probe: `GET /health/ready` runs `SELECT 1` when the Postgres
   backend is selected (`GET /health` stays the liveness probe).
+- Schema conventions (UTC-aware timestamps, JSONB, naming convention, indices,
+  FKs/cascades, PII lookup, per-task revisions): see
+  [PostgreSQL Schema Conventions](postgres-schema.md) (PG-10).
 
 ## LRU Cache Bypass Pattern (Critical for Test Isolation)
 

@@ -102,6 +102,37 @@ class TestPostgresStartup:
         await db.shutdown_database()
         assert db.is_initialized() is False
 
+    async def test_upgrade_from_empty_is_reproducible_and_downgradable(
+        self, database_url: str
+    ) -> None:
+        heads = db.expected_schema_heads()
+        assert heads, "at least the baseline revision must exist"
+
+        async def _recorded_revisions() -> set[str]:
+            engine = db.create_postgres_engine(database_url)
+            try:
+                async with engine.connect() as connection:
+                    rows = await connection.execute(
+                        text("SELECT version_num FROM alembic_version")
+                    )
+                    return {str(row[0]) for row in rows}
+            finally:
+                await engine.dispose()
+
+        result = _run_alembic(database_url, "upgrade", "head")
+        assert result.returncode == 0, result.stderr
+        assert await _recorded_revisions() == heads
+
+        # Downgrade to base clears the recorded revision (table stays empty),
+        # then upgrade head again reproduces the same head.
+        down = _run_alembic(database_url, "downgrade", "base")
+        assert down.returncode == 0, down.stderr
+        assert await _recorded_revisions() == set()
+
+        up_again = _run_alembic(database_url, "upgrade", "head")
+        assert up_again.returncode == 0, up_again.stderr
+        assert await _recorded_revisions() == heads
+
     async def test_behind_head_schema_fails_with_clear_error(self, database_url: str) -> None:
         # Simulate a database stamped with an older revision than head.
         engine = db.create_postgres_engine(database_url)

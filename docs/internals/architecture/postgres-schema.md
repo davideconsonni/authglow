@@ -1,0 +1,94 @@
+# PostgreSQL Schema Conventions (PG-10)
+
+Conventions for the `postgres` repository backend: table/column types, naming,
+indices, constraints and migrations. Established in PG-10; every entity task
+(PG-12…PG-23) adds its own tables in a dedicated Alembic revision.
+
+## Shared definitions
+
+Implemented in `backend/authglow/repositories/postgres/models.py`:
+
+| Helper | SQLAlchemy / PostgreSQL | Contract |
+|---|---|---|
+| `Base` | `DeclarativeBase` with `MetaData(naming_convention=...)` | All ORM models and Alembic `target_metadata` |
+| `NAMING_CONVENTION` | `pk_`, `uq_`, `ix_`, `fk_`, `ck_` patterns | Deterministic constraint/index names (reproducible migrations, predictable downgrade) |
+| `UtcDateTime` | `TIMESTAMP WITH TIME ZONE` | Every timestamp column; values are UTC-aware, never naive |
+| `JsonDocument` | `JSONB` | Structured / free-form JSON fields (policies, metadata, lists of objects) |
+| `TimestampMixin` | `created_at`, `updated_at` (`UtcDateTime`, `now()` server default, `onupdate`) | Records that keep creation/modification times |
+
+Naming convention patterns:
+
+- primary key: `pk_<table>`
+- unique constraint: `uq_<table>_<columns>`
+- foreign key: `fk_<table>_<columns>_<referred_table>`
+- index: `ix_<table>_<columns>`
+- check constraint: `ck_<table>_<constraint_name>` (always give `CheckConstraint` an explicit name)
+
+## Tables and columns
+
+- Table names: plural `snake_case` (`users`, `refresh_tokens`); column names:
+  `snake_case`.
+- **Identifiers are preserved as strings.** AuthGlow IDs mix `uuid4` strings,
+  `secrets.token_urlsafe()` tokens and prefixed IDs (`wh_…`, `dlv_…`), so
+  columns use `VARCHAR`/`TEXT` (typically `String(64)` for UUIDs/opaque tokens)
+  rather than a native UUID cast. Values must round-trip the Pydantic model
+  exactly.
+- **Timestamps**: always `UtcDateTime` (`TIMESTAMPTZ`), stored in UTC.
+  Python writes `utcnow()` values from the models; DB `now()` is the fallback
+  default. Never use naive `TIMESTAMP` columns.
+- **Structured JSON**: `JsonDocument` (`JSONB`), e.g. claim-policy documents,
+  webhook payloads, model `address`/metadata fields. Do not store JSON as
+  `TEXT`; JSONB enables containment/operator queries.
+- **Booleans / integers / text**: native PostgreSQL types (`BOOLEAN`,
+  `INTEGER`/`BIGINT`, `TEXT`). Enum-like fields use `TEXT` with an explicit
+  named `CHECK` constraint (easier to evolve than native `ENUM`).
+- **PII (D3)**: `email`, `first_name`, `last_name`, `phone`, `avatar_url` are
+  stored encrypted (AES-256-GCM random nonce via `authglow.core.pii`, `TEXT`
+  columns). `users.email_lookup` is `CHAR(64)`/`VARCHAR(64) UNIQUE NOT NULL`
+  holding `authglow.core.crypto.email_lookup_key(secret_key, email)`; never put
+  a `UNIQUE` constraint on the encrypted email ciphertext. Lookups/unicity go
+  through `email_lookup`.
+
+## Indices and lookups
+
+Every lookup used by a repository protocol must be backed by an index or a
+unique constraint in the same migration that creates the table:
+
+- unique keys: emails (`users.email_lookup`), external identities
+  (`(provider_id, external_id)`), role/permission names, token `jti`/lookup
+  columns, `key_prefix`, webhook ids;
+- query filters and ordering used by `list` methods: e.g. `(user_id, timestamp)`
+  for audit tables, `(family_id)` / `(user_id)` for refresh tokens, expiry
+  columns for `cleanup_expired` sweeps;
+- partial indexes are allowed for sparse active-row lookups when a protocol
+  only queries live rows (document the predicate in the migration).
+
+## Constraints
+
+- Foreign keys are explicit in the migration with a deliberate `ondelete`
+  policy: `CASCADE` for child rows owned by the parent (preferences, federated
+  identities, consents, MFA/passkey rows), otherwise `RESTRICT`/`SET NULL`.
+- Unique constraints are declared explicitly (not only via an index) when the
+  protocol guarantees uniqueness; conflict errors map to
+  `EntityAlreadyExistsError`.
+- Optimistic concurrency (`ConcurrentWriteError`): tables whose protocol
+  exposes CAS/versioning get a `version` integer column updated with
+  `UPDATE … WHERE version = :expected`.
+
+## Migrations
+
+- Alembic config: `backend/alembic.ini`, async env `backend/migrations/env.py`
+  (reads `DATABASE_URL` from the environment), revisions in
+  `backend/migrations/versions/`.
+- Revision `0001_baseline` is the empty baseline (PG-09). Each task PG-12…PG-23
+  adds its tables in its own revision (with a matching `downgrade()` that
+  drops only what that revision created).
+- Migrations are explicit: `DATABASE_URL=... alembic upgrade head` from
+  `backend/`. Startup never auto-migrates; it verifies that
+  `alembic_version` matches the on-disk head and fails clearly otherwise.
+- No data migration from the file backend (D5): the Postgres schema starts
+  from an empty database.
+- Tests: migration reproducibility (upgrade from an empty DB, idempotent
+  second upgrade, downgrade/upgrade round-trip) runs against a temporary
+  PostgreSQL database; per-entity behavior is covered by the contract suite
+  (`tests/contracts/`) once a backend fixture exists.
