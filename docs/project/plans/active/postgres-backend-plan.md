@@ -6,7 +6,7 @@ ids: PG-NNN
 
 # Postgres Repository Backend — Piano di handoff multi-sessione (2026-12-19)
 
-> **Status**: Wave 0–2 chiuse (PG-08…PG-15 completati); Wave 3 in corso — PG-16 chiuso, PG-17 prossimo.
+> **Status**: Wave 0–2 chiuse (PG-08…PG-15 completati); Wave 3 in corso — PG-16…PG-18 chiusi, PG-19 prossimo.
 > Ultima verifica piano: 2026-12-30.
 > **Origine**: PERF-010 (`perf-fix-plan.md`), audit del layer repository del 2026-12-19.
 > **Scope**: implementare `REPOSITORY_BACKEND=postgres` dietro i protocolli esistenti,
@@ -626,3 +626,4 @@ ids: PG-NNN
 | 2026-12-30 | PG-15 | PG-15 | `c03f71f`: repository Postgres settings_override/rate_limit_config singleton JSONB + migrazione 0005; contract platform verdi su postgres |
 | 2026-12-30 | PG-16 | PG-16 | `bc116fe`: repository Postgres oauth2_client/oauth2_consent/device_authorization/PAR + migrazione 0006; contract client/PAR + 3 test integrazione verdi |
 | 2026-12-30 | PG-17 | PG-17 | `3da2597`: repository Postgres authorization_code/refresh_token + migrazione 0007; mark_used atomico, revoke_user_tokens SQL, cleanup; contract + 2 test integrazione verdi |
+| 2026-12-30 | PG-18 | PG-18 | `ef12525`: repository Postgres session/MFA/passkey + migrazione 0008; contract credentials verdi su postgres + test integrazione passkey/challenge |
