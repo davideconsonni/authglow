@@ -6,7 +6,7 @@ ids: PG-NNN
 
 # Postgres Repository Backend — Piano di handoff multi-sessione (2026-12-19)
 
-> **Status**: Wave 0–2 chiuse; Wave 3 in corso — PG-16…PG-20 chiusi, PG-21 prossimo.
+> **Status**: Wave 0–3 chiuse (PG-08…PG-21 completati); restano Wave 4 — PG-22…PG-24.
 > Ultima verifica piano: 2026-12-30.
 > **Origine**: PERF-010 (`perf-fix-plan.md`), audit del layer repository del 2026-12-19.
 > **Scope**: implementare `REPOSITORY_BACKEND=postgres` dietro i protocolli esistenti,
@@ -582,10 +582,17 @@ ids: PG-NNN
   filtri active, stats aggregate, cleanup CSRF. Contract credentials verdi su
   postgres (salvo token_blacklist, PG-21).
 
-### [ ] PG-21 — TokenBlacklist DB
+### [x] PG-21 — TokenBlacklist DB
 - **Depends**: PG-04.
 - **Change**: tabella `jti` HMAC → `expires_at`, unique, indice su scadenza;
   `load_all`/save/cleanup; hot path async coerente con PG-04.
+- **Fix** (commit `cb7d0ca`): migrazione `0011_pg21_tables` (`token_blacklist`:
+  `jti_hash` PK, `expires_at` epoch float + indice) e
+  `postgres/token_blacklist.py` (HMAC via `hmac_index_filename`, upsert,
+  `load_all` con chiavi HMAC, `exists`/`delete`, cleanup scaduti); registrato in
+  `_POSTGRES_BACKEND`. Contract credentials completo verde su postgres; suite
+  targeted (contracts + tutte le integrazioni Postgres + unit registry/stack/models)
+  verde, restano 5 skip contract per le entità Wave 4 (audit/webhook).
 
 ---
 
@@ -643,3 +650,4 @@ ids: PG-NNN
 | 2026-12-30 | PG-18 | PG-18 | `ef12525`: repository Postgres session/MFA/passkey + migrazione 0008; contract credentials verdi su postgres + test integrazione passkey/challenge |
 | 2026-12-30 | PG-19 | PG-19 | `b6d19ff`: repository Postgres api_key + migrazione 0009; lookup prefisso nativo, cleanup, rotazione; contract APIKey verdi su postgres |
 | 2026-12-30 | PG-20 | PG-20 | `6d34fc2`: repository Postgres email/phone verification, password reset (code_lookup stessa riga), CSRF + migrazione 0010; contract verdi su postgres |
+| 2026-12-30 | PG-21 | PG-21 | `cb7d0ca`: repository Postgres token_blacklist (jti HMAC, indice scadenza) + migrazione 0011; contract credentials completo verde su postgres; Wave 3 chiusa |
