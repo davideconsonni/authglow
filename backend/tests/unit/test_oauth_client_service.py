@@ -384,3 +384,24 @@ class TestCloudBackendCompatibility:
                     OAuth2ClientStorage()
 
         mock_fs.assert_called_once_with("gcs", token="/path/to/creds.json")
+
+
+class TestFirstPartyClientStartupRace:
+    def test_ensure_first_party_client_tolerates_concurrent_create(
+        self, test_settings, monkeypatch
+    ):
+        from unittest.mock import AsyncMock
+
+        from authglow.repositories.exceptions import EntityAlreadyExistsError
+        from authglow.services import oauth_client as mod
+
+        storage = MagicMock()
+        storage.get_client = AsyncMock(return_value=None)
+        storage.create_client = AsyncMock(
+            side_effect=EntityAlreadyExistsError("oauth2_client", "first-party")
+        )
+        monkeypatch.setattr(mod, "OAuth2ClientStorage", lambda settings=None: storage)
+
+        created = asyncio_run(mod.ensure_first_party_client(test_settings))
+        assert created is False
+        storage.create_client.assert_awaited_once()

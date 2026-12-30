@@ -29,8 +29,8 @@ from typing import List, Optional
 from authglow.core.cache import oauth_client_cache
 from authglow.core.concurrency import ConcurrentWriteError, named_lock
 from authglow.core.config import Settings, get_settings
-from authglow.core.datetime import utcnow
 from authglow.models.oauth_client import OAuth2Client
+from authglow.repositories.exceptions import EntityAlreadyExistsError
 from authglow.repositories.protocols import OAuth2ClientRepository
 from authglow.services.client_jwt_auth import (
     encrypt_client_jwt_key_value,
@@ -159,12 +159,8 @@ class OAuth2ClientStorage:
         """
         async with self._lock(f"oauth_client:{client_id}"):
             for attempt in range(self.MAX_CAS_RETRIES):
-                client = await self._repository.get_by_id(client_id)
-                if client is None:
-                    return
-                client.last_used_at = utcnow()
                 try:
-                    await self._repository.update(client)
+                    await self._repository.touch_last_used(client_id)
                     return
                 except ConcurrentWriteError:
                     if attempt == self.MAX_CAS_RETRIES - 1:
@@ -277,5 +273,9 @@ async def ensure_first_party_client(settings: Optional[Settings] = None) -> bool
     existing = await storage.get_client(settings.oauth2_client_id)
     if existing is not None:
         return False
-    await storage.create_client(first_party_oauth_client(settings), "first-party-public-client")
+    try:
+        await storage.create_client(first_party_oauth_client(settings), "first-party-public-client")
+    except EntityAlreadyExistsError:
+        # Another worker/replica won the startup race: the client exists.
+        return False
     return True

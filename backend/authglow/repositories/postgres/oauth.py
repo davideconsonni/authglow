@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
-from sqlalchemy import and_, delete, select, update
+from sqlalchemy import and_, delete, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 
@@ -28,6 +28,7 @@ from authglow.repositories.protocols import (
     OAuth2ConsentRepository,
     PushedAuthorizationRequestRepository,
 )
+from authglow.repositories.protocols.oauth import OAUTH_CLIENT_LAST_USED_INTERVAL_SECONDS
 
 if TYPE_CHECKING:
     from authglow.core.config import Settings
@@ -89,6 +90,33 @@ class PostgresOAuth2ClientRepository(PostgresRepository, OAuth2ClientRepository)
                 update(oauth2_clients_table)
                 .where(oauth2_clients_table.c.client_id == client.client_id)
                 .values(**values, version=oauth2_clients_table.c.version + 1)
+            )
+
+    async def touch_last_used(self, client_id: str) -> None:
+        """Update ``last_used_at`` at most once per debounce interval.
+
+        The conditional UPDATE is a no-op row match within the window, so the
+        hot login/refresh path does not take a row lock or rewrite the shared
+        client row on every request.
+        """
+        now = utcnow()
+        threshold = now - timedelta(seconds=OAUTH_CLIENT_LAST_USED_INTERVAL_SECONDS)
+        async with session_scope() as session:
+            await session.execute(
+                update(oauth2_clients_table)
+                .where(
+                    and_(
+                        oauth2_clients_table.c.client_id == client_id,
+                        or_(
+                            oauth2_clients_table.c.last_used_at.is_(None),
+                            oauth2_clients_table.c.last_used_at < threshold,
+                        ),
+                    )
+                )
+                .values(
+                    last_used_at=now,
+                    version=oauth2_clients_table.c.version + 1,
+                )
             )
 
     async def delete(self, client_id: str) -> bool:

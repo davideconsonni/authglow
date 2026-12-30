@@ -86,6 +86,19 @@ class TestPostgresOAuth2ClientsConsentsPAR:
         await repo.update(loaded)
         assert (await repo.get_by_id("client-a")).client_name == "Renamed"
 
+    async def test_touch_last_used_is_debounced(self, pg_settings) -> None:
+        repo = PostgresOAuth2ClientRepository(settings=pg_settings)
+        await repo.create(_client("client-touch"))
+        await repo.touch_last_used("client-touch")
+        first = await repo.get_by_id("client-touch")
+        assert first is not None and first.last_used_at is not None
+
+        await repo.touch_last_used("client-touch")
+        second = await repo.get_by_id("client-touch")
+        assert second is not None and second.last_used_at == first.last_used_at
+        # Unknown clients are a no-op.
+        await repo.touch_last_used("missing-client")
+
     async def test_consent_upsert_revocation_expiry_and_cleanup(self, pg_settings) -> None:
         repo = PostgresOAuth2ConsentRepository(settings=pg_settings)
         consent = OAuth2Consent(
@@ -133,12 +146,8 @@ class TestPostgresOAuth2ClientsConsentsPAR:
         assert await repo.get_for_user_client("user-2", "client-2") is None
         assert await repo.list_all() == []
 
-        await repo.create(
-            OAuth2Consent(consent_id="c-a", user_id="user-3", client_id="client-a")
-        )
-        await repo.create(
-            OAuth2Consent(consent_id="c-b", user_id="user-3", client_id="client-b")
-        )
+        await repo.create(OAuth2Consent(consent_id="c-a", user_id="user-3", client_id="client-a"))
+        await repo.create(OAuth2Consent(consent_id="c-b", user_id="user-3", client_id="client-b"))
         assert await repo.delete_for_user("user-3") == 2
         assert await repo.list_for_user("user-3") == []
 
@@ -166,9 +175,7 @@ class TestPostgresOAuth2ClientsConsentsPAR:
         assert (await repo.get_by_device_code("dev-1")).user_code == "ABCD-1234"
         assert (await repo.get_by_user_code("ABCD-1234")).device_code == "dev-1"
         assert (await repo.get_by_device_code("dev-exp")).status == "expired"
-        assert [a.device_code for a in await repo.list_all(status_filter="expired")] == [
-            "dev-exp"
-        ]
+        assert [a.device_code for a in await repo.list_all(status_filter="expired")] == ["dev-exp"]
 
         active.status = "authorized"
         active.user_id = "user-1"

@@ -16,6 +16,11 @@ from authglow.models.token import AuthorizationCode, DeviceAuthorization
 if TYPE_CHECKING:
     from authglow.models.keystore import KeyPair, PublicKey
 
+# Minimum interval between persisted OAuth2-client ``last_used_at`` writes.
+# Usage tracking is informational; coalescing avoids a write/lock hotspot on
+# the shared client row under login/refresh traffic.
+OAUTH_CLIENT_LAST_USED_INTERVAL_SECONDS = 60
+
 
 @runtime_checkable
 class RefreshTokenRepository(Protocol):
@@ -169,6 +174,14 @@ class OAuth2ClientRepository(Protocol):
     async def update(self, client: OAuth2Client) -> None:
         """Persist changes. May raise ``ConcurrentWriteError`` for
         concurrent rotations of the secret."""
+
+    async def touch_last_used(self, client_id: str) -> None:
+        """Record that the client was used, at most once per
+        ``OAUTH_CLIENT_LAST_USED_INTERVAL_SECONDS`` per client.
+
+        Implementations may no-op within the debounce window. Raises
+        ``ConcurrentWriteError`` if the write lost an optimistic race.
+        """
 
     async def delete(self, client_id: str) -> bool:
         """Hard-delete. Returns ``True`` if it existed."""

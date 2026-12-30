@@ -274,6 +274,19 @@ class TestInitializeDefaults:
         administrator_role = asyncio_run(rbac_service.get_role_by_name(ADMIN_ROLE_NAME))
         assert administrator_role is not None
 
+    def test_initialize_defaults_tolerates_concurrent_create_race(self, rbac_service):
+        from unittest.mock import AsyncMock
+
+        from authglow.repositories.exceptions import EntityAlreadyExistsError
+
+        rbac_service.create_permission = AsyncMock(
+            side_effect=EntityAlreadyExistsError("permission", "race")
+        )
+        rbac_service.create_role = AsyncMock(side_effect=EntityAlreadyExistsError("role", "race"))
+        asyncio_run(rbac_service.initialize_defaults())
+        assert rbac_service.create_permission.await_count == 8
+        assert rbac_service.create_role.await_count == 1
+
     def test_initialize_defaults_backfills_admin_permissions(self, rbac_service):
         """An Administrator seeded with a stale catalog gets the
         missing defaults merged in (upgrade path, no lockout)."""

@@ -108,6 +108,26 @@ class TestEngineCreation:
             assert engine.url.drivername == "postgresql+asyncpg"
             # create_async_engine must not open a connection (no server running).
             assert engine.sync_engine.pool.checkedout() == 0
+            assert engine.sync_engine.pool.size() == db._DEFAULT_POOL_SIZE
+            assert engine.sync_engine.pool._max_overflow == db._DEFAULT_MAX_OVERFLOW
+        finally:
+            import asyncio
+
+            asyncio.run(engine.dispose())
+
+    def test_engine_pool_is_configurable(self) -> None:
+        engine = db.create_postgres_engine(
+            "postgresql://u:p@localhost:5432/authglow",
+            pool_size=3,
+            max_overflow=7,
+            pool_timeout=5.0,
+            pool_recycle=120,
+        )
+        try:
+            assert engine.sync_engine.pool.size() == 3
+            assert engine.sync_engine.pool._max_overflow == 7
+            assert engine.sync_engine.pool._timeout == 5.0
+            assert engine.sync_engine.pool._recycle == 120
         finally:
             import asyncio
 
@@ -122,7 +142,7 @@ class TestSchemaHeads:
 
     def test_missing_alembic_ini_fails_clearly(self, monkeypatch, tmp_path) -> None:
         monkeypatch.setattr(db, "backend_root", lambda: tmp_path)
-        with pytest.raises(db.DatabaseStartupError, match="alembic.ini"):
+        with pytest.raises(db.DatabaseStartupError, match=r"alembic\.ini"):
             db.expected_schema_heads()
 
 
@@ -156,7 +176,9 @@ class TestInitDatabase:
         engine = _FakeEngine(connect_error=OSError("connection refused"))
         monkeypatch.setattr(db, "create_postgres_engine", lambda raw, **kw: engine)
 
-        with pytest.raises(db.DatabaseUnavailableError, match="Cannot connect to PostgreSQL") as exc:
+        with pytest.raises(
+            db.DatabaseUnavailableError, match="Cannot connect to PostgreSQL"
+        ) as exc:
             await db.init_database(
                 "postgresql://user:super-secret@localhost:5432/db", expected_heads={"head"}
             )
@@ -167,9 +189,7 @@ class TestInitDatabase:
         engine = _FakeEngine(rows=[("head",)])
         monkeypatch.setattr(db, "create_postgres_engine", lambda raw, **kw: engine)
 
-        database = await db.init_database(
-            "postgresql://u:p@localhost/db", expected_heads={"head"}
-        )
+        database = await db.init_database("postgresql://u:p@localhost/db", expected_heads={"head"})
         assert db.is_initialized() is True
         assert db.get_database() is database
         assert db.get_engine() is engine
@@ -193,9 +213,7 @@ class TestInitDatabase:
     async def test_healthcheck_runs_select_one(self, monkeypatch) -> None:
         engine = _FakeEngine(rows=[("head",)])
         monkeypatch.setattr(db, "create_postgres_engine", lambda raw, **kw: engine)
-        database = await db.init_database(
-            "postgresql://u:p@localhost/db", expected_heads={"head"}
-        )
+        database = await db.init_database("postgresql://u:p@localhost/db", expected_heads={"head"})
         assert await database.healthcheck() is True
 
 
@@ -207,7 +225,7 @@ class TestLifespanWiring:
 
         calls: List[str] = []
 
-        async def fake_init(url: str) -> object:
+        async def fake_init(url: str, **kwargs: object) -> object:
             calls.append(f"init:{url}")
             return object()
 
@@ -241,7 +259,7 @@ class TestLifespanWiring:
         from authglow.repositories import dependencies as deps
         from authglow.repositories import uow
 
-        async def failing_init(url: str) -> object:
+        async def failing_init(url: str, **kwargs: object) -> object:
             raise db.DatabaseNotMigratedError("Run 'alembic upgrade head'")
 
         monkeypatch.setattr(main.settings, "repository_backend", "postgres")

@@ -66,15 +66,35 @@ def normalize_database_url(raw: str) -> str:
     )
 
 
-def create_postgres_engine(database_url: str, *, echo: bool = False) -> AsyncEngine:
+_DEFAULT_POOL_SIZE = 10
+_DEFAULT_MAX_OVERFLOW = 20
+_DEFAULT_POOL_TIMEOUT = 30.0
+_DEFAULT_POOL_RECYCLE = 1800
+
+
+def create_postgres_engine(
+    database_url: str,
+    *,
+    echo: bool = False,
+    pool_size: int = _DEFAULT_POOL_SIZE,
+    max_overflow: int = _DEFAULT_MAX_OVERFLOW,
+    pool_timeout: float = _DEFAULT_POOL_TIMEOUT,
+    pool_recycle: int = _DEFAULT_POOL_RECYCLE,
+) -> AsyncEngine:
     """Create the async engine without opening any connection.
 
-    ``pool_pre_ping`` detects stale connections after a database restart.
+    ``pool_pre_ping`` detects stale connections after a database restart. The
+    pool defaults keep enough headroom for concurrent async sessions instead
+    of SQLAlchemy's small 5+10 default; operators can tune them via Settings.
     """
     return create_async_engine(
         normalize_database_url(database_url),
         echo=echo,
         pool_pre_ping=True,
+        pool_size=pool_size,
+        max_overflow=max_overflow,
+        pool_timeout=pool_timeout,
+        pool_recycle=pool_recycle,
     )
 
 
@@ -165,6 +185,10 @@ async def init_database(
     database_url: str,
     *,
     expected_heads: Optional[Set[str]] = None,
+    pool_size: int = _DEFAULT_POOL_SIZE,
+    max_overflow: int = _DEFAULT_MAX_OVERFLOW,
+    pool_timeout: float = _DEFAULT_POOL_TIMEOUT,
+    pool_recycle: int = _DEFAULT_POOL_RECYCLE,
 ) -> PostgresDatabase:
     """Create the engine, verify connectivity and schema head, store handle.
 
@@ -173,7 +197,13 @@ async def init_database(
     or does not match the migrations on disk (run ``alembic upgrade head``).
     The engine is disposed on any failure.
     """
-    engine = create_postgres_engine(database_url)
+    engine = create_postgres_engine(
+        database_url,
+        pool_size=pool_size,
+        max_overflow=max_overflow,
+        pool_timeout=pool_timeout,
+        pool_recycle=pool_recycle,
+    )
     try:
         try:
             async with engine.connect() as connection:

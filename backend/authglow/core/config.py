@@ -199,6 +199,35 @@ class Settings(BaseSettings):
             "Required when repository_backend='postgres'; never logged."
         ),
     )
+    database_pool_size: int = Field(
+        default=10,
+        ge=1,
+        le=200,
+        description=(
+            "SQLAlchemy async connection pool size per process (REPOSITORY_BACKEND=postgres)."
+        ),
+    )
+    database_max_overflow: int = Field(
+        default=20,
+        ge=0,
+        le=400,
+        description=(
+            "Additional temporary SQLAlchemy connections above database_pool_size "
+            "before requests queue for a connection."
+        ),
+    )
+    database_pool_timeout: float = Field(
+        default=30.0,
+        gt=0,
+        le=300,
+        description="Seconds a request waits for a free PostgreSQL connection.",
+    )
+    database_pool_recycle_seconds: int = Field(
+        default=1800,
+        ge=60,
+        le=86400,
+        description="Age (seconds) after which pooled PostgreSQL connections are recycled.",
+    )
 
     # Cloud provider credentials (optional)
     aws_access_key_id: Optional[str] = None

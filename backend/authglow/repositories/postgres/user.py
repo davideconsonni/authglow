@@ -19,7 +19,7 @@ import json
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
-from sqlalchemy import and_, cast, delete, func, literal, select, update
+from sqlalchemy import and_, cast, delete, func, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
@@ -385,9 +385,19 @@ class PostgresUserRepository(PostgresRepository, UserRepository):
     async def reset_failed_login_attempts(self, user_id: str) -> None:
         now = utcnow()
         async with session_scope() as session:
+            # Skip the no-op UPDATE (and its WAL/row lock) on the common
+            # successful-login path where the counters are already clean.
             await session.execute(
                 update(users)
-                .where(users.c.id == user_id)
+                .where(
+                    and_(
+                        users.c.id == user_id,
+                        or_(
+                            users.c.failed_login_attempts != 0,
+                            users.c.locked_until.is_not(None),
+                        ),
+                    )
+                )
                 .values(failed_login_attempts=0, locked_until=None, updated_at=now)
             )
 

@@ -7,6 +7,10 @@ pytest tests — they need a running instance — and unlike the micro-
 benchmarks in `tests/performance/`, they measure end-to-end throughput
 and latency percentiles under concurrency.
 
+Published results, before/after database optimization numbers and capacity
+guidance live in
+[`docs/product/reference/performance.md`](../../../docs/product/reference/performance.md).
+
 | File | Role |
 |---|---|
 | `run_baseline.py` | Driver: boots a disposable uvicorn on file or Postgres storage, seeds admin + N users through the public APIs, runs locust headless, writes CSVs + `summary.md` |
@@ -88,3 +92,7 @@ the released version being compared, note the machine: single dev laptop,
 one uvicorn worker, file storage, bcrypt 12). Items to re-measure after
 each merge: PERF-001 (CAS locks), PERF-002 (index cache), PERF-003 (CPU
 pool), PERF-004 (`--workers 4` becomes meaningful).
+
+For worker-scaling experiments pass `--workers 4` (and a fresh empty
+database per run); the current PostgreSQL matrix is recorded in the
+performance reference linked above.
