@@ -19,6 +19,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     Column,
     DateTime,
@@ -719,4 +720,41 @@ security_events_table = Table(
     Column("timestamp", UtcDateTime, nullable=False, server_default=func.now()),
     Index("ix_security_events_user_id_timestamp", "user_id", "timestamp"),
     Index("ix_security_events_timestamp", "timestamp"),
+)
+
+
+# ---------------------------------------------------------------------------
+# Webhooks and delivery attempts (PG-23)
+# ---------------------------------------------------------------------------
+
+webhooks_table = Table(
+    "webhooks",
+    Base.metadata,
+    Column("id", String(64), primary_key=True),
+    Column("url", Text, nullable=False),
+    Column("events", JsonDocument, nullable=False, server_default=text("'[]'::jsonb")),
+    # Signing Secret encrypted at rest with the same AES-GCM field envelope
+    # used for User PII (plaintext stays in the domain model).
+    Column("secret", Text, nullable=False),
+    Column("active", Boolean, nullable=False, server_default=true()),
+    Column("insecure", Boolean, nullable=False, server_default=false()),
+    Column("created_at", UtcDateTime, nullable=False, server_default=func.now()),
+    Column("updated_at", UtcDateTime, nullable=False, server_default=func.now()),
+    Index("ix_webhooks_created_at", "created_at"),
+)
+
+webhook_deliveries_table = Table(
+    "webhook_deliveries",
+    Base.metadata,
+    Column("seq", BigInteger, primary_key=True, autoincrement=True),
+    Column("id", String(64), nullable=False),
+    Column("webhook_id", String(64), nullable=False),
+    Column("event_type", Text, nullable=False),
+    Column("attempt", Integer, nullable=False),
+    Column("ok", Boolean, nullable=False),
+    Column("status_code", Integer, nullable=True),
+    Column("error", Text, nullable=True),
+    Column("duration_ms", Integer, nullable=False, server_default=text("0")),
+    Column("delivered_at", UtcDateTime, nullable=False, server_default=func.now()),
+    Index("ix_webhook_deliveries_webhook_id_seq", "webhook_id", "seq"),
 )

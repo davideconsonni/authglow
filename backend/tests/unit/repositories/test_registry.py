@@ -85,11 +85,12 @@ class TestRegistryFailFast:
         assert isinstance(deps.get_role_repository(settings=pg), PostgresRoleRepository)
         assert isinstance(deps.get_user_role_repository(settings=pg), PostgresUserRoleRepository)
 
-    def test_postgres_entity_not_implemented_yet_raises_clearly(self):
+    def test_postgres_covers_all_protocol_entities_except_keystore(self):
+        assert set(deps._FILE_BACKEND) - {"keystore"} <= set(deps._POSTGRES_BACKEND)
         pg = SimpleNamespace(repository_backend="postgres")
         with pytest.raises(ValueError, match="has no repository for entity") as excinfo:
-            deps.get_webhook_repository(settings=pg)
-        assert "webhook" in str(excinfo.value)
+            deps._resolve("keystore", pg)
+        assert "keystore" in str(excinfo.value)
 
     def test_mocked_settings_fall_back_to_file(self, test_settings):
         from unittest.mock import MagicMock

@@ -133,7 +133,8 @@ PG-14 adds `user_preferences`, `federation_provider`, `claim_policy` and
 (`passkey`, `webauthn_challenge`); PG-19 adds `api_key`; PG-20 adds
 `email_verification`, `phone_verification`, `password_reset` and `csrf_token`;
 PG-21 adds `token_blacklist`; PG-22 adds the audit repositories
-(`login_history`, `admin_action`, `security_event`). The `postgres` Unit of Work shares one transaction per
+(`login_history`, `admin_action`, `security_event`); PG-23 adds `webhook` and
+`webhook_delivery`. The `postgres` Unit of Work shares one transaction per
 `@transactional` flow;
 selecting an entity not implemented yet fails fast at repository resolution
 with "Backend 'postgres' has no repository for entity …".

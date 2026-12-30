@@ -264,6 +264,21 @@ unique constraint in the same migration that creates the table:
   `(user_id, timestamp)` and `timestamp`; newest-first pagination, total and
   GDPR erasure by `user_id`.
 
+### PG-23 — Webhooks and deliveries (`0013_pg23_tables`)
+
+- **`webhooks`**: `id` PK, `url`, JSONB `events`, `secret` (AES-GCM ciphertext
+  via shared `encrypt_field`/`decrypt_field`; plaintext only in the domain
+  model), `active`, `insecure`, UTC timestamps; index on `created_at`.
+  `create`/`update` encrypt the secret and refresh timestamps; `list` orders by
+  `created_at`/`id` ascending with `active_only` filter; `delete` removes the
+  endpoint and cascades its deliveries.
+- **`webhook_deliveries`**: `seq` BIGSERIAL PK (append order), `id`,
+  `webhook_id`, `event_type`, `attempt`, `ok`, `status_code`, `error`,
+  `duration_ms`, UTC `delivered_at`; index on `(webhook_id, seq)`. `append`
+  trims to `MAX_DELIVERIES_PER_ENDPOINT = 50` rows per endpoint in the same
+  transaction; `list_for_webhook` returns newest-first by `seq desc` with the
+  requested limit.
+
 ## Migrations
 
 - Alembic config: `backend/alembic.ini`, async env `backend/migrations/env.py`

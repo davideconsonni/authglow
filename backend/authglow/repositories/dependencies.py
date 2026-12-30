@@ -371,6 +371,12 @@ _POSTGRES_BACKEND: _BackendMap = {
     "security_event": _postgres_factory(
         "authglow.repositories.postgres.audit", "PostgresSecurityEventRepository"
     ),
+    "webhook": _postgres_factory(
+        "authglow.repositories.postgres.webhook", "PostgresWebhookRepository"
+    ),
+    "webhook_delivery": _postgres_factory(
+        "authglow.repositories.postgres.webhook", "PostgresWebhookDeliveryRepository"
+    ),
 }
 
 register_backend("file", _FILE_BACKEND)
