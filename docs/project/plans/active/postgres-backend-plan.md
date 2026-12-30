@@ -6,12 +6,12 @@ ids: PG-NNN
 
 # Postgres Repository Backend — Piano di handoff multi-sessione (2026-12-19)
 
-> **Status**: pre-implementazione — D1/D2/D3 decise; D4–D5 aperte; nessun codice Postgres scritto.
+> **Status**: Wave 0 chiusa; Wave 1 pronta a partire — D1–D5 decise; nessun codice Postgres
+> scritto. Ultima verifica piano: 2026-12-30.
 > **Origine**: PERF-010 (`perf-fix-plan.md`), audit del layer repository del 2026-12-19.
-> **Scope**: preparare il codice e poi implementare `REPOSITORY_BACKEND=postgres` dietro
-> i protocolli esistenti, senza toccare API/servizi oltre il necessario.
-> **Fuori scope ora**: non si implementa Postgres finché le Wave 0/1 non sono chiuse e
-> le decisioni D1–D5 non sono prese.
+> **Scope**: implementare `REPOSITORY_BACKEND=postgres` dietro i protocolli esistenti,
+> senza toccare API/servizi oltre il necessario.
+> **Fuori scope ora**: nessuno sblocco pendente: si parte da PG-08/PG-09 (Wave 1).
 
 ## Come usare questo file (sessioni successive)
 
@@ -29,7 +29,7 @@ ids: PG-NNN
 6. Documentazione aggiornata nello stesso commit se cambia un comportamento
    (`ARCHITECTURE.md`, `deployment.md`, `.env.example`, plan tracker).
 
-## Stato verificato (2026-12-19)
+## Stato verificato (2026-12-19, pre-Wave 0)
 
 - 35 repository file dietro 36 protocolli (~192 metodi); registry in
   `repositories/dependencies.py` (`register_backend("file", ...)`), factory con
@@ -64,6 +64,26 @@ ids: PG-NNN
   e migrazioni; `EmailProvider` resta file-based (fuori scope); `EmailIndexRepository`
   già shardato lato file, `all()` va gestito per SQL.
 
+## Stato verificato (2026-12-30)
+
+- Layer repository invariato dal commit `92cb98d` (2026-12-19, "prepare repository layer
+  for Postgres backend"): i commit successivi riguardano CI/factory, docs/OIDC, RBAC e
+  release (v1.0.0/v1.0.1). Nessun task PG-08+ avviato.
+- Repository: 35 repository file dietro 36 protocolli; `_FILE_BACKEND` ha 36 entità
+  (incl. `keystore`); `register_backend` registra solo `file`; `uow._BUILDERS` solo `file`.
+- Contract suite: `backend/tests/contracts/` = 46 test in 5 moduli, parametrizzata su
+  `_BACKEND_BUILDERS` (oggi solo `file`).
+- Settings: `repository_backend: Literal["file"]` (`core/config.py:183`); nessuna
+  `database_url`/`postgres_dsn`; nessuna dipendenza SQLAlchemy/asyncpg/Alembic in
+  `backend/requirements.in`/`requirements.txt`/`pyproject.toml`; nessuna directory
+  `backend/migrations/`; `repository_backend` è già whitelisted in
+  `api/admin_settings.py` (categoria storage, restart_required).
+- Ambiente locale: **podman 6.2.0** disponibile; `docker` e `psql` non installati →
+  Postgres di test via container podman (`podman run postgres:16`).
+- CI: `.github/workflows/test.yml` ha trigger solo `schedule` (cron 04:00) e
+  `workflow_dispatch` (niente push/PR); il job `backend-tests` esegue `pytest` senza
+  servizi esterni. → per PG-11 va deciso il trigger (PR / main / cron).
+
 ## Decisioni richieste prima di partire
 
 | ID | Decisione | Proposta | Blocca |
@@ -71,8 +91,8 @@ ids: PG-NNN
 | D1 | Keystore: resta file/fsspec separato dal backend repo, o va anche in Postgres? | **Decisa (2026-12-19): resta file/fsspec separato**, indipendente da `repository_backend`; bootstrap esplicito all'avvio, `JWTService` usa solo il protocollo | PG-01 ✅ |
 | D2 | Transazioni: unit-of-work/sessione condivisa tra repo, o operazioni composte atomiche dentro i repo? | **Decisa (2026-12-19): Unit of Work esplicito** (sessione condivisa; file = pass-through) | PG-02 ✅, Wave 2–4 |
 | D3 | PII in DB: cifratura applicativa colonne PII + `email_lookup` HMAC unica? Chiavi da `secret_key`? | **Decisa (2026-12-19): sì** — `email_lookup_key(secret_key, email.lower())` in colonna `email_lookup` UNIQUE NOT NULL; PII AES-GCM random-nonce via helper condivisi | PG-06 ✅, PG-10, PG-12 |
-| D4 | Stack DB e test: driver/ORM/migrazioni e CI | SQLAlchemy async + asyncpg + Alembic; container Postgres in CI | PG-08, PG-09, PG-11 |
-| D5 | Migrazione dati esistenti file→DB: script one-shot o convivenza? | Script one-shot con dry-run e report; nessun doppio backend misto | PG-10, PG-24 |
+| D4 | Stack DB e test: driver/ORM/migrazioni e CI | **Decisa (2026-12-30)**: SQLAlchemy async + asyncpg + Alembic; test locale con container podman, Postgres service in CI | PG-08, PG-09, PG-11 |
+| D5 | Migrazione dati esistenti file→DB: script one-shot o convivenza? | **Decisa (2026-12-30)**: nessuna migrazione del pregresso (progetto in sviluppo) — partenza da DB vuoto; script di migrazione dati non richiesto | PG-10, PG-24 |
 
 ## Severità / riepilogo
 
@@ -333,12 +353,10 @@ ids: PG-NNN
 - **Change**: convenzioni: timestamp UTC aware, JSONB per campi strutturati, indici su
   tutte le lookup usate dai protocolli, vincoli unique/fk/cascade espliciti; tabelle per
   entità della Wave 2 per prime, poi migrazioni per wave successive (ogni task PG-12…PG-23
-  aggiunge le proprie tabelle in una migrazione dedicata). Script di migrazione dati
-  file→DB con dry-run/report, idempotenza e mapping di tutti i file inclusi shard
-  `email_index/` e legacy.
-- **Verify**: test di migrazione su fixture temporanea; test di idempotenza e rilevamento
-  collisioni (email duplicates, token orfani).
-- **Done when**: schema e migrazione dati sono riproducibili e documentati.
+  aggiunge le proprie tabelle in una migrazione dedicata). **Nessuna migrazione di dati
+  file→DB (D5 decisa il 2026-12-30: sviluppo, pregresso non rilevante).**
+- **Verify**: test di migrazione su DB temporaneo (upgrade head da zero) e di idempotenza.
+- **Done when**: schema e migrazioni Alembic sono riproducibili da DB vuoto e documentati.
 
 ### [ ] PG-11 — CI con Postgres e wiring contract suite
 - **Depends**: PG-07, PG-09.
@@ -346,7 +364,8 @@ ids: PG-NNN
   senza rompere i test esistenti), contratto backend postgres.
 - **Change**: servizio Postgres nel job di test; fixture database temporaneo;
   esecuzione della contract suite anche su `postgres`; smoke di
-  `Settings(repository_backend="postgres")`.
+  `Settings(repository_backend="postgres")`. Decidere il trigger (oggi `test.yml` è solo
+  `schedule` + `workflow_dispatch`): PR / main / cron.
 - **Verify**: job CI verde con `file`; suite contract postgres eseguita su container.
 - **Done when**: la CI fallisce se il backend Postgres viola il contratto.
 
@@ -422,10 +441,10 @@ ids: PG-NNN
   newest-first coerente con il protocollo.
 
 ### [ ] PG-24 — Cutover, documentazione, baseline
-- **Change**: documentare migrazione file→DB, rollback (dump DB + backup file),
-  `ARCHITECTURE.md`/`deployment.md`; eseguire contract suite completa e load test
-  (`tests/load/run_baseline.py`) su Postgres; aggiornare `perf-fix-plan.md` PERF-010
-  e chiudere il piano.
+- **Change**: documentare setup Postgres da zero (DB vuoto + `alembic upgrade head`),
+  rollback (dump DB + backup file), `ARCHITECTURE.md`/`deployment.md`; eseguire contract
+  suite completa e load test (`tests/load/run_baseline.py`) su Postgres; aggiornare
+  `perf-fix-plan.md` PERF-010 e chiudere il piano. **Migrazione dati file→DB esclusa (D5).**
 
 ---
 
@@ -436,6 +455,7 @@ ids: PG-NNN
 - Spostare il keystore in DB se D1 sceglie file/fsspec separato.
 - Rifare il sistema di cache Redis (PERF-005/006) o cambiare il rate limiter.
 - Storage email/file provider (`services/email/`) nel DB.
+- Migrazione dei dati esistenti su file verso Postgres (D5: non richiesta, sviluppo).
 
 ## Stato sessioni
 
@@ -449,3 +469,5 @@ ids: PG-NNN
 | 2026-12-19 | PG-07 | PG-07 | Suite `tests/contracts/` (46 test, 5 moduli) + backend file; fix self-contained email index in `FileUserRepository`, expiry `find_assignment`, doc protocolli |
 | 2026-12-19 | PG-02 | PG-02 | D2 = Unit of Work esplicito; `repositories/uow.py` (pass-through file, ContextVar, `@transactional`); flussi composti marcati; +7 test |
 | 2026-12-19 | PG-06 | PG-06 | D3 = `email_lookup` HMAC + PII cifrate; `email_lookup_key`, helper PII condivisi in `core/pii.py`; contratto schema documentato |
+| 2026-12-30 | verifica piano | — | Piano verificato attuale (nessun codice Postgres dal 2026-12-19); aggiunte note stato 2026-12-30, ambiente locale podman, trigger CI; PG-11 aggiornato |
+| 2026-12-30 | decisioni D4/D5 | — | D4 confermata: SQLAlchemy async + asyncpg + Alembic, test locale podman, Postgres service in CI. D5 confermata: nessuna migrazione del pregresso, DB da zero; rimossi script migrazione dati da PG-10/PG-24 |
