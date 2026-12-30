@@ -279,6 +279,22 @@ _POSTGRES_BACKEND: _BackendMap = {
     "user_role": _postgres_factory(
         "authglow.repositories.postgres.rbac", "PostgresUserRoleRepository"
     ),
+    "user_preferences": _postgres_factory(
+        "authglow.repositories.postgres.user_preferences",
+        "PostgresUserPreferencesRepository",
+    ),
+    "federation_provider": _postgres_factory(
+        "authglow.repositories.postgres.federation",
+        "PostgresFederationProviderRepository",
+    ),
+    "claim_policy": _postgres_factory(
+        "authglow.repositories.postgres.claim_policy",
+        "PostgresClientClaimPolicyRepository",
+    ),
+    "api_key_claim_policy": _postgres_factory(
+        "authglow.repositories.postgres.api_key_claim_policy",
+        "PostgresAPIKeyClaimPolicyRepository",
+    ),
 }
 
 register_backend("file", _FILE_BACKEND)

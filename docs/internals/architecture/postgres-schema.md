@@ -124,6 +124,24 @@ unique constraint in the same migration that creates the table:
   protocol contracts exercise assignments without requiring the referenced
   rows.
 
+### PG-14 — Preferences, federation providers, claim policies (`0004_pg14_tables`)
+
+- **`user_preferences`**: primary key `user_id` (one document per user;
+  `preferences_id` stored as a column), all `UserPreferences` fields with
+  defaults, UTC `created_at`/`updated_at`; `save` upserts by `user_id`.
+- **`federation_providers`**: `id` PK, config columns, JSONB `scopes`
+  (`[]`), `auth_levels`, `visible_contexts` (`["dashboard", "oauth2"]`),
+  `claims_mapping` (`{}`), `rate_limit_per_minute`, UTC timestamps,
+  `created_by`; index `ix_federation_providers_enabled`. `create` sets
+  `created_at`/`updated_at` to `utcnow()`; `update` applies non-None fields
+  and refreshes `updated_at`; `list` orders by `created_at`/`id` and supports
+  `enabled_only`.
+- **`client_claim_policies`** (`client_id` PK) and
+  **`api_key_claim_policies`** (`api_key_id` PK): `policy_id`, JSONB `rules`
+  (enums stored as strings via `model_dump(mode="json")`), `schema_version`,
+  UTC timestamps. One row per owner; `save` upserts/overwrites the prior
+  policy; `delete` returns whether a row existed.
+
 ## Migrations
 
 - Alembic config: `backend/alembic.ini`, async env `backend/migrations/env.py`

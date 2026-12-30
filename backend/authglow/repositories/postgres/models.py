@@ -197,3 +197,77 @@ user_roles_table = Table(
     Index("ix_user_roles_role_id", "role_id"),
     Index("ix_user_roles_expires_at", "expires_at"),
 )
+
+
+# ---------------------------------------------------------------------------
+# Preferences, federation providers and claim policies (PG-14)
+# ---------------------------------------------------------------------------
+
+user_preferences_table = Table(
+    "user_preferences",
+    Base.metadata,
+    Column("user_id", String(64), primary_key=True),
+    Column("preferences_id", String(64), nullable=False),
+    Column("email_notifications", Boolean, nullable=False, server_default=true()),
+    Column("security_alerts", Boolean, nullable=False, server_default=true()),
+    Column("marketing_emails", Boolean, nullable=False, server_default=false()),
+    Column("theme", String(64), nullable=False, server_default=text("'professional'")),
+    Column("language", String(32), nullable=False, server_default=text("'en'")),
+    Column("timezone", String(64), nullable=False, server_default=text("'UTC'")),
+    Column("profile_visibility", String(32), nullable=False, server_default=text("'private'")),
+    Column("show_email", Boolean, nullable=False, server_default=false()),
+    Column("session_timeout", Integer, nullable=False, server_default=text("3600")),
+    Column("require_mfa_always", Boolean, nullable=False, server_default=false()),
+    Column("created_at", UtcDateTime, nullable=False, server_default=func.now()),
+    Column("updated_at", UtcDateTime, nullable=False, server_default=func.now()),
+)
+
+federation_providers_table = Table(
+    "federation_providers",
+    Base.metadata,
+    Column("id", String(64), primary_key=True),
+    Column("label", Text, nullable=False),
+    Column("description", Text, nullable=True),
+    Column("issuer", Text, nullable=False),
+    Column("client_id", Text, nullable=False),
+    Column("client_secret", Text, nullable=False),
+    Column("scopes", JsonDocument, nullable=False, server_default=text("'[]'::jsonb")),
+    Column("icon_uri", Text, nullable=True),
+    Column("logo_uri", Text, nullable=True),
+    Column("enabled", Boolean, nullable=False, server_default=true()),
+    Column("auth_levels", JsonDocument, nullable=True),
+    Column(
+        "visible_contexts",
+        JsonDocument,
+        nullable=False,
+        server_default=text('\'["dashboard", "oauth2"]\'::jsonb'),
+    ),
+    Column("claims_mapping", JsonDocument, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("rate_limit_per_minute", Integer, nullable=True),
+    Column("created_at", UtcDateTime, nullable=False, server_default=func.now()),
+    Column("updated_at", UtcDateTime, nullable=False, server_default=func.now()),
+    Column("created_by", Text, nullable=True),
+    Index("ix_federation_providers_enabled", "enabled"),
+)
+
+client_claim_policies_table = Table(
+    "client_claim_policies",
+    Base.metadata,
+    Column("client_id", String(255), primary_key=True),
+    Column("policy_id", String(64), nullable=False),
+    Column("rules", JsonDocument, nullable=False, server_default=text("'[]'::jsonb")),
+    Column("schema_version", Integer, nullable=False, server_default=text("1")),
+    Column("created_at", UtcDateTime, nullable=False, server_default=func.now()),
+    Column("updated_at", UtcDateTime, nullable=False, server_default=func.now()),
+)
+
+api_key_claim_policies_table = Table(
+    "api_key_claim_policies",
+    Base.metadata,
+    Column("api_key_id", String(255), primary_key=True),
+    Column("policy_id", String(64), nullable=False),
+    Column("rules", JsonDocument, nullable=False, server_default=text("'[]'::jsonb")),
+    Column("schema_version", Integer, nullable=False, server_default=text("1")),
+    Column("created_at", UtcDateTime, nullable=False, server_default=func.now()),
+    Column("updated_at", UtcDateTime, nullable=False, server_default=func.now()),
+)
