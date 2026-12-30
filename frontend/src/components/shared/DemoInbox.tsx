@@ -21,7 +21,8 @@ export function DemoInbox({ email }: DemoInboxProps) {
   return (
     <div
       data-testid="demo-inbox"
-      className="rounded-xl border border-surface-2 bg-surface-1/50 p-4 text-sm"
+      aria-busy={loading}
+      className="rounded-xl border border-border-control bg-surface-1/50 p-4 text-sm"
     >
       <div className="flex items-center justify-between gap-2">
         <p className="flex items-center gap-1.5 font-medium text-text-primary">
@@ -31,23 +32,38 @@ export function DemoInbox({ email }: DemoInboxProps) {
         <button
           type="button"
           onClick={refresh}
+          disabled={loading}
+          aria-busy={loading}
           aria-label="Refresh demo inbox"
-          className="inline-flex items-center gap-1 text-xs text-text-muted transition-colors hover:text-text-secondary disabled:opacity-50"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-text-secondary transition-colors hover:text-text-primary disabled:opacity-60"
         >
-          {loading ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> : <RefreshCw className="h-3 w-3" aria-hidden="true" />}
+          {loading ? (
+            <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+          ) : (
+            <RefreshCw className="h-3 w-3" aria-hidden="true" />
+          )}
+          Refresh
         </button>
       </div>
-      {email && <p className="mt-0.5 break-all font-mono text-xs text-text-muted">{email}</p>}
+      {email && <p className="mt-0.5 break-all font-mono text-xs text-text-secondary">{email}</p>}
 
-      <p className="mt-2 text-xs text-text-muted">
-        No mail provider is configured on this demo server. Emails the server "sent" to this
-        address are shown here instead.
+      <p className="mt-2 text-xs text-text-secondary">
+        No mail provider is configured on this demo server. Emails the server &quot;sent&quot; to
+        this address are shown here instead.
+      </p>
+
+      <p role="status" className="sr-only">
+        {loading ? 'Refreshing inbox…' : `Inbox has ${emails.length} ${emails.length === 1 ? 'email' : 'emails'}.`}
       </p>
 
       {emails.length === 0 ? (
-        <p className="mt-3 rounded-lg border border-dashed border-surface-2 px-3 py-4 text-center text-xs text-text-muted">
-          No emails yet. Trigger a flow (registration, password reset) and refresh.
-        </p>
+        <div className="mt-3 flex flex-col items-center gap-1 rounded-lg border border-dashed border-border-control px-3 py-4 text-center text-text-secondary">
+          <Inbox className="h-5 w-5" aria-hidden="true" />
+          <p className="text-xs font-medium text-text-primary">No emails yet</p>
+          <p className="text-xs text-text-secondary">
+            Register or reset a password, then refresh to see the message here.
+          </p>
+        </div>
       ) : (
         <ul className="mt-3 space-y-3">
           {emails.map((message, index) => (
@@ -57,11 +73,11 @@ export function DemoInbox({ email }: DemoInboxProps) {
               className="rounded-lg border border-surface-2 bg-surface-1 px-3 py-2.5"
             >
               <p className="text-xs font-medium text-text-secondary">{message.subject}</p>
-              <p className="mt-0.5 text-xs text-text-muted">
+              <p className="mt-0.5 text-xs text-text-secondary">
                 {new Date(message.timestamp).toLocaleString()}
               </p>
               {message.body_text && (
-                <pre className="mt-2 whitespace-pre-wrap break-words rounded-md bg-bg-primary/60 px-2 py-1.5 font-mono text-[11px] leading-relaxed text-text-primary">
+                <pre className="mt-2 whitespace-pre-wrap break-words rounded-md bg-bg-primary/60 px-2 py-1.5 font-mono text-xs leading-relaxed text-text-primary">
                   {message.body_text}
                 </pre>
               )}

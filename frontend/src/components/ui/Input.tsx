@@ -16,8 +16,8 @@ export function Input({ className, invalid = false, ...props }: InputProps) {
     <input
       aria-invalid={invalid || undefined}
       className={cn(
-        'w-full rounded-xl border bg-surface-1 px-4 py-2.5 text-sm text-text-primary transition-colors placeholder:text-text-muted focus:border-brand-accent focus:outline-none disabled:cursor-not-allowed disabled:opacity-60',
-        invalid ? 'border-semantic-error' : 'border-surface-2',
+        'w-full rounded-xl border bg-surface-1 px-4 py-2.5 text-sm text-text-primary transition-colors placeholder:text-text-muted focus:border-brand-accent disabled:cursor-not-allowed disabled:opacity-60',
+        invalid ? 'border-semantic-error' : 'border-border-control',
         className,
       )}
       {...props}

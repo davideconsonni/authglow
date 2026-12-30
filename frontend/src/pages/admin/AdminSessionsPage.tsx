@@ -104,10 +104,11 @@ export function AdminSessionsPage() {
                   <td className="px-6 py-3">
                     <button
                       onClick={() => setRevokeId(s.id)}
-                      className="text-text-muted hover:text-semantic-error transition-colors"
+                      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-2 hover:text-semantic-error"
                       title="Revoke session"
+                      aria-label="Revoke session"
                     >
-                      <Trash2 size={14} />
+                      <Trash2 size={16} aria-hidden="true" />
                     </button>
                   </td>
                 </tr>

@@ -87,7 +87,7 @@ export function RevocationFlow() {
           </p>
           <div>
             <label className="block mb-1 text-xs font-medium text-text-muted">Token to Revoke *</label>
-            <textarea value={localToken} onChange={(e) => setLocalToken(e.target.value)} placeholder="Paste the token to revoke..." rows={4} className="w-full rounded-xl border border-surface-2 bg-surface-1 p-3 font-mono text-xs text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none resize-y" />
+            <textarea aria-label="Token to Revoke" value={localToken} onChange={(e) => setLocalToken(e.target.value)} placeholder="Paste the token to revoke..." rows={4} className="w-full rounded-xl border border-surface-2 bg-surface-1 p-3 font-mono text-xs text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none resize-y" />
           </div>
           <div>
             <label className="block mb-1 text-xs font-medium text-text-muted">Token Type Hint</label>
@@ -109,15 +109,15 @@ export function RevocationFlow() {
               {showDecoded && (
                 <div className="border-t border-surface-2">
                   <div className="px-3 py-2 border-b border-surface-2">
-                    <p className="text-[11px] font-medium text-text-muted mb-1">JWT</p>
+                    <p className="text-xs font-medium text-text-muted mb-1">JWT</p>
                     <JwtRibbon token={localToken} />
                   </div>
                   <div className="px-3 py-2 border-b border-surface-2">
-                    <p className="text-[11px] font-medium text-text-muted mb-1">Header</p>
+                    <p className="text-xs font-medium text-text-muted mb-1">Header</p>
                     <JsonHighlight json={JSON.stringify(decodedClaims.header, null, 2)} maxHeight="max-h-[160px]" />
                   </div>
                   <div className="px-3 py-2">
-                    <p className="text-[11px] font-medium text-text-muted mb-1">Payload</p>
+                    <p className="text-xs font-medium text-text-muted mb-1">Payload</p>
                     <JsonHighlight json={JSON.stringify(decodedClaims.payload, null, 2)} maxHeight="max-h-[240px]" />
                   </div>
                 </div>

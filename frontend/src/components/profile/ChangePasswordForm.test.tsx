@@ -81,7 +81,7 @@ describe('ChangePasswordForm', () => {
 
   it('toggles the visibility of both password fields', () => {
     render(<ChangePasswordForm />)
-    const toggles = screen.getAllByLabelText('Toggle visibility')
+    const toggles = screen.getAllByLabelText(/^(Show|Hide) /)
     expect(toggles).toHaveLength(2)
     const current = screen.getByPlaceholderText('Enter current password')
     const next = screen.getByPlaceholderText('Enter new password')

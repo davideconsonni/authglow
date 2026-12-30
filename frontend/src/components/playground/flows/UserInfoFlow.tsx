@@ -101,7 +101,7 @@ export function UserInfoFlow() {
           </p>
           <div>
             <label className="block mb-1 text-xs font-medium text-text-muted">Access Token *</label>
-            <textarea
+            <textarea aria-label="Access Token"
               value={localToken}
               onChange={(e) => setLocalToken(e.target.value)}
               placeholder="eyJhbGciOiJSUzI1NiIs..."
@@ -122,15 +122,15 @@ export function UserInfoFlow() {
               {showDecoded && (
                 <div className="border-t border-surface-2">
                   <div className="px-3 py-2 border-b border-surface-2">
-                    <p className="text-[11px] font-medium text-text-muted mb-1">JWT</p>
+                    <p className="text-xs font-medium text-text-muted mb-1">JWT</p>
                     <JwtRibbon token={localToken} />
                   </div>
                   <div className="px-3 py-2 border-b border-surface-2">
-                    <p className="text-[11px] font-medium text-text-muted mb-1">Header</p>
+                    <p className="text-xs font-medium text-text-muted mb-1">Header</p>
                     <JsonHighlight json={JSON.stringify(decodedClaims.header, null, 2)} maxHeight="max-h-[160px]" />
                   </div>
                   <div className="px-3 py-2">
-                    <p className="text-[11px] font-medium text-text-muted mb-1">Payload</p>
+                    <p className="text-xs font-medium text-text-muted mb-1">Payload</p>
                     <JsonHighlight json={JSON.stringify(decodedClaims.payload, null, 2)} maxHeight="max-h-[240px]" />
                   </div>
                 </div>
@@ -156,7 +156,7 @@ export function UserInfoFlow() {
               Fetch My UserInfo
             </button>
           </div>
-          <p className="text-[11px] text-text-muted">
+          <p className="text-xs text-text-muted">
             <button onClick={handleUseMySession} className="underline hover:text-text-primary">
               Use my session token
             </button>

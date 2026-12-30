@@ -56,7 +56,7 @@ export function OAuthClientWizardSteps({ model }: { model: OAuthClientFormModel 
                       </div>
                       <div>
                         <p className="font-medium text-sm text-text-primary">{t.label}</p>
-                        <p className="text-[11px] text-text-muted">{t.desc}</p>
+                        <p className="text-xs text-text-muted">{t.desc}</p>
                       </div>
                     </div>
                     {selectedTemplate === t.id && (

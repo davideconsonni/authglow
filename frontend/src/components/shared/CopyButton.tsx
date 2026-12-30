@@ -19,7 +19,7 @@ export function CopyButton({ text, label, className = '' }: CopyButtonProps) {
   return (
     <button
       onClick={handleCopy}
-      className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-all ${
+      className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-all ${
         copied
           ? 'bg-semantic-success/10 text-semantic-success'
           : 'bg-surface-2 text-text-muted hover:text-text-secondary hover:bg-surface-3'

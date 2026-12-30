@@ -2,20 +2,20 @@ export const NEUTRAL_CSS = `
 .authglow-authorize {
   position: relative;
   --radius: var(--brand-radius, 14px);
-  --font-family: var(--brand-font, 'Inter', 'Segoe UI', 'Roboto', sans-serif);
+  --font-family: var(--brand-font, 'IBM Plex Sans', 'Segoe UI', 'Roboto', sans-serif);
   --bg-page: var(--color-bg-primary);
   --bg-surface: var(--brand-surface, var(--color-surface-1));
   --text-primary: var(--color-text-primary);
   --text-secondary: var(--color-text-secondary);
-  --text-muted: var(--color-text-muted);
-  --border-color: var(--color-surface-2);
+  --text-muted: var(--color-text-secondary);
+  --border-color: var(--color-border-control);
   --brand-color: var(--brand-primary, var(--color-brand-accent));
   --brand-hover: color-mix(in srgb, var(--brand-color) 84%, #000);
   --brand-fg: var(--brand-text, #FFFFFF);
   --brand-shadow: color-mix(in srgb, var(--brand-color) 25%, transparent);
   --error-color: var(--color-semantic-error);
   --error-bg: color-mix(in srgb, var(--color-semantic-error) 8%, transparent);
-  --ring-color: color-mix(in srgb, var(--brand-color) 20%, transparent);
+  --ring-color: color-mix(in srgb, var(--brand-color) 35%, transparent);
   --transition: 150ms ease;
   display: flex;
   min-height: 100vh;
@@ -30,6 +30,27 @@ export const NEUTRAL_CSS = `
 .authglow-authorize .login-card {
   width: 100%;
   max-width: 28rem;
+}
+.authglow-authorize .login-back {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 0.375rem;
+  margin-bottom: 0.75rem;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+.authglow-authorize .login-back:hover { color: var(--brand-color); text-decoration: underline; }
+.authglow-authorize .login-step {
+  margin-bottom: 1rem;
+  text-align: center;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
 }
 .authglow-authorize .login-logo-area {
   text-align: center;
@@ -56,7 +77,7 @@ export const NEUTRAL_CSS = `
   color: var(--brand-color);
 }
 .authglow-authorize .login-title {
-  font-size: 1.25rem;
+  font-size: 1.5rem;
   font-weight: 700;
   color: var(--text-primary);
   text-align: center;
@@ -64,7 +85,7 @@ export const NEUTRAL_CSS = `
 .authglow-authorize .login-subtitle {
   margin-top: 0.5rem;
   font-size: 0.875rem;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   text-align: center;
 }
 .authglow-authorize .login-app-name {
@@ -74,7 +95,7 @@ export const NEUTRAL_CSS = `
 .authglow-authorize .login-app-desc {
   margin-top: 0.25rem;
   font-size: 0.75rem;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   text-align: center;
 }
 .authglow-authorize .login-error {
@@ -97,15 +118,38 @@ export const NEUTRAL_CSS = `
   margin-bottom: 1rem;
 }
 .authglow-authorize .login-field:last-child { margin-bottom: 0; }
+.authglow-authorize .login-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.375rem;
+}
 .authglow-authorize .login-label {
   display: block;
   margin-bottom: 0.375rem;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 500;
   color: var(--text-secondary);
 }
+.authglow-authorize .login-field-head .login-label { margin-bottom: 0; }
+.authglow-authorize .login-link {
+  color: var(--brand-color);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-decoration: none;
+  text-underline-offset: 4px;
+}
+.authglow-authorize .login-link:hover { text-decoration: underline; }
+.authglow-authorize .login-field-head .login-link {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+}
+.authglow-authorize .login-password-wrap { position: relative; }
 .authglow-authorize .login-input {
   width: 100%;
+  min-height: 46px;
   padding: 0.625rem 1rem;
   border-radius: var(--radius);
   border: 1px solid var(--border-color);
@@ -115,14 +159,34 @@ export const NEUTRAL_CSS = `
   font-family: var(--font-family);
   transition: border-color var(--transition), box-shadow var(--transition);
 }
+.authglow-authorize .login-input-password { padding-right: 3rem; }
 .authglow-authorize .login-input::placeholder { color: var(--text-muted); }
-.authglow-authorize .login-input:focus {
-  outline: none;
+.authglow-authorize .login-input:focus,
+.authglow-authorize .login-input:focus-visible {
+  outline: 2px solid var(--brand-color);
+  outline-offset: 2px;
   border-color: var(--brand-color);
-  box-shadow: 0 0 0 2px var(--ring-color);
 }
+.authglow-authorize .login-password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 0.25rem;
+  display: inline-flex;
+  min-height: 44px;
+  min-width: 44px;
+  transform: translateY(-50%);
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.authglow-authorize .login-password-toggle:hover { color: var(--brand-color); }
 .authglow-authorize .login-btn {
   display: flex;
+  min-height: 46px;
   width: 100%;
   align-items: center;
   justify-content: center;
@@ -136,12 +200,26 @@ export const NEUTRAL_CSS = `
   font-weight: 600;
   font-family: var(--font-family);
   cursor: pointer;
-  transition: all var(--transition);
+  transition: background-color var(--transition), transform var(--transition);
   box-shadow: 0 2px 8px var(--brand-shadow);
 }
-.authglow-authorize .login-btn:hover { background: var(--brand-hover); transform: scale(1.02); }
-.authglow-authorize .login-btn:active { transform: scale(0.98); }
-.authglow-authorize .login-btn:disabled { cursor: not-allowed; opacity: 0.5; transform: none; }
+.authglow-authorize .login-btn:hover { background: var(--brand-hover); }
+.authglow-authorize .login-btn:focus-visible {
+  outline: 2px solid var(--brand-color);
+  outline-offset: 2px;
+}
+.authglow-authorize .login-btn:disabled { cursor: not-allowed; opacity: 0.6; }
+.authglow-authorize .login-actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 0.75rem;
+}
+.authglow-authorize .login-actions .login-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  padding: 0 0.5rem;
+}
 .authglow-authorize .login-error-block {
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
@@ -163,4 +241,8 @@ export const NEUTRAL_CSS = `
   color: var(--brand-color);
 }
 @keyframes authglow-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .authglow-authorize .login-btn { transition: none; }
+  .authglow-authorize .login-spin { animation-duration: 1s !important; animation-iteration-count: infinite !important; }
+}
 `

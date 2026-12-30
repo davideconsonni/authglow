@@ -87,12 +87,13 @@ export function RbacUserRoleAssignments() {
       <div className="mb-4 rounded-2xl border border-surface-2 bg-surface-1 p-4">
         <div className="flex flex-wrap items-end gap-3">
           <div className="flex-1 min-w-[200px]">
-            <label className="mb-1 block text-xs font-medium text-text-muted">User email</label>
+            <label htmlFor="rbac-user-email" className="mb-1 block text-xs font-medium text-text-muted">User email</label>
             <input
+              id="rbac-user-email"
               value={userEmail}
               onChange={e => { setUserEmail(e.target.value); setSearchUserId(''); setSearched(false) }}
               placeholder="user@example.com"
-              className="w-full rounded-xl border border-surface-2 bg-surface-1 px-4 py-2.5 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none"
+              className="w-full rounded-xl border border-border-control bg-surface-1 px-4 py-2.5 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent"
               onKeyDown={e => { if (e.key === 'Enter') handleSearch() }}
             />
           </div>
@@ -106,23 +107,25 @@ export function RbacUserRoleAssignments() {
         <>
           <div className="mb-4 flex flex-wrap items-end gap-3 rounded-2xl border border-surface-2 bg-surface-1 p-4">
             <div className="flex-1 min-w-[180px]">
-              <label className="mb-1 block text-xs font-medium text-text-muted">Assign role</label>
+              <label htmlFor="rbac-assign-role" className="mb-1 block text-xs font-medium text-text-muted">Assign role</label>
               <select
+                id="rbac-assign-role"
                 value={selectedRole}
                 onChange={e => setSelectedRole(e.target.value)}
-                className="w-full rounded-xl border border-surface-2 bg-surface-1 px-4 py-2.5 text-sm text-text-primary focus:border-brand-accent focus:outline-none"
+                className="w-full rounded-xl border border-border-control bg-surface-1 px-4 py-2.5 text-sm text-text-primary focus:border-brand-accent"
               >
                 <option value="">Select a role...</option>
                 {roleOptions.map(r => <option key={r.role_id || r.id} value={r.role_id || r.id}>{r.name || r.role_id || r.id}</option>)}
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-text-muted">Expires (optional)</label>
+              <label htmlFor="rbac-expires-at" className="mb-1 block text-xs font-medium text-text-muted">Expires (optional)</label>
               <input
+                id="rbac-expires-at"
                 type="date"
                 value={expiresAt}
                 onChange={e => setExpiresAt(e.target.value)}
-                className="rounded-xl border border-surface-2 bg-surface-1 px-4 py-2.5 text-sm text-text-primary focus:border-brand-accent focus:outline-none"
+                className="rounded-xl border border-border-control bg-surface-1 px-4 py-2.5 text-sm text-text-primary focus:border-brand-accent"
               />
             </div>
             <Button

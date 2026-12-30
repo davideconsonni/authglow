@@ -110,7 +110,7 @@ export function AdminJwkKeysPage() {
       {/* ----- Status lifecycle legend ----- */}
       <div
         data-testid="jwks-status-legend"
-        className="mb-4 flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-text-muted"
+        className="mb-4 flex flex-wrap gap-x-5 gap-y-1 text-xs text-text-muted"
       >
         <span className="flex items-center gap-1.5">
           <span className="inline-block h-2 w-2 rounded-full bg-semantic-success" />
@@ -135,7 +135,7 @@ export function AdminJwkKeysPage() {
           className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl border border-surface-2 bg-surface-1 px-5 py-4"
         >
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">
+            <p className="text-xs font-semibold uppercase tracking-wider text-text-muted">
               Public JWKS
             </p>
             <p className="mt-1 text-sm text-text-secondary">
@@ -146,7 +146,7 @@ export function AdminJwkKeysPage() {
             </p>
           </div>
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">
+            <p className="text-xs font-semibold uppercase tracking-wider text-text-muted">
               Visible to clients
             </p>
             <p data-testid="jwks-published-count" className="mt-1 text-sm text-text-secondary">

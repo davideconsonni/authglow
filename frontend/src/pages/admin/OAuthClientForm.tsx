@@ -112,7 +112,7 @@ export function OAuthClientForm({ client, onClose, onSaved }: OAuthClientFormPro
                     onClick={() => step.num <= wizardStep && setWizardStep(step.num)}
                     disabled={step.num > wizardStep}
                     className={cn(
-                      'min-h-0 gap-1.5 px-0 py-0 text-[11px] font-medium hover:bg-transparent',
+                      'min-h-0 gap-1.5 px-0 py-0 text-xs font-medium hover:bg-transparent',
                       step.num === wizardStep
                         ? 'text-brand-accent'
                         : step.num < wizardStep
@@ -122,7 +122,7 @@ export function OAuthClientForm({ client, onClose, onSaved }: OAuthClientFormPro
                     aria-current={step.num === wizardStep ? 'step' : undefined}
                   >
                     <span className={cn(
-                      'flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-semibold',
+                      'flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold',
                       step.num === wizardStep
                         ? 'bg-brand-wash text-brand-accent border border-brand-accent'
                         : step.num < wizardStep

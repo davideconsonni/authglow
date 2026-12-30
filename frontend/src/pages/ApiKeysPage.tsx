@@ -279,7 +279,7 @@ export function ApiKeysPage() {
       ) : (
         <div className="rounded-2xl border border-surface-2 bg-surface-1 p-12 text-center">
           <Key className="mx-auto h-8 w-8 text-text-muted" />
-          <h3 className="mt-3 text-sm font-semibold text-text-primary">No API keys</h3>
+          <h2 className="mt-3 text-sm font-semibold text-text-primary">No API keys</h2>
           <p className="mt-1 text-xs text-text-muted">Create your first API key for programmatic access.</p>
         </div>
       )}

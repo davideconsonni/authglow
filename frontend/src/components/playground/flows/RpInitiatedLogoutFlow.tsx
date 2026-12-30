@@ -102,12 +102,12 @@ export function RpInitiatedLogoutFlow() {
           <p className="text-xs font-medium text-text-secondary">Constructed logout URL:</p>
           <code
             data-testid="rp-logout-url"
-            className="block rounded-xl border border-surface-2 bg-surface-2/50 p-3 font-mono text-[11px] text-text-secondary break-all"
+            className="block rounded-xl border border-surface-2 bg-surface-2/50 p-3 font-mono text-xs text-text-secondary break-all"
           >
             {logoutUrl}
           </code>
           <div className="rounded-xl border border-semantic-warning/30 bg-semantic-warning/5 p-3">
-            <p className="text-[11px] text-semantic-warning flex items-start gap-2">
+            <p className="text-xs text-semantic-warning flex items-start gap-2">
               <LogOut size={14} className="mt-0.5 shrink-0" />
               This ends your AuthGlow SSO session — you will need to sign in again afterwards.
             </p>

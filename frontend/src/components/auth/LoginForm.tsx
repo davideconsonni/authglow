@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { Loader2, ShieldCheck } from 'lucide-react'
 import { api } from '../../lib/api'
 import { ROUTES } from '../../lib/constants'
+import { formatAuthError } from '../../lib/authErrors'
 import { generateOAuthNonce, generateOAuthState, generatePkceChallenge, generatePkceVerifier, PLAYGROUND_TRANSACTION_KEY } from '../../lib/oauthCrypto'
 import { Banner } from '../../components/shared/Banner'
 import { useDemoMeta } from '../../hooks/useDemoMeta'
@@ -12,7 +13,7 @@ export function LoginForm() {
   const [searchParams] = useSearchParams()
   const redirect = searchParams.get('redirect')
   const [starting, setStarting] = useState(false)
-  const { meta } = useDemoMeta()
+  const { meta, loaded } = useDemoMeta()
 
   const startLogin = async () => {
     setGeneralError('')
@@ -46,11 +47,21 @@ export function LoginForm() {
       })
       window.location.assign(`${window.location.origin}${ROUTES.OAUTH_AUTHORIZE}?${params}`)
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : ''
-      setGeneralError(message || 'Unable to start secure sign-in.')
+      setGeneralError(
+        formatAuthError(err, "We couldn't start sign-in. Please try again or contact your administrator."),
+      )
     } finally {
       setStarting(false)
     }
+  }
+
+  if (!loaded) {
+    return (
+      <div className="space-y-5" aria-hidden="true">
+        <div className="min-h-11 rounded-xl bg-surface-2/60" />
+        <div className="h-10 rounded-xl bg-surface-2/60" />
+      </div>
+    )
   }
 
   return (
@@ -65,17 +76,28 @@ export function LoginForm() {
           {meta.demo_banner_text || 'Demo environment — accounts and data are reset on every server restart.'}
         </Banner>
       )}
-      <p className="text-sm text-text-secondary">Continue with AuthGlow using the secure OAuth 2.0 Authorization Code flow with PKCE.</p>
+      <p className="text-sm text-text-secondary">
+        Step 1 of 2 — We&apos;ll take you to AuthGlow&apos;s secure sign-in step, then return you
+        to your app.
+      </p>
       <button
         type="button"
         onClick={startLogin}
         disabled={starting}
+        aria-busy={starting}
         data-testid="login-submit"
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-cta px-4 py-3 text-sm font-semibold text-white shadow-glow-accent transition-all duration-150 hover:scale-[1.02] active:scale-[0.98] disabled:cursor-not-allowed btn-cta"
+        className="btn-cta flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-cta px-4 py-3 text-sm font-semibold text-white shadow-glow-accent transition-all duration-150 hover:scale-[1.02] active:scale-[0.98] disabled:cursor-not-allowed"
       >
-        {starting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+        {starting ? (
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+        ) : (
+          <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+        )}
         {starting ? 'Starting secure sign-in...' : 'Sign in with AuthGlow'}
       </button>
+      <span role="status" className="sr-only">
+        {starting ? 'Starting secure sign-in' : ''}
+      </span>
     </div>
   )
 }

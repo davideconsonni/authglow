@@ -54,7 +54,7 @@ export function SessionsTab({ sessions, onRevokeSession, onRevokeAll }: Sessions
       <div className="flex items-center justify-between">
         <h3 className="text-xs font-semibold text-text-muted uppercase tracking-wider">Active Sessions</h3>
         {(sessions?.items ?? []).length > 0 && (
-          <button onClick={onRevokeAll} data-testid="revoke-all-sessions-btn" className="flex items-center gap-1 rounded-lg bg-semantic-error/10 px-2 py-1 text-[11px] font-medium text-semantic-error hover:bg-semantic-error/20">
+          <button onClick={onRevokeAll} data-testid="revoke-all-sessions-btn" className="flex items-center gap-1 rounded-lg bg-semantic-error/10 px-2 py-1 text-xs font-medium text-semantic-error hover:bg-semantic-error/20">
             <LogOut size={12} />Revoke All
           </button>
         )}

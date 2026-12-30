@@ -109,24 +109,24 @@ export function AdminOAuthClientsPage() {
                   <td className="hidden md:table-cell px-4 py-2.5">
                     <div className="flex flex-wrap gap-1 max-w-[200px]">
                       {(c.redirect_uris || []).slice(0, 2).map(u => (
-                        <span key={u} className="truncate rounded-lg bg-surface-2 px-2 py-0.5 text-[10px] font-mono text-text-secondary" title={u}>
+                        <span key={u} className="truncate rounded-lg bg-surface-2 px-2 py-0.5 text-xs font-mono text-text-secondary" title={u}>
                           {u.length > 25 ? u.slice(0, 25) + '...' : u}
                         </span>
                       ))}
-                      {(c.redirect_uris || []).length > 2 && <span className="text-[10px] text-text-muted">+{c.redirect_uris.length - 2} more</span>}
+                      {(c.redirect_uris || []).length > 2 && <span className="text-xs text-text-muted">+{c.redirect_uris.length - 2} more</span>}
                     </div>
                   </td>
-                  <td className="hidden md:table-cell px-4 py-2.5"><div className="flex flex-wrap gap-1">{clientGrantTypes(c).map(g => <span key={g} className="rounded-lg bg-surface-2 px-2 py-0.5 text-[10px] text-text-secondary">{g}</span>)}</div></td>
+                  <td className="hidden md:table-cell px-4 py-2.5"><div className="flex flex-wrap gap-1">{clientGrantTypes(c).map(g => <span key={g} className="rounded-lg bg-surface-2 px-2 py-0.5 text-xs text-text-secondary">{g}</span>)}</div></td>
                   <td className="hidden md:table-cell px-4 py-2.5">
                     <div className="flex flex-wrap gap-1">
-                      {clientScopes(c).slice(0, 3).map((s: string) => <span key={s} className="rounded-lg bg-surface-2 px-2 py-0.5 text-[10px] text-text-secondary">{s}</span>)}
-                      {clientScopes(c).length > 3 && <span className="text-[10px] text-text-muted">+{clientScopes(c).length - 3} more</span>}
-                      {clientScopes(c).length === 0 && <span className="text-[10px] text-text-muted">-</span>}
+                      {clientScopes(c).slice(0, 3).map((s: string) => <span key={s} className="rounded-lg bg-surface-2 px-2 py-0.5 text-xs text-text-secondary">{s}</span>)}
+                      {clientScopes(c).length > 3 && <span className="text-xs text-text-muted">+{clientScopes(c).length - 3} more</span>}
+                      {clientScopes(c).length === 0 && <span className="text-xs text-text-muted">-</span>}
                     </div>
                   </td>
-                  <td className="hidden md:table-cell px-4 py-2.5"><span className={`inline-flex rounded-lg px-2 py-0.5 text-xs font-medium ${c.is_confidential ? 'bg-brand-wash text-brand-accent' : 'bg-surface-2 text-text-muted'}`}>{c.is_confidential ? 'Confidential' : 'Public'}{c.dpop_bound ? <span className="ml-1 inline-flex rounded-lg bg-semantic-info/10 px-1.5 py-0.5 text-[10px] font-semibold text-semantic-info" data-testid="dpop-badge">DPoP</span> : null}</span></td>
+                  <td className="hidden md:table-cell px-4 py-2.5"><span className={`inline-flex rounded-lg px-2 py-0.5 text-xs font-medium ${c.is_confidential ? 'bg-brand-wash text-brand-accent' : 'bg-surface-2 text-text-muted'}`}>{c.is_confidential ? 'Confidential' : 'Public'}{c.dpop_bound ? <span className="ml-1 inline-flex rounded-lg bg-semantic-info/10 px-1.5 py-0.5 text-xs font-semibold text-semantic-info" data-testid="dpop-badge">DPoP</span> : null}</span></td>
                   <td className="px-4 py-2.5">
-                    <Button variant="ghost" size="sm" onClick={() => handleToggle(c.client_id, c.is_active)} className={`min-h-0 rounded-lg px-2.5 py-1 text-xs font-medium ${c.is_active ? 'bg-semantic-success/10 text-semantic-success hover:bg-semantic-success/20' : 'bg-semantic-error/10 text-semantic-error hover:bg-semantic-error/20'}`} icon={<span className={`h-1.5 w-1.5 rounded-full ${c.is_active ? 'bg-semantic-success' : 'bg-semantic-error'}`} />}>
+                    <Button variant="ghost" size="sm" onClick={() => handleToggle(c.client_id, c.is_active)} className={`min-h-11 rounded-lg px-3 py-1.5 text-xs font-medium ${c.is_active ? 'bg-semantic-success/10 text-semantic-success hover:bg-semantic-success/20' : 'bg-semantic-error/10 text-semantic-error hover:bg-semantic-error/20'}`} icon={<span className={`h-1.5 w-1.5 rounded-full ${c.is_active ? 'bg-semantic-success' : 'bg-semantic-error'}`} />}>
                       {c.is_active ? 'On' : 'Off'}
                     </Button>
                   </td>

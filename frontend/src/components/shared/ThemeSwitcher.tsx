@@ -17,7 +17,7 @@ export function ThemeSwitcher({ size = 'md', className }: ThemeSwitcherProps) {
   const { theme, setTheme } = useTheme()
 
   return (
-    <div className={cn('flex items-center gap-1', className)} role="group" aria-label="Color theme">
+    <div className={cn('flex items-center gap-2', className)} role="group" aria-label="Color theme">
       {THEME_OPTIONS.map(({ value, label, icon: Icon, testId }) => (
         <button
           key={value}
@@ -27,14 +27,14 @@ export function ThemeSwitcher({ size = 'md', className }: ThemeSwitcherProps) {
           aria-pressed={theme === value}
           data-testid={testId}
           className={cn(
-            'rounded-xl transition-colors',
-            size === 'sm' ? 'p-1.5' : 'p-2',
+            'inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl transition-colors',
+            size === 'sm' ? 'p-2' : 'p-2.5',
             theme === value
               ? 'bg-surface-2 text-brand-accent'
-              : 'text-text-muted hover:bg-surface-2 hover:text-text-secondary',
+              : 'text-text-secondary hover:bg-surface-2 hover:text-text-primary',
           )}
         >
-          <Icon size={size === 'sm' ? 16 : 18} />
+          <Icon size={size === 'sm' ? 18 : 20} aria-hidden="true" />
         </button>
       ))}
     </div>

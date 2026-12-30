@@ -115,7 +115,7 @@ describe('OAuthAuthorizePage — login', () => {
     renderPage(`/oauth2/authorize?${BASE}`)
     await screen.findByText('Sign in to AuthGlow')
     fillCredentials()
-    fireEvent.click(screen.getByText('Sign In & Continue'))
+    fireEvent.click(screen.getByText('Sign in and continue'))
     await waitFor(() => expect(window.location.href).toBe('https://app/cb?code=x'))
     const body = mockApi.postForm.mock.calls.find((c) => c[0] === '/api/oauth2/authorize')![1]
     expect(body).toMatchObject({ code_challenge: 'ch', code_challenge_method: 'S256', nonce: 'n' })
@@ -128,7 +128,7 @@ describe('OAuthAuthorizePage — login', () => {
     renderPage(`/oauth2/authorize?${BASE}`)
     await screen.findByText('Sign in to AuthGlow')
     fillCredentials()
-    fireEvent.click(screen.getByText('Sign In & Continue'))
+    fireEvent.click(screen.getByText('Sign in and continue'))
     expect(await screen.findByTestId('consent-screen')).toHaveTextContent('My App|SESSION-1')
   })
 
@@ -139,7 +139,7 @@ describe('OAuthAuthorizePage — login', () => {
     renderPage(`/oauth2/authorize?${BASE}`)
     await screen.findByText('Sign in to AuthGlow')
     fillCredentials()
-    fireEvent.click(screen.getByText('Sign In & Continue'))
+    fireEvent.click(screen.getByText('Sign in and continue'))
     await waitFor(() =>
       expect(window.location.href).toBe('/auth/mfa-verify?session_token=sess&oauth=1'),
     )
@@ -152,7 +152,7 @@ describe('OAuthAuthorizePage — login', () => {
     renderPage(`/oauth2/authorize?${BASE}`)
     await screen.findByText('Sign in to AuthGlow')
     fillCredentials()
-    fireEvent.click(screen.getByText('Sign In & Continue'))
+    fireEvent.click(screen.getByText('Sign in and continue'))
     await waitFor(() =>
       expect(mockNavigate).toHaveBeenCalledWith(ROUTES.AUTH.PASSWORD_EXPIRED, {
         state: { email: 'u@example.com' },
@@ -168,7 +168,7 @@ describe('OAuthAuthorizePage — login', () => {
     renderPage(`/oauth2/authorize?${BASE}`)
     await screen.findByText('Sign in to AuthGlow')
     fillCredentials()
-    fireEvent.click(screen.getByText('Sign In & Continue'))
+    fireEvent.click(screen.getByText('Sign in and continue'))
     expect(await screen.findByText('Invalid email or password.')).toBeInTheDocument()
   })
 
@@ -180,7 +180,7 @@ describe('OAuthAuthorizePage — login', () => {
     renderPage(`/oauth2/authorize?${BASE}`)
     await screen.findByText('Sign in to AuthGlow')
     fillCredentials()
-    fireEvent.click(screen.getByText('Sign In & Continue'))
+    fireEvent.click(screen.getByText('Sign in and continue'))
     expect(
       await screen.findByText('Account is temporarily locked. Try again later.'),
     ).toBeInTheDocument()
@@ -194,8 +194,9 @@ describe('OAuthAuthorizePage — login', () => {
     renderPage(`/oauth2/authorize?${BASE}`)
     await screen.findByText('Sign in to AuthGlow')
     fillCredentials()
-    fireEvent.click(screen.getByText('Sign In & Continue'))
-    expect(await screen.findByText('server exploded')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Sign in and continue'))
+    expect(await screen.findByText('Authorization failed. Please try again.')).toBeInTheDocument()
+    expect(screen.queryByText('server exploded')).not.toBeInTheDocument()
   })
 })
 
@@ -238,7 +239,8 @@ describe('OAuthAuthorizePage — authenticated and federated flows', () => {
       return {}
     })
     renderPage(`/oauth2/authorize?${BASE}`)
-    expect(await screen.findByText('passkey boom')).toBeInTheDocument()
+    expect(await screen.findByText('Authorization failed. Please try again.')).toBeInTheDocument()
+    expect(screen.queryByText('passkey boom')).not.toBeInTheDocument()
   })
 
   it('switches to consent when a federated session is pending', async () => {

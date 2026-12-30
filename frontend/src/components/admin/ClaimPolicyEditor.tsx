@@ -47,7 +47,7 @@ function HelpTooltip({ text }: { text: string }) {
         size={12}
         className="cursor-help text-text-muted transition-colors hover:text-text-secondary"
       />
-      <span className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-1.5 -translate-x-1/2 whitespace-normal rounded-lg border border-surface-2 bg-bg-primary p-2 text-[10px] text-text-secondary shadow-lg opacity-0 transition-opacity group-hover:opacity-100 w-52 text-left leading-relaxed">
+      <span className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-1.5 -translate-x-1/2 whitespace-normal rounded-lg border border-surface-2 bg-bg-primary p-2 text-xs text-text-secondary shadow-lg opacity-0 transition-opacity group-hover:opacity-100 w-52 text-left leading-relaxed">
         {text}
       </span>
     </span>
@@ -326,12 +326,12 @@ export function ClaimPolicyEditor({
           <div className="flex items-center gap-2">
             {extraHeaderBadge}
             {isCustom && (
-              <span data-testid={testIds.customBadge} className="inline-flex items-center gap-1 rounded-lg bg-semantic-info/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-semantic-info">
+              <span data-testid={testIds.customBadge} className="inline-flex items-center gap-1 rounded-lg bg-semantic-info/10 px-2 py-1 text-xs font-semibold uppercase tracking-wider text-semantic-info">
                 Custom
               </span>
             )}
             {!isCustom && (
-              <span data-testid={testIds.defaultBadge} className="inline-flex items-center gap-1 rounded-lg bg-surface-2 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-text-muted">
+              <span data-testid={testIds.defaultBadge} className="inline-flex items-center gap-1 rounded-lg bg-surface-2 px-2 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
                 Default
               </span>
             )}
@@ -372,7 +372,7 @@ export function ClaimPolicyEditor({
 
               {/* ----- Standard fields section ----- */}
               <div className="mb-5">
-                <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-text-muted">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-text-muted">
                   Standard fields (always included)
                 </p>
                 <div className="flex flex-wrap gap-1.5">
@@ -382,8 +382,8 @@ export function ClaimPolicyEditor({
                       className="group flex flex-col rounded-lg border border-surface-2 bg-surface-1 px-2.5 py-1.5"
                       title={f.description}
                     >
-                      <span className="font-mono text-[11px] font-semibold text-text-primary">{f.name}</span>
-                      <span className="text-[9px] text-text-muted">{f.example}</span>
+                      <span className="font-mono text-xs font-semibold text-text-primary">{f.name}</span>
+                      <span className="text-xs text-text-muted">{f.example}</span>
                     </div>
                   ))}
                 </div>
@@ -393,11 +393,11 @@ export function ClaimPolicyEditor({
               <div className="mb-4">
                 <div className="mb-2 flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-text-muted">
                       Your custom fields
                     </p>
                     {showCounter && testIds.counter && (
-                      <span className="text-[10px] font-semibold text-text-muted" data-testid={testIds.counter}>
+                      <span className="text-xs font-semibold text-text-muted" data-testid={testIds.counter}>
                         {ruleCount} custom rule{ruleCount !== 1 ? 's' : ''}
                       </span>
                     )}
@@ -407,7 +407,7 @@ export function ClaimPolicyEditor({
                       onClick={handleDeleteAll}
                       disabled={saving}
                       data-testid={testIds.resetBtn}
-                      className="flex items-center gap-1 text-[10px] text-text-muted hover:text-semantic-error transition-colors"
+                      className="flex items-center gap-1 text-xs text-text-muted hover:text-semantic-error transition-colors"
                     >
                       <Trash2 size={10} /> Remove all
                     </button>
@@ -420,13 +420,13 @@ export function ClaimPolicyEditor({
                       <Sparkles className="h-4 w-4 text-text-muted" />
                     </div>
                     <p className="text-xs font-semibold text-text-primary">No custom fields yet</p>
-                    <p className="mt-0.5 text-[10px] text-text-muted">
+                    <p className="mt-0.5 text-xs text-text-muted">
                       {emptyStateHint}
                     </p>
                     <button
                       onClick={openAddForm}
                       data-testid={testIds.addBtn}
-                      className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-gradient-cta px-3 py-1.5 text-[11px] font-semibold text-white shadow-glow-accent transition-all hover:scale-[1.02]"
+                      className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-gradient-cta px-3 py-1.5 text-xs font-semibold text-white shadow-glow-accent transition-all hover:scale-[1.02]"
                     >
                       <Plus size={12} /> Add first field
                     </button>
@@ -453,21 +453,21 @@ export function ClaimPolicyEditor({
                                 <code className="font-mono text-[12px] font-semibold text-text-primary" data-testid={testIds.ruleClaimName}>
                                   {rule.claim_name}
                                 </code>
-                                <span className="text-[9px] text-text-muted">
+                                <span className="text-xs text-text-muted">
                                   {label}
                                 </span>
                               </div>
-                              <p className="mt-0.5 font-mono text-[10px] text-text-secondary truncate">
+                              <p className="mt-0.5 font-mono text-xs text-text-secondary truncate">
                                 {mockValue(rule)}
                               </p>
                               <div className="mt-1 flex flex-wrap gap-1">
                                 {rule.include_in.map(t => (
-                                  <span key={t} className="rounded bg-surface-2 px-1.5 py-0.5 text-[9px] font-semibold text-text-secondary">
+                                  <span key={t} className="rounded bg-surface-2 px-1.5 py-0.5 text-xs font-semibold text-text-secondary">
                                     {TARGET_OPTIONS.find(o => o.id === t)?.label ?? t}
                                   </span>
                                 ))}
                                 {rule.required_scope && (
-                                  <span className="rounded bg-semantic-warning/10 px-1.5 py-0.5 text-[9px] font-semibold text-semantic-warning">
+                                  <span className="rounded bg-semantic-warning/10 px-1.5 py-0.5 text-xs font-semibold text-semantic-warning">
                                     scope: {rule.required_scope}
                                   </span>
                                 )}
@@ -506,7 +506,7 @@ export function ClaimPolicyEditor({
                 <button
                   onClick={openAddForm}
                   data-testid={testIds.addBtn}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-surface-2 py-2 text-[11px] font-semibold text-text-muted transition-all hover:border-brand-accent/30 hover:text-brand-accent hover:bg-brand-wash-faint"
+                  className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-surface-2 py-2 text-xs font-semibold text-text-muted transition-all hover:border-brand-accent/30 hover:text-brand-accent hover:bg-brand-wash-faint"
                 >
                   <Plus size={12} /> Add custom field
                 </button>
@@ -526,14 +526,14 @@ export function ClaimPolicyEditor({
               {/* ----- Add/Edit form ----- */}
               {formMode !== 'closed' && (
                 <div className="mt-3 rounded-xl border border-brand-accent/30 bg-bg-primary p-4 space-y-3">
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-brand-accent">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-brand-accent">
                     {formMode === 'edit' ? 'Edit field' : 'Add custom field'}
                   </p>
 
                   {/* Field name */}
                   <div>
                     <div className="mb-1 flex items-center gap-1.5">
-                      <label className="text-[10px] font-semibold text-text-muted">What do you want to add?</label>
+                      <label className="text-xs font-semibold text-text-muted">What do you want to add?</label>
                       <HelpTooltip text="This is the name that will appear in the token. Use a standard name like 'email' or a full URL for custom fields." />
                     </div>
                     <input
@@ -542,12 +542,12 @@ export function ClaimPolicyEditor({
                       data-testid={testIds.nameInput}
                       placeholder={claimNamePlaceholder}
                       className={cn(
-                        'w-full rounded-lg border bg-surface-1 px-2.5 py-1.5 font-mono text-[11px] text-text-primary placeholder:text-text-muted focus:outline-none',
+                        'w-full rounded-lg border bg-surface-1 px-2.5 py-1.5 font-mono text-xs text-text-primary placeholder:text-text-muted focus:outline-none',
                         statusColor(formStatus),
                       )}
                     />
                     <p className={cn(
-                      'mt-1 flex items-center gap-1 text-[10px]',
+                      'mt-1 flex items-center gap-1 text-xs',
                       formStatus.kind === 'invalid' || formStatus.kind === 'reserved' ? 'text-semantic-error'
                         : formStatus.kind === 'standard' || formStatus.kind === 'uri' ? 'text-semantic-success'
                         : 'text-text-muted',
@@ -564,7 +564,7 @@ export function ClaimPolicyEditor({
                   {/* Source */}
                   <div>
                     <div className="mb-1.5 flex items-center gap-1.5">
-                      <label className="text-[10px] font-semibold text-text-muted">Where does the data come from?</label>
+                      <label className="text-xs font-semibold text-text-muted">Where does the data come from?</label>
                       <HelpTooltip text={sourceHelpText} />
                     </div>
                     <div className={cn('grid', sourceGridClassName)}>
@@ -585,7 +585,7 @@ export function ClaimPolicyEditor({
                             )}
                           >
                             <Icon size={12} />
-                            <span className="text-[10px] font-semibold leading-tight">{s.label}</span>
+                            <span className="text-xs font-semibold leading-tight">{s.label}</span>
                           </button>
                         )
                       })}
@@ -597,7 +597,7 @@ export function ClaimPolicyEditor({
                     if (formDraft.source !== picker.source) return null
                     return (
                       <div key={picker.configKey}>
-                        <label className="mb-1 block text-[10px] font-semibold text-text-muted">{picker.label}</label>
+                        <label className="mb-1 block text-xs font-semibold text-text-muted">{picker.label}</label>
                         <select
                           value={(formDraft.source_config[picker.configKey] as string | null | undefined) ?? ''}
                           onChange={e => setFormDraft(r => ({
@@ -605,7 +605,7 @@ export function ClaimPolicyEditor({
                             source_config: { ...r.source_config, [picker.configKey]: e.target.value || null },
                           }))}
                           data-testid={testIds.sourceConfig?.(picker.configKey)}
-                          className="w-full rounded-lg border border-surface-2 bg-surface-1 px-2.5 py-1.5 text-[11px] text-text-primary focus:border-brand-accent focus:outline-none"
+                          className="w-full rounded-lg border border-surface-2 bg-surface-1 px-2.5 py-1.5 text-xs text-text-primary focus:border-brand-accent focus:outline-none"
                         >
                           <option value="">{picker.emptyLabel}</option>
                           {picker.options.map(f => (
@@ -617,13 +617,13 @@ export function ClaimPolicyEditor({
                   })}
                   {formDraft.source === 'static' && (
                     <div>
-                      <label className="mb-1 block text-[10px] font-semibold text-text-muted">What value?</label>
+                      <label className="mb-1 block text-xs font-semibold text-text-muted">What value?</label>
                       <input
                         value={formDraft.source_config.value === undefined || formDraft.source_config.value === null ? '' : String(formDraft.source_config.value)}
                         onChange={e => setFormDraft(r => ({ ...r, source_config: { ...r.source_config, value: e.target.value } }))}
                         placeholder='e.g. "production" or 42'
                         data-testid={testIds.sourceConfig?.('static')}
-                        className="w-full rounded-lg border border-surface-2 bg-surface-1 px-2.5 py-1.5 text-[11px] text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none"
+                        className="w-full rounded-lg border border-surface-2 bg-surface-1 px-2.5 py-1.5 text-xs text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none"
                       />
                     </div>
                   )}
@@ -631,7 +631,7 @@ export function ClaimPolicyEditor({
                   {/* Send to */}
                   <div>
                     <div className="mb-1.5 flex items-center gap-1.5">
-                      <label className="text-[10px] font-semibold text-text-muted">Send to</label>
+                      <label className="text-xs font-semibold text-text-muted">Send to</label>
                       <HelpTooltip text="Which tokens should include this data? Access Token is for API calls, ID Token is for the app, UserInfo is for profile requests." />
                     </div>
                     <div className="flex flex-wrap gap-1.5">
@@ -652,7 +652,7 @@ export function ClaimPolicyEditor({
                             data-testid={testIds.target?.(t.id)}
                             title={t.description}
                             className={cn(
-                              'flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[10px] font-semibold transition-all',
+                              'flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all',
                               active
                                 ? 'border-brand-accent bg-brand-wash text-brand-accent'
                                 : 'border-surface-2 bg-surface-1 text-text-muted hover:border-surface-3',
@@ -669,14 +669,14 @@ export function ClaimPolicyEditor({
                   {/* Scope */}
                   <div>
                     <div className="mb-1 flex items-center gap-1.5">
-                      <label className="text-[10px] font-semibold text-text-muted">Only if scope is approved</label>
+                      <label className="text-xs font-semibold text-text-muted">Only if scope is approved</label>
                       <HelpTooltip text={scopeHelpText} />
                     </div>
                     <input
                       value={formDraft.required_scope ?? ''}
                       onChange={e => setFormDraft(r => ({ ...r, required_scope: e.target.value || null }))}
                       placeholder={scopePlaceholder}
-                      className="w-full rounded-lg border border-surface-2 bg-surface-1 px-2.5 py-1.5 text-[11px] text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none"
+                      className="w-full rounded-lg border border-surface-2 bg-surface-1 px-2.5 py-1.5 text-xs text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none"
                     />
                   </div>
 
@@ -684,7 +684,7 @@ export function ClaimPolicyEditor({
                   <div className="flex items-center justify-end gap-2 border-t border-surface-2 pt-3">
                     <button
                       onClick={closeForm}
-                      className="rounded-lg border border-surface-2 px-3 py-1.5 text-[11px] text-text-secondary hover:bg-surface-1"
+                      className="rounded-lg border border-surface-2 px-3 py-1.5 text-xs text-text-secondary hover:bg-surface-1"
                     >
                       Cancel
                     </button>
@@ -692,7 +692,7 @@ export function ClaimPolicyEditor({
                       onClick={submitForm}
                       data-testid={testIds.addConfirmBtn}
                       disabled={formStatus.kind === 'invalid' || formStatus.kind === 'reserved' || formStatus.kind === 'empty'}
-                      className="flex items-center gap-1.5 rounded-lg bg-gradient-cta px-3 py-1.5 text-[11px] font-semibold text-white shadow-glow-accent transition-all hover:scale-[1.02] btn-cta disabled:hover:scale-100"
+                      className="flex items-center gap-1.5 rounded-lg bg-gradient-cta px-3 py-1.5 text-xs font-semibold text-white shadow-glow-accent transition-all hover:scale-[1.02] btn-cta disabled:hover:scale-100"
                     >
                       {formMode === 'edit' ? <><Check size={11} /> Save changes</> : <><Plus size={11} /> Add field</>}
                     </button>
@@ -707,7 +707,7 @@ export function ClaimPolicyEditor({
         <div className="flex-shrink-0 border-t border-surface-2">
           {dirty && (
             <div className="border-b border-semantic-warning/20 bg-semantic-warning/5 px-6 py-2">
-              <p data-testid={testIds.unsavedBanner} className="flex items-center gap-2 text-[11px] text-semantic-warning">
+              <p data-testid={testIds.unsavedBanner} className="flex items-center gap-2 text-xs text-semantic-warning">
                 <AlertTriangle size={12} />
                 You have unsaved changes.
               </p>

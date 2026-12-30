@@ -32,10 +32,10 @@ export function ApiKeyClaimsTab({ keyId, keyName, onClose }: ApiKeyClaimsTabProp
 
   const contextStrip = keyData ? (
     <div className="flex-shrink-0 border-b border-surface-2 bg-nested-panel px-6 py-3" data-testid="api-key-context-strip">
-      <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-text-muted">
+      <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-text-muted">
         API key
       </p>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
         <span className="font-mono text-text-secondary">
           <span className="text-text-muted">name:</span> {keyData.name}
         </span>
@@ -56,7 +56,7 @@ export function ApiKeyClaimsTab({ keyId, keyName, onClose }: ApiKeyClaimsTabProp
 
   const topBanner = (
     <div className="flex-shrink-0 border-b border-surface-2 bg-brand-cool/5 px-6 py-3" data-testid="api-key-policy-banner">
-      <div className="flex items-start gap-2 text-[11px] text-brand-cool">
+      <div className="flex items-start gap-2 text-xs text-brand-cool">
         <Sparkles size={14} className="mt-0.5 shrink-0" />
         <p>
           API key policies <strong>replace</strong> the default rule set — your
@@ -107,7 +107,7 @@ export function ApiKeyClaimsTab({ keyId, keyName, onClose }: ApiKeyClaimsTabProp
       showCounter
       rulesListTestId="api-key-claim-rules-list"
       extraHeaderBadge={
-        <span className="inline-flex items-center gap-1 rounded-lg bg-brand-cool/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-brand-cool">
+        <span className="inline-flex items-center gap-1 rounded-lg bg-brand-cool/10 px-2 py-1 text-xs font-semibold uppercase tracking-wider text-brand-cool">
           API Key
         </span>
       }

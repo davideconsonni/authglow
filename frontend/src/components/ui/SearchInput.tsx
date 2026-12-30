@@ -23,6 +23,7 @@ export function SearchInput({
   onChange,
   onClear,
   placeholder = 'Search...',
+  'aria-label': ariaLabel,
   ...props
 }: SearchInputProps) {
   const hasValue = value !== undefined && value !== ''
@@ -39,7 +40,8 @@ export function SearchInput({
         value={value}
         onChange={onChange}
         placeholder={placeholder}
-        className={cn('pl-10', hasValue && onClear && 'pr-10', className)}
+        aria-label={ariaLabel ?? placeholder}
+        className={cn('pl-10', hasValue && onClear && 'pr-12', className)}
         {...props}
       />
       {hasValue && onClear && (
@@ -47,9 +49,9 @@ export function SearchInput({
           type="button"
           onClick={onClear}
           aria-label="Clear search"
-          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-text-muted transition-colors hover:bg-surface-2 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent"
+          className="absolute right-0.5 top-1/2 inline-flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-2 hover:text-text-primary"
         >
-          <X size={14} aria-hidden="true" />
+          <X size={16} aria-hidden="true" />
         </button>
       )}
     </div>

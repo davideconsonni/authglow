@@ -121,20 +121,20 @@ export function AdminSettingsPage() {
   }
 
   return (
-    <div className="flex gap-6">
+    <div className="flex flex-col gap-6 md:flex-row">
       {/* Category sidebar */}
-      <div className="w-52 shrink-0">
+      <div className="w-full shrink-0 md:w-52">
         <PageHeader
           title="System Settings"
           description="Configure application settings."
         />
-        <nav className="mt-4 space-y-0.5">
+        <nav className="mt-4 flex gap-2 overflow-x-auto pb-1 md:block md:space-y-0.5 md:overflow-visible md:pb-0">
           {categories.map((cat) => (
             <button
               key={cat}
               onClick={() => setActiveCategory(cat)}
               className={cn(
-                'w-full rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors',
+                'shrink-0 whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors md:w-full',
                 activeCategory === cat
                   ? 'bg-brand-wash text-brand-accent'
                   : 'text-text-secondary hover:bg-surface-2 hover:text-text-primary',
@@ -173,7 +173,7 @@ export function AdminSettingsPage() {
                         isDirty && 'bg-brand-wash-faint',
                       )}
                     >
-                      <div className="flex items-start justify-between gap-4">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
                             <label
@@ -183,25 +183,25 @@ export function AdminSettingsPage() {
                               {field.label}
                             </label>
                             {field.restart_required && (
-                              <span className="inline-flex items-center gap-1 rounded-md bg-semantic-warning/10 px-1.5 py-0.5 text-[10px] font-medium text-semantic-warning">
+                              <span className="inline-flex items-center gap-1 rounded-md bg-semantic-warning/10 px-1.5 py-0.5 text-xs font-medium text-semantic-warning">
                                 <AlertTriangle size={10} />
                                 Restart required
                               </span>
                             )}
                             {field.overridden && (
-                              <span className="inline-flex items-center gap-1 rounded-md bg-brand-cool/10 px-1.5 py-0.5 text-[10px] font-medium text-brand-cool">
+                              <span className="inline-flex items-center gap-1 rounded-md bg-brand-cool/10 px-1.5 py-0.5 text-xs font-medium text-brand-cool">
                                 Overridden
                               </span>
                             )}
                           </div>
                           <p className="mt-0.5 text-xs text-text-muted">{field.key}</p>
                           {field.overridden && (
-                            <p className="mt-0.5 text-[10px] text-text-muted">
+                            <p className="mt-0.5 text-xs text-text-muted">
                               env: {String(field.env_value)}
                             </p>
                           )}
                         </div>
-                        <div className="flex shrink-0 items-center gap-2">
+                        <div className="flex w-full items-center gap-2 sm:w-auto sm:shrink-0">
                           {field.overridden && (
                             <button
                               type="button"
@@ -244,7 +244,7 @@ export function AdminSettingsPage() {
                               value={String(currentValue ?? '')}
                               disabled={!field.editable}
                               onChange={(e) => setValue(field, Number(e.target.value))}
-                              className="w-28 rounded-lg border border-surface-2 bg-surface-1 px-3 py-1.5 text-sm text-text-primary focus:border-brand-accent focus:outline-none focus:ring-2 focus:ring-brand-accent/20 btn-cta"
+                              className="w-full rounded-lg border border-border-control bg-surface-1 px-3 py-1.5 text-sm text-text-primary focus:border-brand-accent sm:w-28"
                             />
                           ) : (
                             <input
@@ -253,7 +253,7 @@ export function AdminSettingsPage() {
                               value={String(currentValue ?? '')}
                               disabled={!field.editable}
                               onChange={(e) => setValue(field, e.target.value)}
-                              className="w-64 rounded-lg border border-surface-2 bg-surface-1 px-3 py-1.5 text-sm text-text-primary focus:border-brand-accent focus:outline-none focus:ring-2 focus:ring-brand-accent/20 btn-cta"
+                              className="w-full rounded-lg border border-border-control bg-surface-1 px-3 py-1.5 text-sm text-text-primary focus:border-brand-accent sm:w-64"
                             />
                           )}
                         </div>

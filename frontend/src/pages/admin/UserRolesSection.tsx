@@ -56,7 +56,7 @@ export function UserRolesSection({ userId, onUserUpdated }: { userId: string; on
       <h3 className="text-xs font-semibold text-text-muted uppercase tracking-wider">Roles</h3>
       <div className="flex flex-wrap gap-1.5 min-h-[28px]">
         {assigned.map((a) => (
-          <span key={a.assignment_id} className="inline-flex items-center gap-1 rounded-lg bg-brand-wash px-2 py-0.5 text-[11px] font-medium text-brand-accent">
+          <span key={a.assignment_id} className="inline-flex items-center gap-1 rounded-lg bg-brand-wash px-2 py-0.5 text-xs font-medium text-brand-accent">
             {a.role_name ?? a.role_id}
             <IconButton
               variant="ghost"
@@ -71,7 +71,7 @@ export function UserRolesSection({ userId, onUserUpdated }: { userId: string; on
             </IconButton>
           </span>
         ))}
-        {assigned.length === 0 && <span className="text-[11px] text-text-muted italic">No roles assigned</span>}
+        {assigned.length === 0 && <span className="text-xs text-text-muted italic">No roles assigned</span>}
       </div>
       {unassigned.length > 0 && (
         <div className="flex gap-2">
@@ -99,7 +99,7 @@ export function UserRolesSection({ userId, onUserUpdated }: { userId: string; on
           </IconButton>
         </div>
       )}
-      <p className="text-[11px] text-text-muted">
+      <p className="text-xs text-text-muted">
         Admin authority comes from the &quot;Authglow Administrator&quot; role — the last administrator cannot be removed
         (anti-lockout).
       </p>
