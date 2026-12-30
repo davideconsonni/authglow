@@ -80,8 +80,9 @@ class TestUnitOfWorkSeam:
         assert events == ["begin", "inner", "after-inner", "commit"]
 
     def test_unknown_backend_fails_fast(self):
-        with pytest.raises(ValueError, match="Unknown unit-of-work backend"):
+        with pytest.raises(ValueError, match="Unknown unit-of-work backend") as excinfo:
             build_unit_of_work(SimpleNamespace(repository_backend="nope"))
+        assert "not registered" in str(excinfo.value)
 
 
 class TestTransactionalDecorator:

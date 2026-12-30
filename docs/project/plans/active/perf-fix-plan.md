@@ -6,7 +6,7 @@ ids: PERF-NNN
 
 # Performance Fix Plan — Alto Carico (2026-09-12)
 
-> **Status**: PERF-001/002/003/004/007/008/009/011/012 decisi e implementati; il resto è _da discutere_. Tutte le voci rivalidate contro il codice su disk il 2026-11-07/08 (note **Verifica** per item); la baseline PERF-011 ha fatto emergere un nuovo finding (PERF-012, CRITICAL, in coda alla sezione concurrence).
+> **Status**: PERF-001/002/003/004/007/008/009/010/011/012 decisi e implementati; restano da discutere PERF-005/006 (cache e rate limiter condivisi via Redis). Tutte le voci rivalidate contro il codice su disk il 2026-11-07/08 (note **Verifica** per item); PERF-010 chiuso il 2026-12-30 con il backend Postgres completo (piano `postgres-backend-plan.md`).
 > **Source**: assessment statico su `davideconsonni/authglow` + **baseline load test eseguita 2026-11-08** (`backend/tests/load/`, numeri sotto in PERF-011).
 > **Findings**: 11 item architetturali (10 originali + PERF-012) + 1 item di processo (baseline, ora chiusa).
 
@@ -26,9 +26,9 @@ Severità = impatto atteso sotto carico sostenuto, non urgenza di sicurezza: **C
 | CRITICAL | 5 | 5 | 0 |
 | HIGH | 4 | 2 | 2 |
 | MEDIUM | 1 | 1 | 0 |
-| STRATEGIC | 1 | 0 | 1 |
+| STRATEGIC | 1 | 1 | 0 |
 | PROCESS | 1 | 1 | 0 |
-| **Total** | **12** | **9** | **3** |
+| **Total** | **12** | **10** | **2** |
 
 ---
 
@@ -132,12 +132,13 @@ Severità = impatto atteso sotto carico sostenuto, non urgenza di sicurezza: **C
 
 ## STRATEGIC (1)
 
-- [ ] **PERF-010** — Backend Postgres è solo uno stub vuoto
-  - **Location**: `backend/authglow/repositories/postgres/__init__.py` (~630 byte, nessuna implementazione concreta)
+- [x] **PERF-010** — Backend Postgres è solo uno stub vuoto
+  - **Location**: `backend/authglow/repositories/postgres/` (era `__init__.py` stub rimosso in `2bcc2b4`)
   - **Descrizione**: oggi l'unico backend di storage realmente funzionante è quello file-JSON-per-record. Molti dei finding sopra (PERF-001, 002, 007, 008) sono sintomi diretti di questa scelta architetturale, non bug isolati. Se il target di carico reale implica molte migliaia di utenti o scritture concorrenti sostenute, è la leva con l'impatto più alto — ma anche lo sforzo più alto.
   - **Fix proposto**: nessuno immediato — item da posizionare in roadmap, non da "fixare" in uno sprint. Utile discuterlo per primo, perché la decisione (investire su Postgres vs. ottimizzare il layer file) condiziona la priorità di PERF-001/002/007.
-  - **Decisione**: _da discutere_ — audit repository 2026-12-19: pre-work e task tracciati in [`postgres-backend-plan.md`](postgres-backend-plan.md) (`PG-NNN`); restano da prendere le decisioni D1–D5 prima di implementare.
-  - **Verifica (2026-12-19)**: **aperto** — lo stub `repositories/postgres/__init__.py` è stato rimosso nel cleanup `2bcc2b4`; `Settings.repository_backend` è `Literal["file"]` e "postgres" fallisce fast. Nessun backend DB implementato; bloccanti noti nel piano PG (keystore/JWT, transazioni, leak file in UserService, protocolli sync/indici file, PII/email_lookup, contract test).
+  - **Decisione**: **fix ora (2026-12-30)** — audit repository 2026-12-19 e piano dedicato [`postgres-backend-plan.md`](postgres-backend-plan.md) (`PG-NNN`): decisioni D1–D5 chiuse e backend implementato nei task PG-08…PG-24.
+  - **Fix**: backend Postgres completo su SQLAlchemy async + asyncpg + Alembic (13 revisioni `0001_baseline`…`0013_pg23_tables`, applicazione esplicita `alembic upgrade head`, nessuna auto-migrazione all'avvio). Tutti i protocolli repository (35 entità) hanno implementazione SQL in `repositories/postgres/`; il keystore JWT resta file/fsspec separato (D1). Transazioni via `PostgresUnitOfWork` (sessione condivisa per i flussi `@transactional`), PII AES-GCM con `email_lookup` HMAC unico, indici nativi su lookup/ordinamenti, ricerca libera utenti in Python dopo filtri SQL. Configurazione: `REPOSITORY_BACKEND=postgres` + `DATABASE_URL` (`SecretStr`), `/health/ready`, CI con servizio `postgres:16` + contract suite parametrizzata `file`/`postgres`, test d'integrazione Postgres. Setup, backup/ripristino (`pg_dump`/`pg_restore`) e rollback documentati in `deployment.md`; schema in `postgres-schema.md`; nessuna migrazione dati file→DB (D5).
+  - **Verifica (2026-12-30)**: **chiuso** — contract suite completa verde su entrambi i backend (zero skip), intera suite d'integrazione Postgres verde (migrazioni, UoW, RBAC, token, OAuth/PAR, MFA/passkey, audit, webhook). Load baseline PG-24 con `tests/load/run_baseline.py --repository-backend postgres` (podman `postgres:16`, 30 utenti, 60 s, spawn 5/s, 1 worker, bcrypt 12, macchina dev 24 core): 786 richieste, **0 falli**; login end-to-end p50/p95/p99 1900/5200/6500 ms (1.89/s), authorize p50/p95 930/1400 ms, token exchange p50/p95 870/4200 ms, refresh rotation p50/p95/p99 1400/4000/5300 ms (5.57/s), aggregato p50/p95/p99 1100/3300/5400 ms (13.27 req/s). Rispetto alla baseline file 30u (134 errori 500 + 115 401 da corruzione indici) il backend SQL non perde richieste; i percentili riflettono un singolo worker e la latenza locale del container, non un tuning di produzione. Dettagli e commit in `postgres-backend-plan.md` (PG-24).
 
 ---
 

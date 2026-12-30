@@ -45,10 +45,12 @@ authglow/
 ├── .claude/skills/            # Portable agent skills (Agent Skills standard)
 ├── backend/
 │   ├── main.py                # App entry: FastAPI(), middleware stack, router mounts, SPA serving
+│   ├── alembic.ini            # Alembic config for the PostgreSQL backend
+│   ├── migrations/            # Explicit SQL schema revisions (0001 baseline … 0013)
 │   └── authglow/
 │       ├── api/               # FastAPI routers (HTTP layer)
 │       ├── services/          # Business logic, cross-entity coordination
-│       ├── repositories/      # Storage abstraction (Protocols -> File impls)
+│       ├── repositories/      # Storage abstraction (Protocols -> File / Postgres impls)
 │       ├── models/            # Pydantic request/response/domain models
 │       ├── core/              # Config, crypto, cache, rate limits, async I/O
 │       └── middleware/        # Security headers, CSRF, request ID, proxy headers
@@ -75,13 +77,16 @@ Middleware stack (outermost first): RequestID → CORS → CSRF → HTTPS → Ma
 FastAPI Router (api/<module>.py) — auth validation, schema parsing, dependency injection
   │
   ▼
-Service Layer (services/<module>.py) — business logic, cross-entity named_lock() coordination
+Service Layer (services/<module>.py) — business logic, cross-entity @transactional UoW
   │
   ▼
-Repository Layer (repositories/file/<entity>.py) — Pydantic serialization, atomic fsspec I/O
+Repository Layer (repositories/{file,postgres}/<entity>.py) — protocol-driven entities
+  │
+  ├── file: Pydantic/JSON serialization, atomic fsspec I/O
+  └── postgres: SQLAlchemy async/asyncpg, explicit Alembic schema, shared UoW session
   │
   ▼
-Storage (Local filesystem, S3, GCS, Azure Blob via fsspec)
+Storage (Local filesystem, S3, GCS, Azure Blob via fsspec; PostgreSQL via asyncpg)
 ```
 
 ### Frontend: Protected Route Flow
@@ -102,8 +107,8 @@ Page component (TanStack Query for remote state caching via api.ts)
 
 ## Architectural Principles
 
-1. **Protocol-Driven Repositories**: Services depend on `typing.Protocol` contracts, never concrete storage classes. Storage backends are selected via `Settings.repository_backend` in `repositories/dependencies.py`.
-2. **Cross-Entity Atomicity in Services**: Multi-entity coordination is managed via `named_lock()` in the service layer, keeping repositories decoupled.
+1. **Protocol-Driven Repositories**: Services depend on `typing.Protocol` contracts, never concrete storage classes. Storage backends (`file`, `postgres`) are selected via `Settings.repository_backend` in `repositories/dependencies.py`; the JWT keyring always stays on the file/fsspec keystore (`KEYS_DIR`, D1).
+2. **Cross-Entity Atomicity via Unit of Work**: Multi-repository flows use `@transactional` / `unit_of_work`; on Postgres one shared `AsyncSession` commits or rolls back the whole flow, while the file backend stays pass-through (legacy `named_lock()` remains where still needed).
 3. **State Split in Frontend**: Zustand handles client-only state; TanStack Query manages server cache and data fetching.
 4. **Security by Default**: All OAuth2 authorization-code flows enforce PKCE (`enforce_pkce=True`). Refresh tokens rotate with family revocation. RFC 9207 `iss` included in all authorization responses.
 5. **Offload CPU-Bound Operations**: Password hashing (bcrypt) and filesystem I/O run off the main event loop via `asyncio.to_thread`.
@@ -115,7 +120,8 @@ Detailed architectural specifications are organized into standalone documents:
 
 | Topic | Document | Content |
 |---|---|---|
-| **Repository Pattern** | [`docs/internals/architecture/repository-pattern.md`](docs/internals/architecture/repository-pattern.md) | 36 protocols, fsspec base class, pluggable backends, LRU bypass |
+| **Repository Pattern** | [`docs/internals/architecture/repository-pattern.md`](docs/internals/architecture/repository-pattern.md) | 36 protocols, fsspec/postgres backends, Unit of Work, LRU bypass |
+| **PostgreSQL Schema** | [`docs/internals/architecture/postgres-schema.md`](docs/internals/architecture/postgres-schema.md) | Per-task tables, indices, conventions and migrations (`0001`…`0013`) |
 | **RBAC Authorization** | [`docs/internals/architecture/rbac-authorization.md`](docs/internals/architecture/rbac-authorization.md) | Permission vocabulary, Administrator role, anti-lockout rules |
 | **Claim Policies** | [`docs/internals/architecture/claim-policy.md`](docs/internals/architecture/claim-policy.md) | OIDC §5.1.2 namespacing, custom resolvers, token claims |
 | **Deployment & Sandbox** | [`docs/internals/architecture/deployment.md`](docs/internals/architecture/deployment.md) | Single-container Docker, cache backends (Redis/Memory), Demo mode |

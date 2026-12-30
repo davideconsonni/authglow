@@ -16,6 +16,8 @@ aioitertools==0.13.0
     # via aiobotocore
 aiosignal==1.4.0
     # via aiohttp
+alembic==1.20.1
+    # via -r requirements.in
 annotated-doc==0.0.7
     # via fastapi
 annotated-types==0.8.0
@@ -26,6 +28,8 @@ anyio==4.16.0
     #   httpx
     #   starlette
     #   watchfiles
+asyncpg==0.32.0
+    # via -r requirements.in
 attrs==26.1.0
     # via aiohttp
 azure-core==1.41.0
@@ -124,6 +128,8 @@ googleapis-common-protos==1.76.0
     #   google-api-core
     #   grpc-google-iam-v1
     #   grpcio-status
+greenlet==3.5.6
+    # via sqlalchemy
 grpc-google-iam-v1==0.14.6
     # via google-cloud-storage-control
 grpcio==1.86.0
@@ -164,8 +170,12 @@ jmespath==1.1.0
     #   botocore
 limits==5.8.0
     # via slowapi
+mako==1.4.3
+    # via alembic
 markupsafe==3.0.4
-    # via jinja2
+    # via
+    #   jinja2
+    #   mako
 msal==1.39.0
     # via
     #   azure-identity
@@ -284,6 +294,10 @@ six==1.17.0
     # via python-dateutil
 slowapi==0.1.10
     # via -r requirements.in
+sqlalchemy==2.1.10
+    # via
+    #   -r requirements.in
+    #   alembic
 starlette==1.7.0
     # via
     #   -r requirements.in
@@ -292,6 +306,7 @@ structlog==26.1.0
     # via -r requirements.in
 typing-extensions==4.16.0
     # via
+    #   alembic
     #   anyio
     #   azure-core
     #   azure-identity
@@ -303,6 +318,7 @@ typing-extensions==4.16.0
     #   pydantic
     #   pydantic-core
     #   pydantic-settings
+    #   sqlalchemy
     #   typing-inspection
 typing-inspection==0.4.5
     # via

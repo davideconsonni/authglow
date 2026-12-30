@@ -875,7 +875,7 @@ Note: client authentication failures are **not** swallowed as `200 {}`; they ret
 
 ### Storage Architecture
 - Services depend on repository Protocols (`authglow/repositories/protocols/`), not concrete files
-- `REPOSITORY_BACKEND` selects the repository implementation (currently `file`); a new backend registers via `register_backend()`
+- `REPOSITORY_BACKEND` selects the repository implementation: `file` (default) or `postgres` (requires `DATABASE_URL` plus an explicit `alembic upgrade head` schema). A new backend registers via `register_backend()`
 - The `file` repository reads/writes JSON through an fsspec filesystem selected by `STORAGE_BACKEND` (`file`, `s3`, `gcs`, `abfs`) and rooted at `STORAGE_PATH`
 - JWT keyring persistence lives under `KEYS_DIR` (fsspec file store, independent of `REPOSITORY_BACKEND`)
 
@@ -1046,7 +1046,7 @@ Requests pass through, outermost first:
 ### Framework
 - **FastAPI** with `uvicorn`
 - OpenAPI docs (`/docs`, `/redoc`, `/openapi.json`) are **off by default**; enable via env `ENABLE_DOCS=true`
-- Health check: `GET /health`
+- Health check: `GET /health` (liveness); readiness: `GET /health/ready` (checks PostgreSQL when `REPOSITORY_BACKEND=postgres`)
 
 ### Configuration
 - `pydantic-settings` with `.env` file

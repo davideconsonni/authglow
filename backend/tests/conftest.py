@@ -1,6 +1,7 @@
 import os
 import shutil
 import tempfile
+import uuid
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -596,3 +597,66 @@ def cpu_pool_probe():
         return thread.name
 
     return _probe
+
+
+@pytest.fixture
+async def postgres_database_url():
+    """Yield a fresh temporary PostgreSQL database URL, dropped afterwards.
+
+    Requires ``AUTHGLOW_TEST_DATABASE_URL`` pointing at a disposable PostgreSQL
+    server/database whose user can create and drop databases (local: podman
+    ``postgres:16``; CI: the postgres service container). The fixture skips
+    when the variable is unset, so local file-backend runs need no database.
+    Each test gets its own database name, making it safe under ``-n auto``.
+    """
+    base_url = os.environ.get("AUTHGLOW_TEST_DATABASE_URL", "").strip()
+    if not base_url:
+        pytest.skip("AUTHGLOW_TEST_DATABASE_URL not set (needs a disposable PostgreSQL server)")
+
+    from sqlalchemy import text
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from authglow.repositories.postgres import db
+
+    parsed = make_url(db.normalize_database_url(base_url))
+    admin_url = parsed.set(database="postgres").render_as_string(hide_password=False)
+    name = f"authglow_test_{uuid.uuid4().hex[:12]}"
+    temp_url = parsed.set(database=name).render_as_string(hide_password=False)
+
+    async def _admin_execute(statement: str) -> None:
+        engine = create_async_engine(admin_url, isolation_level="AUTOCOMMIT")
+        try:
+            async with engine.connect() as connection:
+                await connection.execute(text(statement))
+        finally:
+            await engine.dispose()
+
+    await _admin_execute(f'CREATE DATABASE "{name}"')
+    try:
+        await db.shutdown_database()
+        yield temp_url
+    finally:
+        await db.shutdown_database()
+        await _admin_execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+
+
+def _upgrade_database_to_head(database_url: str) -> None:
+    """Run ``alembic upgrade head`` synchronously (call via ``asyncio.to_thread``)."""
+    from alembic import command
+    from alembic.config import Config
+
+    from authglow.repositories.postgres import db
+
+    config = Config(str(db.backend_root() / "alembic.ini"))
+    config.attributes["database_url"] = database_url
+    command.upgrade(config, "head")
+
+
+@pytest.fixture
+async def postgres_migrated_database_url(postgres_database_url):
+    """Like ``postgres_database_url`` but with Alembic upgraded to head first."""
+    import asyncio
+
+    await asyncio.to_thread(_upgrade_database_to_head, postgres_database_url)
+    yield postgres_database_url
