@@ -316,6 +316,13 @@ class UserService:
         """Update user's last login timestamp and increment login counter."""
         async with self._lock(f"user:{user_id}"):
             await self._user_repo.update_last_login(user_id)
+            # The cached User carries the old ``last_login``; invalidate it
+            # (both by-id and by-email caches) so auth_time / max_age see the
+            # fresh login instead of a stale timestamp until the TTL expires.
+            await user_by_id_cache.delete(self._user_cache_key(user_id))
+            fresh = await self._user_repo.get_by_id(user_id)
+            if fresh is not None:
+                await user_cache.delete(self._email_cache_key(fresh.email))
 
     async def record_failed_login(
         self,

@@ -36,6 +36,11 @@ from typing import List, Optional, Tuple
 
 from authglow.core.json_types import JsonDict
 
+# Internal access-token claim used to carry the parsed OIDC §5.5 ``claims``
+# request from the authorization code to the UserInfo endpoint (where the
+# ``userinfo`` sub-dict is applied). Never emitted in the UserInfo body.
+ACCESS_TOKEN_CLAIMS_REQUEST_KEY = "https://authglow.example.com/claims/requested_claims"
+
 
 class ClaimsParameterError(ValueError):
     """Raised when the ``claims`` parameter is malformed (not

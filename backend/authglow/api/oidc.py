@@ -305,7 +305,8 @@ async def jwks_status(request: Request) -> KeyringInfo:
     return KeyringInfo(active_kid=keyring_info["active_kid"], keys=keys_meta)
 
 
-@router.get("/oauth2/userinfo", response_model=UserInfoResponse)
+@router.get("/oauth2/userinfo", response_model=UserInfoResponse, response_model_exclude_none=True)
+@router.post("/oauth2/userinfo", response_model=UserInfoResponse, response_model_exclude_none=True)
 @limiter.limit("120/minute")
 async def userinfo(
     request: Request,
@@ -350,7 +351,15 @@ async def userinfo(
         token = auth_header[len("DPoP ") :].strip()
     elif auth_header.startswith("Bearer "):
         token = auth_header[len("Bearer ") :].strip()
+    elif request.method == "POST":
+        # OIDC Core §5.3.1: the UserInfo endpoint MUST support both GET and
+        # POST; the access token may travel in the form body on POST.
+        form = await request.form()
+        body_token = form.get("access_token")
+        token = body_token.strip() if isinstance(body_token, str) else ""
     else:
+        token = ""
+    if not token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid authentication credentials",
@@ -402,7 +411,7 @@ async def userinfo(
         try:
             await verify_dpop_proof(
                 proof,
-                expected_htm="GET",
+                expected_htm=request.method,
                 expected_htu=userinfo_htu,
                 access_token=token,
             )
@@ -419,16 +428,34 @@ async def userinfo(
                 headers=headers,
             ) from exc
 
-    # Get user info based on scopes
-    user_info = await oidc_service.get_user_info(token_data.sub, token_data.scopes)
+    # Get user info based on scopes + the authorization request's ``claims``
+    # parameter (carried in the access token, see oidc_claims constant).
+    from authglow.services.oidc_claims import (
+        ACCESS_TOKEN_CLAIMS_REQUEST_KEY,
+        ClaimsEssentialMissingError,
+    )
+
+    extra_claims = dict(token_data.extra_claims or {})
+    requested_claims = extra_claims.pop(ACCESS_TOKEN_CLAIMS_REQUEST_KEY, None)
+    try:
+        user_info = await oidc_service.get_user_info(
+            token_data.sub,
+            token_data.scopes,
+            requested_claims=requested_claims,
+        )
+    except ClaimsEssentialMissingError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
 
     if not user_info:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
 
     # Return user info excluding None values
     result = user_info.model_dump(exclude_none=True)
-    if token_data.extra_claims:
-        result.update(token_data.extra_claims)
+    if extra_claims:
+        result.update(extra_claims)
     return result
 
 

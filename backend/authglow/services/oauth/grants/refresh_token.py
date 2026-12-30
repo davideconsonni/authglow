@@ -85,13 +85,14 @@ async def handle_refresh_token(
     )
 
     if error:
-        raise OAuth2Error(INVALID_GRANT, error, status_code=401)
+        # RFC 6749 §5.2: ``invalid_grant`` is a 400, not a 401.
+        raise OAuth2Error(INVALID_GRANT, error, status_code=400)
     assert new_rt is not None  # help mypy narrow after error check
 
     # Get user
     user = await ctx.storage.get_user(new_rt.user_id)
     if not user or not user.is_active:
-        raise OAuth2Error(INVALID_GRANT, "Invalid user", status_code=401)
+        raise OAuth2Error(INVALID_GRANT, "Invalid user", status_code=400)
     assert user is not None  # help mypy narrow after raise
 
     # Generate new JWT access token — the claim policy for

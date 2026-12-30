@@ -204,6 +204,8 @@ async def authorize_silently(
     *,
     oauth2_service: OAuth2Service,
     user: Optional[User],
+    acr: Optional[str] = None,
+    amr: Optional[List[str]] = None,
 ) -> SilentAuthorization:
     """Serve ``prompt=none`` without any interaction (OIDC Core §3.1.2).
 
@@ -231,6 +233,8 @@ async def authorize_silently(
         nonce=ctx.nonce,
         state=ctx.state,
         requested_claims=ctx.claims,
+        acr=acr,
+        amr=amr,
     )
     return SilentAuthorization(kind="code", code=auth_code.code)
 

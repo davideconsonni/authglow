@@ -87,14 +87,19 @@ class AuthorizationCodeRepository(Protocol):
     async def create(self, code: AuthorizationCode) -> None:
         """Persist a new authorization code."""
 
-    async def get_by_code(self, code: str) -> Optional[AuthorizationCode]:
+    async def get_by_code(
+        self, code: str, *, include_used: bool = False
+    ) -> Optional[AuthorizationCode]:
         """Return the code by its plaintext, or ``None`` if absent /
-        expired / already used."""
+        expired / already used (unless ``include_used`` is true)."""
 
     async def mark_used(self, code: str) -> bool:
         """Atomically mark the code as used. Returns ``True`` on the
         first successful use, ``False`` on subsequent uses / missing
         code. Uses internal CAS to prevent double-redemption."""
+
+    async def set_access_token_jti(self, code: str, jti: str) -> None:
+        """Record the access-token ``jti`` issued from *code* (best effort)."""
 
     async def delete(self, code: str) -> None:
         """Delete the code regardless of state. No-op if absent."""

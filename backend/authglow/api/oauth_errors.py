@@ -99,8 +99,13 @@ def register_oauth2_error_handler(app: Any) -> None:
 
     @app.exception_handler(OAuth2Error)
     async def _oauth2_error_handler(request: Request, exc: OAuth2Error) -> JSONResponse:
+        headers = dict(exc.headers or {})
+        # RFC 6749 §5.1: token endpoint errors MUST NOT be cached either.
+        if request.url.path == "/oauth2/token":
+            headers.setdefault("Cache-Control", "no-store")
+            headers.setdefault("Pragma", "no-cache")
         return JSONResponse(
             status_code=exc.status_code,
             content=exc.body,
-            headers=exc.headers,
+            headers=headers or None,
         )

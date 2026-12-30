@@ -64,7 +64,73 @@ export function OAuthAuthorizePage() {
   const codeChallengeMethod = searchParams.get('code_challenge_method') || ''
   const nonce = searchParams.get('nonce') || ''
   const responseType = searchParams.get('response_type') || ''
+  const prompt = searchParams.get('prompt') || ''
+  const maxAge = searchParams.get('max_age') || ''
+  const claims = searchParams.get('claims') || ''
+  const idTokenHint = searchParams.get('id_token_hint') || ''
+  const jarRequest = searchParams.get('request') || ''
+  const responseMode = searchParams.get('response_mode') || ''
+  const loginHint = searchParams.get('login_hint') || ''
+  const acrValues = searchParams.get('acr_values') || ''
+  const requestUri = searchParams.get('request_uri') || ''
   const mfaSessionToken = searchParams.get('mfa_session_token') || ''
+
+  // OIDC Core §3.1.2.1: prompt=none MUST NOT display authentication UI.
+  // Auto-submit the request to the backend on mount; with a session cookie
+  // it returns a code, without one it redirects with login_required (or
+  // consent_required). The backend responds with a 302 to the client's
+  // redirect_uri, which fetch follows (cross-origin CORS may surface as a
+  // network error after the redirect has already been delivered).
+  const isPromptNone = prompt.split(/\s+/).includes('none')
+
+  const authorizeFormBody = (): Record<string, string> => {
+    const body: Record<string, string> = {
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      scope,
+      state,
+    }
+    if (responseType) body.response_type = responseType
+    if (codeChallenge) {
+      body.code_challenge = codeChallenge
+      body.code_challenge_method = codeChallengeMethod || 'S256'
+    }
+    if (nonce) body.nonce = nonce
+    if (prompt) body.prompt = prompt
+    if (maxAge) body.max_age = maxAge
+    if (claims) body.claims = claims
+    if (idTokenHint) body.id_token_hint = idTokenHint
+    if (jarRequest) body.request = jarRequest
+    if (responseMode) body.response_mode = responseMode
+    if (loginHint) body.login_hint = loginHint
+    if (acrValues) body.acr_values = acrValues
+    if (requestUri) body.request_uri = requestUri
+    return body
+  }
+
+  useEffect(() => {
+    if (!isPromptNone || !clientId || !redirectUri) return
+    let cancelled = false
+    const runSilent = async () => {
+      try {
+        const data = await api.postForm<AuthorizeResponse>(
+          '/api/oauth2/authorize',
+          authorizeFormBody(),
+          { headers: { 'X-Requested-With': 'XMLHttpRequest' } },
+        )
+        if (cancelled) return
+        if (data?.redirect_url) {
+          window.location.href = data.redirect_url
+        }
+      } catch {
+        // Backend 302 to the client's redirect_uri was followed by fetch;
+        // the redirect target already received the authorization response.
+      }
+    }
+    runSilent()
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPromptNone, clientId, redirectUri, responseType, prompt, maxAge, claims, idTokenHint, jarRequest, responseMode, loginHint, acrValues, requestUri])
 
   useEffect(() => {
     if (mfaSessionToken) {
@@ -148,6 +214,7 @@ export function OAuthAuthorizePage() {
   const passkeyProbed = useRef(false)
 
   useEffect(() => {
+    if (isPromptNone) return
     if (!isAuthenticated || phase !== 'login' || !clientId || !redirectUri) return
     if (passkeyProbed.current) return
     passkeyProbed.current = true
@@ -155,19 +222,11 @@ export function OAuthAuthorizePage() {
     let cancelled = false
     const completeAfterPasskey = async () => {
       try {
-        const formBody: Record<string, string> = {
-          client_id: clientId,
-          redirect_uri: redirectUri,
-          scope,
-          state,
-        }
-        if (codeChallenge) {
-          formBody.code_challenge = codeChallenge
-          formBody.code_challenge_method = codeChallengeMethod || 'S256'
-        }
-        if (nonce) formBody.nonce = nonce
+        const formBody = authorizeFormBody()
 
-        const data = await api.postForm<AuthorizeResponse>('/api/oauth2/authorize', formBody)
+        const data = await api.postForm<AuthorizeResponse>('/api/oauth2/authorize', formBody, {
+          headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        })
 
         if (cancelled) return
         if (data.redirect_url) {
@@ -185,6 +244,7 @@ export function OAuthAuthorizePage() {
     }
     completeAfterPasskey()
     return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     isAuthenticated,
     phase,
@@ -195,6 +255,17 @@ export function OAuthAuthorizePage() {
     codeChallenge,
     codeChallengeMethod,
     nonce,
+    responseType,
+    prompt,
+    maxAge,
+    claims,
+    idTokenHint,
+    jarRequest,
+    responseMode,
+    loginHint,
+    acrValues,
+    requestUri,
+    isPromptNone,
   ])
 
   const handleLogin = async (e: FormEvent) => {
@@ -205,20 +276,14 @@ export function OAuthAuthorizePage() {
 
     try {
       const formBody: Record<string, string> = {
+        ...authorizeFormBody(),
         email,
         password,
-        client_id: clientId,
-        redirect_uri: redirectUri,
-        scope,
-        state,
       }
-      if (codeChallenge) {
-        formBody.code_challenge = codeChallenge
-        formBody.code_challenge_method = codeChallengeMethod || 'S256'
-      }
-      if (nonce) formBody.nonce = nonce
 
-        const data = await api.postForm<AuthorizeResponse>('/api/oauth2/authorize', formBody)
+        const data = await api.postForm<AuthorizeResponse>('/api/oauth2/authorize', formBody, {
+          headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        })
 
         if (data.redirect_url) {
         window.location.href = data.redirect_url
@@ -261,7 +326,7 @@ export function OAuthAuthorizePage() {
   const displayRedirectUri = consentData?.redirect_uri ?? redirectUri
   const displayBranding = consentData?.branding ?? clientInfo?.branding
 
-  if (phase === 'loading') {
+  if ((phase === 'loading' || isPromptNone) && clientId && redirectUri) {
     return (
       <>
         <style>{NEUTRAL_CSS}</style>

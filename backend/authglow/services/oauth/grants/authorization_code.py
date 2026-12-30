@@ -14,6 +14,7 @@ service does not build HTTP responses.
 import base64
 import hashlib
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import List, Optional
 
 from authglow.api.oauth_errors import (
@@ -80,7 +81,12 @@ async def handle_authorization_code(
     redemption = await _redeem_code(ctx, req)
     auth_code = redemption.auth_code
 
-    _validate_pkce(auth_code, req.code_verifier)
+    _validate_pkce(
+        auth_code,
+        req.code_verifier,
+        enforce_pkce=ctx.settings.enforce_pkce,
+        client_requires_pkce=redemption.oauth_client.require_pkce,
+    )
 
     # Mark code as used
     await ctx.oauth2_service.mark_code_as_used(redemption.code)
@@ -112,6 +118,33 @@ async def _redeem_code(ctx: TokenContext, req: TokenRequest) -> _Redemption:
 
     auth_code = await oauth2_service.get_authorization_code(code)
     if not auth_code:
+        # RFC 9700 §4.1.2: if an already-used code is replayed, revoke the
+        # tokens issued from it. Only an authenticated owning client may
+        # trigger revocation (a random replayer must not DoS other clients).
+        from authglow.core.datetime import utcnow
+        from authglow.services.auth.token_blacklist import token_blacklist
+
+        used_code = await oauth2_service.get_authorization_code(code, include_used=True)
+        if used_code is not None and used_code.used:
+            candidate_id = req.client_id or req.basic_client_id
+            if candidate_id == used_code.client_id:
+                candidate_secret = req.client_secret or req.basic_client_secret
+                client = await authenticate_client(
+                    oauth2_service,
+                    resolved_client_id=candidate_id,
+                    resolved_client_secret=candidate_secret,
+                    client_assertion_type=req.client_assertion_type,
+                    client_assertion=req.client_assertion,
+                    basic_client_secret=req.basic_client_secret,
+                    form_client_secret=req.client_secret,
+                )
+                jti = used_code.issued_access_token_jti
+                if client and jti:
+                    expires_at = (
+                        utcnow()
+                        + timedelta(minutes=settings.access_token_expire_minutes)
+                    ).timestamp()
+                    await token_blacklist().revoke(jti, expires_at)
         raise OAuth2Error(
             INVALID_GRANT,
             "Invalid or expired authorization code",
@@ -183,8 +216,21 @@ async def _redeem_code(ctx: TokenContext, req: TokenRequest) -> _Redemption:
     return _Redemption(code, auth_code, oauth_client, dpop_cnf, resolved_client_id)
 
 
-def _validate_pkce(auth_code: AuthorizationCode, code_verifier: Optional[str]) -> None:
-    """RFC 7636 verification: S256 only, verifier required when challenged."""
+def _validate_pkce(
+    auth_code: AuthorizationCode,
+    code_verifier: Optional[str],
+    *,
+    enforce_pkce: bool = True,
+    client_requires_pkce: bool = True,
+) -> None:
+    """RFC 7636 verification: S256 only, verifier required when challenged.
+
+    When no challenge was bound to the authorization code, PKCE is only
+    enforced if the server-wide ``enforce_pkce`` gate or the client's
+    ``require_pkce`` flag is on (mirrors the authorize gates in
+    ``api/oauth_authorize_request.py`` / ``api/par.py``). Both default to
+    True, so the default posture is unchanged.
+    """
     if auth_code.code_challenge:
         if not code_verifier:
             raise OAuth2Error(
@@ -212,7 +258,7 @@ def _validate_pkce(auth_code: AuthorizationCode, code_verifier: Optional[str]) -
             # ``invalid_grant`` with status 400, not 401 — no
             # client authentication failed here.
             raise OAuth2Error(INVALID_GRANT, "Invalid code_verifier", status_code=400)
-    else:
+    elif enforce_pkce or client_requires_pkce:
         raise OAuth2Error(
             INVALID_REQUEST,
             "PKCE is required for all clients (RFC 7636, Security BCP).",
@@ -278,6 +324,11 @@ async def _issue_tokens(
         scopes=scopes,
         target=ClaimTarget.ACCESS_TOKEN,
     )
+    from authglow.services.oidc_claims import ACCESS_TOKEN_CLAIMS_REQUEST_KEY
+
+    access_token_extra_claims = dict(extra_claims)
+    if auth_code.requested_claims:
+        access_token_extra_claims[ACCESS_TOKEN_CLAIMS_REQUEST_KEY] = auth_code.requested_claims
     access_token_response = ctx.jwt_service.create_token_response(
         user.id,
         user.email,
@@ -287,8 +338,14 @@ async def _issue_tokens(
         azp=auth_code.client_id,
         cnf=redemption.dpop_cnf,
         token_type="DPoP" if redemption.dpop_cnf else "Bearer",
-        extra_claims=extra_claims,
+        extra_claims=access_token_extra_claims,
     )
+
+    # Record the issued access-token jti on the (now used) code so a replay
+    # of the code can revoke the token (RFC 9700 §4.1.2).
+    at_data = await ctx.jwt_service.decode_token(access_token_response.access_token)
+    if at_data and at_data.jti:
+        await ctx.oauth2_service.record_issued_access_token(auth_code.code, at_data.jti)
 
     # OIDC Core §11: a refresh token is issued only when the client
     # was granted ``offline_access``. Clients that do not request
@@ -335,7 +392,6 @@ async def _issue_tokens(
     )
 
     # Decode access token to get token_id (jti)
-    at_data = await ctx.jwt_service.decode_token(access_token_response.access_token)
     access_token_id = at_data.jti if at_data and at_data.jti else "unknown"
 
     # OA-305: record how the client authenticated (same vocabulary
@@ -436,11 +492,14 @@ async def _attach_id_token(
 
     oidc_service = OIDCService()
 
-    # Build user claims for ID token
-    user_claims = oidc_service.build_user_claims(user, scopes)
+    # OIDC Core §5.4: claims requested via the profile/email/phone/address
+    # scopes belong in the UserInfo response; the ID token only carries them
+    # when the client explicitly requests them through the ``claims``
+    # parameter's ``id_token`` section.
+    user_claims: JsonDict = {}
 
     # Namespaced custom claims for the ID token (RBAC,
-    # tenant, etc.) — only the rules with
+    # tenant, etc.) - only the rules with
     # ``include_in=[ID_TOKEN]`` apply.
     id_extra_claims = await issued.claim_policy_service.build_claims(
         user,
@@ -449,32 +508,35 @@ async def _attach_id_token(
         target=ClaimTarget.ID_TOKEN,
     )
 
-    # OIDC §5.5 — apply the ``id_token`` portion of the
-    # ``claims`` request parameter the client sent on
-    # the authorization request. The standard claims
-    # come from ``user_claims``; the namespaced custom
-    # claims come from ``id_extra_claims``. The two
-    # dicts are merged, then filtered to the
-    # intersection of what the client asked for and
-    # what the server can provide.
-    try:
-        available_id_token_claims = {**user_claims, **id_extra_claims}
-        filtered, missing_essential = apply_claims_request(
-            "id_token",
-            getattr(auth_code, "requested_claims", None),
-            available_id_token_claims,
-        )
-        user_claims = {k: v for k, v in user_claims.items() if k in filtered}
-        id_extra_claims = {k: v for k, v in id_extra_claims.items() if k in filtered}
-        if missing_essential:
-            # OIDC §5.5: the server MUST refuse when an
-            # essential claim cannot be provided.
-            raise ClaimsRequestError(
-                "Essential claims requested by the client "
-                "are not available: " + ", ".join(sorted(missing_essential))
+    requested_claims = getattr(auth_code, "requested_claims", None)
+    requested_id_claims = (requested_claims or {}).get("id_token") or {}
+    if requested_id_claims:
+        # OIDC §5.5 - apply the ``id_token`` portion of the ``claims``
+        # request: standard claims come from all available user claims,
+        # custom claims from the claim policy; keep only what was asked.
+        try:
+            available_id_token_claims = {
+                **oidc_service.build_all_standard_claims(user),
+                **id_extra_claims,
+            }
+            filtered, missing_essential = apply_claims_request(
+                "id_token",
+                requested_claims,
+                available_id_token_claims,
             )
-    except ClaimsEssentialMissingError as exc:
-        raise ClaimsRequestError(str(exc)) from exc
+            user_claims = {
+                k: v for k, v in filtered.items() if k in available_id_token_claims
+            }
+            id_extra_claims = {k: v for k, v in filtered.items() if k in id_extra_claims}
+            if missing_essential:
+                # OIDC §5.5: the server MUST refuse when an
+                # essential claim cannot be provided.
+                raise ClaimsRequestError(
+                    "Essential claims requested by the client "
+                    "are not available: " + ", ".join(sorted(missing_essential))
+                )
+        except ClaimsEssentialMissingError as exc:
+            raise ClaimsRequestError(str(exc)) from exc
 
     # Create ID token
     # OA-303: bind it to the redeemed code via ``c_hash``

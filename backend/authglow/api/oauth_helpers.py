@@ -145,17 +145,23 @@ def _extract_bearer_auth(request: Request) -> Optional[str]:
 #     audit log + redirect URL from log-injection attacks.
 _MIN_STATE_LEN = 16
 _MAX_STATE_LEN = 512
-_STATE_OK = re.compile(r"^[A-Za-z0-9_\-.:~+/=]{16,512}\Z")
+# Character-set check only; length bounds are enforced in
+# ``_validate_state`` because the floor is configurable via
+# ``Settings.oauth2_state_min_length`` (default ``_MIN_STATE_LEN``).
+_STATE_OK = re.compile(r"^[A-Za-z0-9_\-.:~+/=]+\Z")
 
 
-def _validate_state(state: Optional[str]) -> Optional[str]:
+def _validate_state(
+    state: Optional[str], min_length: Optional[int] = None
+) -> Optional[str]:
     """OA-201 (ex VAPT-044): echo-safety check for ``state``.
 
     Returns the state unchanged when it is a valid opaque nonce
-    (16-512 chars, safe character set). Returns ``None`` when
-    the state is missing, too short, too long, or contains
-    characters that could break the redirect URL or the audit
-    log (whitespace, control chars, shell metacharacters).
+    (``min_length``..512 chars, safe character set; the floor defaults
+    to ``_MIN_STATE_LEN``). Returns ``None`` when the state is missing,
+    too short, too long, or contains characters that could break the
+    redirect URL or the audit log (whitespace, control chars, shell
+    metacharacters).
 
     The function never raises. Callers echo the return value
     (``None`` simply omits the parameter) and — for a PRESENT
@@ -164,6 +170,9 @@ def _validate_state(state: Optional[str]) -> Optional[str]:
     RECOMMENDED, not required).
     """
     if not state:
+        return None
+    floor = _MIN_STATE_LEN if min_length is None else min_length
+    if len(state) < floor or len(state) > _MAX_STATE_LEN:
         return None
     if not _STATE_OK.match(state):
         return None
@@ -194,7 +203,7 @@ def _oauth_error_redirect(
     """
     # Defense in depth: never echo a tainted state even if a caller
     # passes one raw — the redirect URL is a reflection sink.
-    state = _validate_state(state)
+    state = _validate_state(state, get_settings().oauth2_state_min_length)
     return RedirectResponse(
         url=_build_oauth_redirect(
             redirect_uri,

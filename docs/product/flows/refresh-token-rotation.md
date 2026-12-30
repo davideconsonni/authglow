@@ -102,7 +102,8 @@ rotated; revocation through `/oauth2/revoke` or logout breaks the chain.
 | RFC 6749 §6 | **Conformant** (includes rotation, which is recommended, not required). |
 | Issuance | Refresh token only when `offline_access` is granted (OIDC Core §11). |
 | Automatic rotation | Always on. Every refresh issues a new refresh token (fresh full `REFRESH_TOKEN_EXPIRE_DAYS` lifetime, default 7 days) and invalidates the previous one. |
-| Reuse detection | **Custom, stricter than the standard**: a reused refresh token revokes the entire token family (`401 invalid_grant`, description `Token reuse detected - all tokens in family revoked`) and logs `refresh_token_reuse_detected` (RFC 9700 BCP recommends this). |
+| Reuse detection | **Custom, stricter than the standard**: a reused refresh token revokes the entire token family (`400 invalid_grant`, description `Token reuse detected - all tokens in family revoked`) and logs `refresh_token_reuse_detected` (RFC 9700 BCP recommends this). Invalid/expired/client-mismatched refresh tokens also return `400 invalid_grant` (RFC 6749 §5.2). |
+| Token response headers | Every `/oauth2/token` response (success and error) carries `Cache-Control: no-store` and `Pragma: no-cache` (RFC 6749 §5.1). |
 | Client binding | The token must be presented by its owning client, authenticated with its registered method; the client must allow the `refresh_token` grant. |
 | Storage | Only `token_lookup` (HMAC-SHA256 with `SECRET_KEY`) and `token_hash` (bcrypt) are persisted; the plaintext token never reaches disk. |
 | Cookie fallback | The refresh token may arrive via httpOnly cookie (front-end first-party flow). |

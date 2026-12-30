@@ -229,6 +229,11 @@ class Settings(BaseSettings):
     oauth2_first_party_redirect_uri: str = "http://localhost:5173/auth/callback"
     oauth2_reject_unknown_scopes: bool = False
     enforce_pkce: bool = True
+    # Minimum length accepted for the OAuth2 ``state`` parameter
+    # (VAPT-044 / RFC 6819 §4.4.1.8 hardening). Default 16 chars; lower it
+    # only for interoperability testing (e.g. the OpenID conformance
+    # suite sends 10-char states by default).
+    oauth2_state_min_length: int = Field(default=16, ge=8, le=512)
     blacklist_backend: str = "persistent"
 
     # Device Authorization Grant (RFC 8628)

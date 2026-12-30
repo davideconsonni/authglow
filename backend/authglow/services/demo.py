@@ -80,6 +80,33 @@ async def seed_demo_user(
     password = secrets.token_urlsafe(16)
     hashed_password = await hash_password_async(password)
 
+    # Complete OIDC Core §5.1 standard-claims profile for the demo account so
+    # every scope (profile/email/phone/address) yields ready-to-use claims.
+    demo_profile = {
+        "first_name": "Demo",
+        "last_name": "Admin",
+        "middle_name": "Test",
+        "nickname": "demo",
+        "profile_url": "https://authglow.example.com/users/demo",
+        "avatar_url": "https://authglow.example.com/avatar/demo.png",
+        "website": "https://authglow.example.com/",
+        "gender": "unspecified",
+        "birthdate": "1990-01-01",
+        "zoneinfo": "UTC",
+        "locale": "en-US",
+        "phone": "+15555550100",
+        "phone_verified": True,
+        "email_verified": True,
+        "address": {
+            "formatted": "123 Demo Street, Demo City, DE 10001, US",
+            "street_address": "123 Demo Street",
+            "locality": "Demo City",
+            "region": "DE",
+            "postal_code": "10001",
+            "country": "US",
+        },
+    }
+
     existing = await service.get_user_by_email(settings.demo_user_email)
     if existing is not None:
         # The demo admin is the bootstrap account: it must never be left
@@ -98,6 +125,10 @@ async def seed_demo_user(
             existing.failed_login_count = 0
             existing.locked_until = None
             changed = True
+        for field, value in demo_profile.items():
+            if not getattr(existing, field, None):
+                setattr(existing, field, value)
+                changed = True
         if changed:
             await service.update_user(existing)
 
@@ -108,15 +139,13 @@ async def seed_demo_user(
         demo_user = User(
             email=settings.demo_user_email,
             hashed_password=hashed_password,
-            first_name="Demo",
-            last_name="Admin",
             # OAuth scopes stay OAuth-only (D4). Admin authority comes
             # from the Administrator role assigned right below.
             scopes=["read", "write"],
             is_active=True,
-            email_verified=True,
             is_invited=False,
             is_bootstrap=True,
+            **demo_profile,
         )
         await service.create_user(demo_user)
 

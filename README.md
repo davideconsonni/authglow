@@ -384,6 +384,7 @@ npm run test:e2e  # Playwright end-to-end tests
 - [Quick setup](docs/product/getting-started/quick-setup.md) - local and deployed setup walkthrough
 - [OAuth2/OIDC flows](docs/product/flows/README.md) - per-flow guides
 - [Feature catalog](docs/product/reference/features.md) - complete feature and endpoint catalog
+- [Conformance report](CONFORMANCE.md) - OIDF Basic OP self-test results (not official certification)
 - [Deployment architecture](docs/internals/architecture/deployment.md) - containers, scaling, caching, demo sandbox
 - [CIE integration](docs/product/guides/federation/cie.md) - Italian Electronic Identity Card
 - [Google OIDC integration](docs/product/guides/federation/google.md) - Google sign-in
