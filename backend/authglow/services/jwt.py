@@ -575,7 +575,6 @@ class JWTService:
             "exp": int(expire.timestamp()),
             "iat": int(iat.timestamp()),
             "sid": self.session_sid(user_id, client_id, auth_time),
-            "token_version": "3.0-fix-timestamp",
         }
         if nonce:
             id_token_data["nonce"] = nonce

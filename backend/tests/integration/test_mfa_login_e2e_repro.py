@@ -153,7 +153,8 @@ class TestMFALoginEndToEnd:
         fresh = asyncio.run(storage.get_user(user.id))
         assert fresh.mfa_enabled is True and fresh.mfa_verified is True
 
-        # 5. Fresh login → must hit the MFA gate.
+        # 5. Fresh login (new browser session) must hit the MFA gate.
+        client.cookies.clear()
         r = client.post(
             "/api/oauth2/authorize", data=_authorize_data(test_settings, email, password)
         )

@@ -29,7 +29,7 @@ def _auth_cookie(test_settings, user_id="user-1") -> str:
 class TestResponseTypeValidation:
     """A5: response_type is validated server-side with redirects."""
 
-    def _post(self, app, **extra):
+    def _post(self, app, *, omit_response_type: bool = False, **extra):
         client = TestClient(app, follow_redirects=False)
         data = {
             "client_id": "client-abc",
@@ -39,6 +39,8 @@ class TestResponseTypeValidation:
             "code_challenge_method": "S256",
             "state": secrets.token_urlsafe(32),
         }
+        if not omit_response_type:
+            data["response_type"] = "code"
         data.update(extra)
         return client.post("/api/oauth2/authorize", data=data)
 
@@ -51,14 +53,15 @@ class TestResponseTypeValidation:
         # The redirect target must be the validated redirect_uri.
         assert loc.startswith("https://example.com/callback")
 
-    def test_missing_response_type_defaults_to_code(self, test_settings):
-        """An ABSENT response_type defaults to ``code`` (legacy first-party
-        SPA form contract); the request proceeds past the gate."""
+    def test_missing_response_type_is_invalid_request(self, test_settings):
+        """OIDC Core §3.1.2.1: response_type is REQUIRED; an absent value is
+        ``invalid_request`` (redirect, state echoed)."""
         app, *_ = _build_authorize_app_with_mocks(test_settings)
-        res = self._post(app)
-        assert res.status_code in (200, 400, 401), res.text
-        if res.status_code == 302:
-            assert "unsupported_response_type" not in res.headers["location"]
+        res = self._post(app, omit_response_type=True)
+        assert res.status_code == 302, res.text
+        loc = res.headers["location"]
+        assert "error=invalid_request" in loc
+        assert "state=" in loc
 
     def test_hybrid_response_type_rejected(self, test_settings):
         app, *_ = _build_authorize_app_with_mocks(test_settings)
@@ -102,6 +105,7 @@ class TestPromptNoneConsentGate:
 
         data = {
             "client_id": "client-abc",
+            "response_type": "code",
             "redirect_uri": "https://example.com/callback",
             "scope": "read",
             "code_challenge": "challenge123",
@@ -164,6 +168,7 @@ class TestPromptNoneConsentGate:
 
         res = http_client.post("/api/oauth2/authorize", data={
             "client_id": "client-abc",
+            "response_type": "code",
             "redirect_uri": "https://example.com/callback",
             "scope": "read",
             "code_challenge": "challenge123",

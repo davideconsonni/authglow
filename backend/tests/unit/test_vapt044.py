@@ -86,6 +86,14 @@ class TestVapt044ValidateState:
         # only the part before ``#`` back to the client.
         assert _validate_state("goodstate#goodgood") is None
 
+    def test_configurable_floor_allows_oidf_ten_char_state(self):
+        # OIDF conformance suite sends 10-char states by default; the
+        # configurable floor (OAUTH2_STATE_MIN_LENGTH) lets an operator
+        # lower it for interoperability while keeping the 16 default.
+        state = "abc123def4"
+        assert _validate_state(state, min_length=10) == state
+        assert _validate_state(state) is None
+
     def test_passthrough_does_not_mutate_value(self):
         # Compose-friendly: the validator returns the input
         # unchanged on the happy path (same pattern as

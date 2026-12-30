@@ -115,6 +115,7 @@ def _post_authorize(http_client, email="expired@example.com", password=_OLD_VALU
         data={
             "client_id": "client-abc",
             "redirect_uri": "https://example.com/callback",
+            "response_type": "code",
             "scope": "read",
             "code_challenge": "test-challenge-abc",
             "code_challenge_method": "S256",

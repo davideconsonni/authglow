@@ -321,6 +321,7 @@ def _authorize_form(bundle, **extra) -> dict:
     form = {
         "client_id": bundle["client"].client_id,
         "redirect_uri": "https://example.com/cb",
+        "response_type": "code",
         "scope": "read",
         "code_challenge": "challenge123",
         "code_challenge_method": "S256",
@@ -417,6 +418,7 @@ class TestRFC6749AuthorizationCode:
                 "password": PASSWORD,
                 "client_id": bundle["client"].client_id,
                 "redirect_uri": "https://example.com/cb",
+                "response_type": "code",
                 "scope": "openid read",
                 "code_challenge": challenge,
                 "code_challenge_method": "S256",
@@ -916,7 +918,7 @@ class TestOIDC:
             },
             headers=_basic(bundle["client"].client_id, bundle["secret"]),
         )
-        assert res.status_code == 401, res.text
+        assert res.status_code == 400, res.text
         assert res.json()["error"] == "invalid_grant"
 
     def test_oidc_sid_stable(self, jwt_service, conf_confidential_basic_client):
@@ -1051,6 +1053,7 @@ class TestOIDC:
                 data={
                     "client_id": bundle["client"].client_id,
                     "redirect_uri": "https://example.com/cb",
+                    "response_type": "code",
                     "scope": "openid read offline_access",
                     "state": state,
                     "code_challenge": challenge,
@@ -1097,6 +1100,7 @@ class TestOIDC:
             data={
                 "client_id": bundle["client"].client_id,
                 "redirect_uri": "https://example.com/cb",
+                "response_type": "code",
                 "scope": "openid read",
                 "state": state,
                 "code_challenge": challenge,

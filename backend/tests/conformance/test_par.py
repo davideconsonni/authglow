@@ -340,7 +340,7 @@ class TestOA502JarNotSupported:
         return form
 
     def test_request_object_rejected(self, par_app, test_settings, storage):
-        """OA-502: ``request=`` → 302 invalid_request (not silently ignored)."""
+        """OA-502: ``request=`` → 302 request_not_supported (OIDC Core §3.1.2.6)."""
         bundle = _make_par_client(test_settings, ["openid", "read", "offline_access"])
         _user, email = _make_user(test_settings, storage, ["openid", "read", "offline_access"])
         _verifier, challenge = _pkce_pair()
@@ -354,7 +354,7 @@ class TestOA502JarNotSupported:
             ),
         )
         assert res.status_code == 302, res.text
-        assert "invalid_request" in res.headers["location"], res.headers["location"]
+        assert "request_not_supported" in res.headers["location"], res.headers["location"]
 
     def test_form_post_rejected_query_explicit_passes(self, par_app, test_settings, storage):
         """OA-502: ``form_post`` → 302; explicit ``query`` still completes."""
