@@ -181,11 +181,11 @@ export function DcrFlow() {
             HTTP Basic (<code>client_id:client_secret</code>).
           </p>
           <div className="rounded-xl border border-semantic-warning/30 bg-semantic-warning/5 p-3">
-            <p className="font-mono text-[11px] text-text-secondary break-all" data-testid="dcr-client-id">
+            <p className="font-mono text-xs text-text-secondary break-all" data-testid="dcr-client-id">
               client_id: {clientId}
             </p>
             {clientSecret && (
-              <p className="mt-1 font-mono text-[11px] text-semantic-warning break-all">
+              <p className="mt-1 font-mono text-xs text-semantic-warning break-all">
                 client_secret (shown once): {clientSecret}
               </p>
             )}

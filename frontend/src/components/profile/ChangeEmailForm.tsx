@@ -44,16 +44,36 @@ export function ChangeEmailForm() {
         <Mail size={20} className="text-brand-cool" />
         <h3 className="text-sm font-semibold text-text-primary">Change Email</h3>
       </div>
-      {success && <div className="rounded-xl bg-semantic-success/10 px-4 py-2 text-xs text-semantic-success">Verification email sent to new address</div>}
-      {error && <div className="rounded-xl bg-semantic-error/10 px-4 py-2 text-xs text-semantic-error">{error}</div>}
+      {success && <div role="status" className="rounded-xl bg-semantic-success/10 px-4 py-2 text-xs text-semantic-success">Verification email sent to new address</div>}
+      {error && <div role="alert" className="rounded-xl bg-semantic-error/10 px-4 py-2 text-xs text-semantic-error">{error}</div>}
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
         <input type="hidden" autoComplete="username" value={user?.email ?? ''} />
-        <input {...register('new_email')} type="email" autoComplete="email" placeholder="New email address" className="w-full rounded-xl border border-surface-2 bg-surface-1 px-4 py-2.5 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none focus:ring-2 focus:ring-brand-accent/20" />
-        {errors.new_email && <p className="text-xs text-semantic-error">{errors.new_email.message}</p>}
-        <input type="password" autoComplete="current-password" {...register('password')} placeholder="Confirm with password" className="w-full rounded-xl border border-surface-2 bg-surface-1 px-4 py-2.5 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none focus:ring-2 focus:ring-brand-accent/20" />
-        {errors.password && <p className="text-xs text-semantic-error">{errors.password.message}</p>}
-        <button type="submit" disabled={isSubmitting} className="btn-cta flex items-center gap-2 rounded-xl bg-gradient-cta px-4 py-2 text-sm font-semibold text-white shadow-glow-accent transition-all hover:scale-[1.02] active:scale-[0.98]">
-          {isSubmitting ? <Loader2 size={16} className="animate-spin" /> : null}
+        <div>
+          <label htmlFor="change-email-new" className="mb-1 block text-xs font-medium text-text-secondary">New email address</label>
+          <input
+            id="change-email-new"
+            {...register('new_email')}
+            type="email"
+            autoComplete="email"
+            placeholder="New email address"
+            className="w-full rounded-xl border border-border-control bg-surface-1 px-4 py-2.5 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent"
+          />
+          {errors.new_email && <p className="mt-1 text-xs text-semantic-error">{errors.new_email.message}</p>}
+        </div>
+        <div>
+          <label htmlFor="change-email-password" className="mb-1 block text-xs font-medium text-text-secondary">Current password</label>
+          <input
+            id="change-email-password"
+            type="password"
+            autoComplete="current-password"
+            {...register('password')}
+            placeholder="Confirm with password"
+            className="w-full rounded-xl border border-border-control bg-surface-1 px-4 py-2.5 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent"
+          />
+          {errors.password && <p className="mt-1 text-xs text-semantic-error">{errors.password.message}</p>}
+        </div>
+        <button type="submit" disabled={isSubmitting} className="btn-cta flex min-h-11 items-center gap-2 rounded-xl bg-gradient-cta px-4 py-2 text-sm font-semibold text-white shadow-glow-accent transition-all hover:scale-[1.02] active:scale-[0.98]">
+          {isSubmitting ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
           Change email
         </button>
       </form>

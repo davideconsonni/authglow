@@ -70,25 +70,25 @@ export function ResponsePanel({
               <button
                 onClick={() => setTab('raw')}
                 className={cn(
-                  'flex items-center gap-1 rounded-l-lg px-2 py-0.5 text-[10px] font-medium transition-colors',
+                  'flex min-h-8 items-center gap-1 rounded-l-lg px-2.5 py-1 text-xs font-medium transition-colors',
                   tab === 'raw'
                     ? 'bg-surface-2 text-text-primary'
                     : 'text-text-muted hover:text-text-secondary',
                 )}
               >
-                <Braces size={10} />
+                <Braces size={12} aria-hidden="true" />
                 Raw
               </button>
               <button
                 onClick={() => setTab('decoded')}
                 className={cn(
-                  'flex items-center gap-1 rounded-r-lg px-2 py-0.5 text-[10px] font-medium transition-colors',
+                  'flex min-h-8 items-center gap-1 rounded-r-lg px-2.5 py-1 text-xs font-medium transition-colors',
                   tab === 'decoded'
                     ? 'bg-surface-2 text-text-primary'
                     : 'text-text-muted hover:text-text-secondary',
                 )}
               >
-                <FileCode2 size={10} />
+                <FileCode2 size={12} aria-hidden="true" />
                 Decoded
               </button>
             </div>
@@ -97,7 +97,7 @@ export function ResponsePanel({
         {response && (
           <button
             onClick={handleCopy}
-            className="flex items-center gap-1 text-xs text-text-muted hover:text-text-secondary transition-colors"
+            className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs text-text-muted transition-colors hover:bg-surface-2 hover:text-text-secondary"
           >
             {copied ? <Check size={12} className="text-semantic-success" /> : <Copy size={12} />}
             {copied ? 'Copied' : 'Copy'}

@@ -6,6 +6,12 @@
 
 ---
 
+> **Implementation status (current)**
+>
+> The visual identity actually shipped in `frontend/src/styles/globals.css` is the **Ruby Soft-Depth** system: light-default with a warm dark twin, `#DC2626` brand accent in light (`#F45B3C` in dark), IBM Plex Sans as the primary/heading face, 2px focus outlines with 2px offset, 44px minimum touch targets, and an AA-checked muted/control-border token set. The violet/magenta, dark-first, glass-first definitions later in this document are the original concept and are **not implemented**; treat the CSS custom properties in `globals.css` as the source of truth until this document is fully rewritten.
+
+---
+
 # 1. DESIGN PHILOSOPHY
 
 AUTH GLOW is not a generic enterprise application.

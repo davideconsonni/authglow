@@ -90,14 +90,15 @@ export function AdminPasswordResetsPage() {
 
       {/* Revoke by user */}
       <div className="rounded-2xl border border-surface-2 bg-surface-1 p-5">
-        <h3 className="text-sm font-semibold text-text-primary mb-3">Revoke All Tokens for a User</h3>
+        <h2 className="text-sm font-semibold text-text-primary mb-3">Revoke All Tokens for a User</h2>
         <p className="text-xs text-text-muted mb-3">If a user reports a compromised reset link, revoke all their active tokens immediately.</p>
         <div className="flex gap-3">
           <input
             value={revokeEmail}
             onChange={e => setRevokeEmail(e.target.value)}
             placeholder="user@example.com"
-            className="flex-1 rounded-xl border border-surface-2 bg-surface-1 px-4 py-2.5 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none"
+            aria-label="User email"
+            className="flex-1 rounded-xl border border-border-control bg-surface-1 px-4 py-2.5 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent"
           />
                   <button onClick={handleRevokeForUser} disabled={!revokeEmail.trim()} className="btn-cta flex items-center gap-2 rounded-xl bg-gradient-cta px-5 py-2.5 text-sm font-semibold text-white shadow-glow-accent">
             <Ban size={14} /> Revoke
@@ -111,7 +112,7 @@ export function AdminPasswordResetsPage() {
       ) : tokens.length === 0 ? (
         <div className="rounded-2xl border border-surface-2 bg-surface-1 py-12 text-center">
           <KeyRound className="mx-auto h-8 w-8 text-text-muted" />
-          <h3 className="mt-3 text-sm font-semibold text-text-primary">No password reset requests</h3>
+          <h2 className="mt-3 text-sm font-semibold text-text-primary">No password reset requests</h2>
           <p className="mt-1 text-xs text-text-muted">Reset tokens will appear here when users request password resets.</p>
         </div>
       ) : (

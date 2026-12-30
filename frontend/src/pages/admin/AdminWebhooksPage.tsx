@@ -220,7 +220,7 @@ export function AdminWebhooksPage() {
       ) : !webhooks || webhooks.length === 0 ? (
         <div className="rounded-2xl border border-surface-2 bg-surface-1 p-12 text-center">
           <WebhookIcon className="mx-auto h-8 w-8 text-text-muted" />
-          <h3 className="mt-3 text-sm font-semibold text-text-primary">No webhooks yet</h3>
+          <h2 className="mt-3 text-sm font-semibold text-text-primary">No webhooks yet</h2>
           <p className="mt-1 text-xs text-text-muted">Register an endpoint to start receiving signed events.</p>
         </div>
       ) : (

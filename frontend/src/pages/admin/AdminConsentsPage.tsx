@@ -52,7 +52,8 @@ export function AdminConsentsPage() {
             value={search}
             onChange={e => setSearch(e.target.value)}
             placeholder="Filter by user email..."
-            className="w-full rounded-xl border border-surface-2 bg-surface-1 py-2.5 pl-10 pr-4 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none"
+            aria-label="Filter consents by user email"
+            className="w-full rounded-xl border border-border-control bg-surface-1 py-2.5 pl-10 pr-4 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent"
           />
         </div>
       </div>
@@ -94,8 +95,8 @@ export function AdminConsentsPage() {
                   <td className="hidden md:table-cell px-6 py-3 text-sm text-text-muted">{formatDateTime(c.granted_at)}</td>
                   <td className="px-6 py-3">
                     {!c.revoked && (
-                      <button onClick={() => setRevokeId(c.consent_id)} className="text-text-muted hover:text-semantic-error" title="Revoke consent">
-                        <Ban size={14} />
+                      <button onClick={() => setRevokeId(c.consent_id)} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-2 hover:text-semantic-error" title="Revoke consent" aria-label="Revoke consent">
+                        <Ban size={16} aria-hidden="true" />
                       </button>
                     )}
                   </td>

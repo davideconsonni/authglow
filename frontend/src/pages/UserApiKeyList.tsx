@@ -127,7 +127,7 @@ export function UserApiKeyList({ keys, onEdit, onRevoke, onRestore, onRotate, on
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <p className="text-sm font-semibold text-text-primary truncate">{k.name}</p>
-                  <span className={`shrink-0 rounded-lg px-2 py-0.5 text-[10px] font-medium ${k.is_active ? 'bg-semantic-success/10 text-semantic-success' : 'bg-semantic-warning/10 text-semantic-warning'}`}>
+                  <span className={`shrink-0 rounded-lg px-2 py-0.5 text-xs font-medium ${k.is_active ? 'bg-semantic-success/10 text-semantic-success' : 'bg-semantic-warning/10 text-semantic-warning'}`}>
                     {k.is_active ? 'Active' : 'Inactive'}
                   </span>
                 </div>
@@ -136,7 +136,7 @@ export function UserApiKeyList({ keys, onEdit, onRevoke, onRestore, onRotate, on
                     {k.description}
                   </p>
                 )}
-                <code className="mt-1 inline-block text-[10px] font-mono text-text-muted">{k.key_prefix || '-'}</code>
+                <code className="mt-1 inline-block text-xs font-mono text-text-muted">{k.key_prefix || '-'}</code>
               </div>
               <div className="shrink-0 flex gap-1">
                 <button
@@ -172,10 +172,10 @@ export function UserApiKeyList({ keys, onEdit, onRevoke, onRestore, onRotate, on
             </div>
             <div className="flex flex-wrap gap-1.5">
               {k.scopes.map((s) => (
-                <span key={s} className="rounded-lg bg-surface-2 px-2 py-0.5 text-[10px] text-text-secondary">{s}</span>
+                <span key={s} className="rounded-lg bg-surface-2 px-2 py-0.5 text-xs text-text-secondary">{s}</span>
               ))}
             </div>
-            <div className="flex items-center gap-4 text-[11px] text-text-muted">
+            <div className="flex items-center gap-4 text-xs text-text-muted">
               {k.allowed_ips && k.allowed_ips.length > 0 && (
                 <span className="text-brand-accent" title={k.allowed_ips.join(', ')}>
                   {k.allowed_ips[0]}{k.allowed_ips.length > 1 ? ` +${k.allowed_ips.length - 1}` : ''}

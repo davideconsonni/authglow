@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import { FederationLoginButtons } from './FederationLoginButtons'
 import { API_URL } from '../../lib/constants'
 
@@ -62,10 +62,10 @@ describe('FederationLoginButtons', () => {
     expect(href).toContain('oidc_nonce=nonce')
   })
 
-  it('stays empty when the providers request fails', async () => {
+  it('shows a retry fallback when the providers request fails', async () => {
     mockApi.get.mockRejectedValueOnce(new Error('no federation'))
-    const { container } = render(<FederationLoginButtons />)
-    await waitFor(() => expect(mockApi.get).toHaveBeenCalled())
-    expect(container).toBeEmptyDOMElement()
+    render(<FederationLoginButtons />)
+    expect(await screen.findByText('Other sign-in providers could not be loaded.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
   })
 })

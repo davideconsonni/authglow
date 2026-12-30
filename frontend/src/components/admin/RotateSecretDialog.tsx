@@ -193,7 +193,7 @@ export function RotateSecretDialog({
               >
                 {challenge.word}
               </code>
-              <p className="text-[11px] text-text-muted">
+              <p className="text-xs text-text-muted">
                 Select and copy, then paste it into the field below to confirm.
               </p>
             </div>

@@ -29,15 +29,37 @@ interface FederationLoginButtonsProps {
 
 export function FederationLoginButtons({ oauth2Context, context }: FederationLoginButtonsProps) {
   const [providers, setProviders] = useState<FedProvider[]>([])
+  const [failed, setFailed] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
     let cancelled = false
     const params = context ? `?context=${context}` : ''
+    setFailed(false)
     api.get<FedProvider[]>(`/api/federation/providers${params}`)
-      .then((data) => { if (!cancelled) setProviders(data) })
-      .catch(() => { /* federation not available */ })
+      .then((data) => {
+        if (!cancelled) setProviders(Array.isArray(data) ? data : [])
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true)
+      })
     return () => { cancelled = true }
-  }, [context])
+  }, [context, reloadKey])
+
+  if (failed) {
+    return (
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-surface-2 px-3 py-2 text-xs text-text-secondary">
+        <span>Other sign-in providers could not be loaded.</span>
+        <button
+          type="button"
+          onClick={() => setReloadKey((value) => value + 1)}
+          className="inline-flex min-h-11 items-center rounded-lg px-2 font-medium text-brand-accent underline-offset-4 hover:underline"
+        >
+          Try again
+        </button>
+      </div>
+    )
+  }
 
   if (providers.length === 0) return null
 
@@ -59,10 +81,10 @@ export function FederationLoginButtons({ oauth2Context, context }: FederationLog
 
   return (
     <div className="mt-6">
-      <div className="flex items-center gap-3 mb-4">
-        <span className="flex-1 h-px bg-surface-2" />
-        <span className="text-xs text-text-muted whitespace-nowrap">or continue with</span>
-        <span className="flex-1 h-px bg-surface-2" />
+      <div className="mb-4 flex items-center gap-3">
+        <span className="h-px flex-1 bg-surface-2" />
+        <span className="whitespace-nowrap text-xs text-text-secondary">or continue with</span>
+        <span className="h-px flex-1 bg-surface-2" />
       </div>
       <div className="space-y-2">
         {providers.map((p) => (
@@ -70,12 +92,12 @@ export function FederationLoginButtons({ oauth2Context, context }: FederationLog
             key={p.id}
             href={buildLoginUrl(p.id)}
             data-testid={`fed-provider-${p.id}`}
-            className="flex items-center justify-center gap-2 w-full rounded-xl border border-surface-2 bg-surface-1 px-4 py-2.5 text-sm font-medium text-text-secondary hover:bg-surface-2 hover:text-text-primary hover:border-surface-3 transition-colors"
+            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-border-control bg-surface-1 px-4 py-2.5 text-sm font-medium text-text-secondary transition-colors hover:border-brand-accent/50 hover:bg-surface-2 hover:text-text-primary"
           >
             {p.icon_uri ? (
               <img src={p.icon_uri} alt="" className="h-[18px] w-[18px] rounded object-contain" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }} />
             ) : (
-              <Shield size={16} />
+              <Shield size={16} aria-hidden="true" />
             )}
             {p.label}
           </a>

@@ -51,7 +51,7 @@ beforeEach(() => {
 describe('PasskeyLoginButton', () => {
   it('shows the email field when none is saved and signs in', async () => {
     render(<PasskeyLoginButton />)
-    const email = screen.getByLabelText('Email for passkey login')
+    const email = screen.getByLabelText('Email for passkey')
     fireEvent.change(email, { target: { value: 'user@example.com' } })
     fireEvent.click(screen.getByText('Sign in with Passkey'))
     await waitFor(() => expect(mockAuthState.setAuthenticated).toHaveBeenCalledWith(true))
@@ -68,7 +68,7 @@ describe('PasskeyLoginButton', () => {
   it('hides the email field when an email is saved', async () => {
     mockLoginStorage.saved = 'saved@example.com'
     render(<PasskeyLoginButton />)
-    expect(screen.queryByLabelText('Email for passkey login')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Email for passkey')).not.toBeInTheDocument()
     fireEvent.click(screen.getByText('Sign in with Passkey'))
     await waitFor(() =>
       expect(mockApi.post).toHaveBeenCalledWith('/api/passkey/auth/begin', {
@@ -80,20 +80,30 @@ describe('PasskeyLoginButton', () => {
   it('maps a "name" error to a friendly message', async () => {
     mockWebauthn.startAuthentication.mockRejectedValueOnce(new Error('Unknown device name'))
     render(<PasskeyLoginButton />)
-    fireEvent.change(screen.getByLabelText('Email for passkey login'), {
+    fireEvent.change(screen.getByLabelText('Email for passkey'), {
       target: { value: 'user@example.com' },
     })
     fireEvent.click(screen.getByText('Sign in with Passkey'))
-    await screen.findByText('No passkey found for this device.')
+    await screen.findByText('No passkey found for this device. Try another sign-in method.')
   })
 
-  it('shows other errors verbatim', async () => {
+  it('maps unexpected errors to a friendly message and keeps the email field visible', async () => {
     mockWebauthn.startAuthentication.mockRejectedValueOnce(new Error('network down'))
     render(<PasskeyLoginButton />)
-    fireEvent.change(screen.getByLabelText('Email for passkey login'), {
+    fireEvent.change(screen.getByLabelText('Email for passkey'), {
       target: { value: 'user@example.com' },
     })
     fireEvent.click(screen.getByText('Sign in with Passkey'))
-    await screen.findByText('network down')
+    await screen.findByText("We couldn't reach the server. Check your connection and try again.")
+    expect(screen.getByLabelText('Email for passkey')).toHaveValue('user@example.com')
+    expect(mockLoginStorage.saveEmail).not.toHaveBeenCalled()
+  })
+
+  it('validates the email inline and keeps the button enabled when empty', async () => {
+    render(<PasskeyLoginButton />)
+    fireEvent.click(screen.getByText('Sign in with Passkey'))
+    await screen.findByText('Enter your email to find your registered passkey.')
+    expect(screen.getByLabelText('Email for passkey')).toHaveAttribute('aria-invalid', 'true')
+    expect(mockApi.post).not.toHaveBeenCalled()
   })
 })

@@ -275,10 +275,8 @@ export function AdminApiKeysPage() {
         <Loader size="md" className="py-8" />
       ) : !keys || keys.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-surface-2 bg-surface-1 py-16 text-center">
-          <div className="rounded-2xl bg-surface-2 p-4">
-            <Key className="h-8 w-8 text-text-muted" />
-          </div>
-          <h3 className="mt-4 text-lg font-semibold text-text-primary">No API keys</h3>
+          <Key className="h-8 w-8 text-text-muted" aria-hidden="true" />
+          <h2 className="mt-4 text-lg font-semibold text-text-primary">No API keys</h2>
           <p className="mt-2 max-w-sm text-sm text-text-muted">
             {search
               ? 'No keys match your filter. Try different keywords.'

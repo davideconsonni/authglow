@@ -85,7 +85,7 @@ export function IntrospectionFlow() {
           </p>
           <div>
             <label className="block mb-1 text-xs font-medium text-text-muted">Token *</label>
-            <textarea value={localToken} onChange={(e) => setLocalToken(e.target.value)} placeholder="eyJhbGciOiJSUzI1NiIs..." data-testid="introspect-token-input" rows={4} className="w-full rounded-xl border border-surface-2 bg-surface-1 p-3 font-mono text-xs text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none resize-y" />
+            <textarea aria-label="Token" value={localToken} onChange={(e) => setLocalToken(e.target.value)} placeholder="eyJhbGciOiJSUzI1NiIs..." data-testid="introspect-token-input" rows={4} className="w-full rounded-xl border border-surface-2 bg-surface-1 p-3 font-mono text-xs text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none resize-y" />
           </div>
           <div>
             <label className="block mb-1 text-xs font-medium text-text-muted">Token Type Hint</label>
@@ -107,15 +107,15 @@ export function IntrospectionFlow() {
               {showDecoded && (
                 <div className="border-t border-surface-2">
                   <div className="px-3 py-2 border-b border-surface-2">
-                    <p className="text-[11px] font-medium text-text-muted mb-1">JWT</p>
+                    <p className="text-xs font-medium text-text-muted mb-1">JWT</p>
                     <JwtRibbon token={localToken} />
                   </div>
                   <div className="px-3 py-2 border-b border-surface-2">
-                    <p className="text-[11px] font-medium text-text-muted mb-1">Header</p>
+                    <p className="text-xs font-medium text-text-muted mb-1">Header</p>
                     <JsonHighlight json={JSON.stringify(decodedClaims.header, null, 2)} maxHeight="max-h-[160px]" />
                   </div>
                   <div className="px-3 py-2">
-                    <p className="text-[11px] font-medium text-text-muted mb-1">Payload</p>
+                    <p className="text-xs font-medium text-text-muted mb-1">Payload</p>
                     <JsonHighlight json={JSON.stringify(decodedClaims.payload, null, 2)} maxHeight="max-h-[240px]" />
                   </div>
                 </div>
@@ -134,11 +134,11 @@ export function IntrospectionFlow() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block mb-1 text-xs font-medium text-text-muted">Client ID</label>
-              <input value={localClientId} onChange={(e) => setLocalClientId(e.target.value)} placeholder="client_id" className="w-full rounded-xl border border-surface-2 bg-surface-1 py-2.5 px-3 font-mono text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none" />
+              <input aria-label="Client ID" value={localClientId} onChange={(e) => setLocalClientId(e.target.value)} placeholder="client_id" className="w-full rounded-xl border border-surface-2 bg-surface-1 py-2.5 px-3 font-mono text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none" />
             </div>
             <div>
               <label className="block mb-1 text-xs font-medium text-text-muted">Client Secret</label>
-              <input value={localClientSecret} onChange={(e) => setLocalClientSecret(e.target.value)} type="password" autoComplete="off" placeholder="secret" className="w-full rounded-xl border border-surface-2 bg-surface-1 py-2.5 px-3 font-mono text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none" />
+              <input aria-label="Client Secret" value={localClientSecret} onChange={(e) => setLocalClientSecret(e.target.value)} type="password" autoComplete="off" placeholder="secret" className="w-full rounded-xl border border-surface-2 bg-surface-1 py-2.5 px-3 font-mono text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none" />
             </div>
           </div>
             <button onClick={handleIntrospect} disabled={loading} data-testid="introspect-btn" className="btn-cta flex items-center gap-2 rounded-xl bg-gradient-cta px-4 py-2 text-sm font-semibold text-white shadow-glow-accent hover:scale-[1.02]">

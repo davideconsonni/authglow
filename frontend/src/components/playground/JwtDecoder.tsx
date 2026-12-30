@@ -53,7 +53,7 @@ export function JwtDecoder({ response }: { response: string }) {
         }
         return (
           <div key={t.label} className="space-y-1">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">{t.label}</p>
+            <p className="text-xs font-semibold uppercase tracking-wider text-text-muted">{t.label}</p>
             <JsonHighlight json={JSON.stringify(payload, null, 2)} maxHeight="max-h-[400px]" />
           </div>
         )

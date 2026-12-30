@@ -43,20 +43,20 @@ export function ClientSnippetsList({ clientId, clientSecret, secretKnown, startC
               <ChevronDown size={14} className="ml-auto text-text-muted group-open:rotate-180 transition-transform" />
             </summary>
             <div className="p-3 border-t border-surface-2 bg-surface-2">
-              <pre className="overflow-x-auto text-[11px] font-mono text-text-primary">
+              <pre className="overflow-x-auto text-xs font-mono text-text-primary">
                 <code>{getCodeSnippet(fw.id, { client_id: clientId, client_secret: clientSecret })}</code>
               </pre>
               <div className="mt-2 flex gap-2">
                 <CopyButton
                   text={getCodeSnippet(fw.id, { client_id: clientId, client_secret: clientSecret })}
                   label="Copy"
-                  className="text-[11px]"
+                  className="text-xs"
                 />
                 <a
                   href={getDocUrl(fw.id)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center gap-1 text-[11px] text-brand-accent hover:underline"
+                  className="flex items-center gap-1 text-xs text-brand-accent hover:underline"
                 >
                   <ExternalLink size={12} /> Docs
                 </a>

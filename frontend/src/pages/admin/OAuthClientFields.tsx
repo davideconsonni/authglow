@@ -12,7 +12,7 @@ export function ColorField(props: {
   const { label, value, swatchFallback, placeholder, onChange } = props
   return (
     <div>
-      <label className="mb-1.5 block text-[11px] font-medium text-text-muted">{label}</label>
+      <label className="mb-1.5 block text-xs font-medium text-text-muted">{label}</label>
       <div className="flex gap-2">
         <input
           type="color"
@@ -66,13 +66,13 @@ export function IdentityFields({ name, setName, description, setDescription, for
   return (
     <div className="space-y-4">
       <div>
-        <label className="mb-1 block text-[11px] font-medium text-text-secondary">Application name <span className="text-semantic-error">*</span></label>
+        <label className="mb-1 block text-xs font-medium text-text-secondary">Application name <span className="text-semantic-error">*</span></label>
         <TextInput value={name} onChange={v => { setName(v); setFormErrors({...formErrors, name: ''}) }} placeholder="My Application" data-testid="client-name-input" autoFocus />
         {formErrors.name && <FieldError id="client-name-error">{formErrors.name}</FieldError>}
       </div>
 
       <div>
-        <label className="mb-1 block text-[11px] font-medium text-text-secondary">Description</label>
+        <label className="mb-1 block text-xs font-medium text-text-secondary">Description</label>
         <textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="What does this client do?" rows={2} className="w-full rounded-xl border border-surface-2 bg-surface-1 px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none focus:ring-2 focus:ring-brand-accent/20 resize-y" />
       </div>
     </div>
@@ -88,7 +88,7 @@ export interface GrantTypesFieldProps {
 export function GrantTypesField({ grantTypes, toggleGrantType, error }: GrantTypesFieldProps) {
   return (
     <div>
-      <label className="mb-1.5 block text-[11px] font-medium text-text-secondary">Grant types <span className="text-semantic-error">*</span></label>
+      <label className="mb-1.5 block text-xs font-medium text-text-secondary">Grant types <span className="text-semantic-error">*</span></label>
       <div className="space-y-1">
         {ALL_GRANT_TYPES.map(g => (
           <label key={g.id} className={cn(

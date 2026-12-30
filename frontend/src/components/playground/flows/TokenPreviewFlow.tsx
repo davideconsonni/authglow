@@ -151,7 +151,7 @@ export function TokenPreviewFlow() {
                 {tokenKind === 'client' && <Check size={12} />}
               </div>
               <span className="text-xs font-semibold">OAuth Client</span>
-              <span className="text-[10px] text-text-muted">Saved policy REPLACES the default first-party rules.</span>
+              <span className="text-xs text-text-muted">Saved policy REPLACES the default first-party rules.</span>
             </button>
             <button
               onClick={() => handleSelectKind('api_key')}
@@ -168,7 +168,7 @@ export function TokenPreviewFlow() {
                 {tokenKind === 'api_key' && <Check size={12} />}
               </div>
               <span className="text-xs font-semibold">API Key</span>
-              <span className="text-[10px] text-text-muted">Saved policy MERGES with the default first-party rules.</span>
+              <span className="text-xs text-text-muted">Saved policy MERGES with the default first-party rules.</span>
             </button>
           </div>
 
@@ -207,7 +207,7 @@ export function TokenPreviewFlow() {
                           <span className="text-sm font-semibold text-text-primary">{displayName}</span>
                           {active && <Check size={14} className="text-brand-accent" />}
                         </div>
-                        <code className="text-[10px] font-mono text-text-muted">{c.client_id}</code>
+                        <code className="text-xs font-mono text-text-muted">{c.client_id}</code>
                       </button>
                     )
                   })}
@@ -249,9 +249,9 @@ export function TokenPreviewFlow() {
                           <span className="text-sm font-semibold text-text-primary">{k.name}</span>
                           {active && <Check size={14} className="text-brand-accent" />}
                         </div>
-                        <code className="text-[10px] font-mono text-text-muted">{k.key_prefix}</code>
+                        <code className="text-xs font-mono text-text-muted">{k.key_prefix}</code>
                         {k.tier && (
-                          <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[10px] font-mono text-text-secondary">
+                          <span className="rounded bg-surface-2 px-1.5 py-0.5 text-xs font-mono text-text-secondary">
                             tier: {k.tier}
                           </span>
                         )}
@@ -269,18 +269,18 @@ export function TokenPreviewFlow() {
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-[11px] font-semibold text-text-primary">
+              <p className="text-xs font-semibold text-text-primary">
                 {tokenKind === 'client'
                   ? (selectedClient?.client_name || selectedClient?.name || selectedClientId)
                   : (selectedKey?.name || selectedKeyId)}
               </p>
-              <p className="text-[10px] font-mono text-text-muted">
+              <p className="text-xs font-mono text-text-muted">
                 {tokenKind === 'client' ? selectedClientId : selectedKeyId}
               </p>
             </div>
             <button
               onClick={handleReset}
-              className="text-[10px] text-text-muted hover:text-text-secondary"
+              className="text-xs text-text-muted hover:text-text-secondary"
             >
               ← Pick a different token
             </button>
@@ -288,11 +288,11 @@ export function TokenPreviewFlow() {
 
           {/* Scopes input */}
           <div>
-            <label className="mb-1 block text-[10px] font-semibold text-text-muted uppercase">
+            <label className="mb-1 block text-xs font-semibold text-text-muted uppercase">
               Scopes
             </label>
             <ScopePicker value={scopesText} onChange={setScopesText} placeholder="Add custom scope" testId="preview-scopes" />
-            <p className="mt-1 text-[10px] text-text-muted">
+            <p className="mt-1 text-xs text-text-muted">
               Claims gated by a <code className="font-mono">required_scope</code> are only emitted when the matching scope is present.
             </p>
           </div>
@@ -301,20 +301,20 @@ export function TokenPreviewFlow() {
           {policy && (
             <div className="flex flex-wrap items-center gap-2">
               {policy.is_custom ? (
-                <span className="inline-flex items-center gap-1 rounded-lg bg-semantic-info/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-semantic-info">
+                <span className="inline-flex items-center gap-1 rounded-lg bg-semantic-info/10 px-2 py-0.5 text-xs font-semibold uppercase tracking-wider text-semantic-info">
                   <Sparkles size={10} /> Custom policy
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 rounded-lg bg-surface-2 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-text-muted">
+                <span className="inline-flex items-center gap-1 rounded-lg bg-surface-2 px-2 py-0.5 text-xs font-semibold uppercase tracking-wider text-text-muted">
                   Default rules
                 </span>
               )}
               {tokenKind === 'api_key' && (
-                <span className="inline-flex items-center gap-1 rounded-lg bg-semantic-info/5 px-2 py-0.5 text-[10px] text-semantic-info" data-testid="merge-hint">
+                <span className="inline-flex items-center gap-1 rounded-lg bg-semantic-info/5 px-2 py-0.5 text-xs text-semantic-info" data-testid="merge-hint">
                   merge with default
                 </span>
               )}
-              <span className="text-[10px] text-text-muted">{policy.rules.length} rules</span>
+              <span className="text-xs text-text-muted">{policy.rules.length} rules</span>
             </div>
           )}
 
@@ -328,20 +328,20 @@ export function TokenPreviewFlow() {
 
           {!policyLoading && policy && (
             <div className="rounded-xl border border-surface-2 bg-nested-panel p-3" data-testid="preview-payload-panel">
-              <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-text-muted">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-text-muted">
                 What the access token will carry
               </p>
-              <pre className="max-h-72 overflow-y-auto rounded-lg border border-surface-2 bg-bg-primary p-3 font-mono text-[11px] leading-relaxed text-text-primary">
+              <pre className="max-h-72 overflow-y-auto rounded-lg border border-surface-2 bg-bg-primary p-3 font-mono text-xs leading-relaxed text-text-primary">
                 <code data-testid="preview-payload-json">
                   {JSON.stringify(previewPayload, null, 2)}
                 </code>
               </pre>
               {Object.keys(previewPayload).length === 0 && (
-                <p className="mt-2 text-[10px] text-text-muted">
+                <p className="mt-2 text-xs text-text-muted">
                   No custom claims will be emitted with these scopes. The token carries only the standard JWT claims.
                 </p>
               )}
-              <p className="mt-2 text-[10px] text-text-muted">
+              <p className="mt-2 text-xs text-text-muted">
                 The token also carries the standard JWT claims (iss, sub, aud, exp, iat, jti, scope, email) - managed by the JWT service.
               </p>
             </div>
@@ -353,7 +353,7 @@ export function TokenPreviewFlow() {
           preview with the admin's own claims (so the namespaced
           RBAC role / permission claims have a concrete value). */}
       <div className="border-t border-surface-2 pt-3">
-        <p className="flex items-center gap-1.5 text-[10px] text-text-muted">
+        <p className="flex items-center gap-1.5 text-xs text-text-muted">
           <User size={10} />
           Logged in as <span className="font-mono text-text-secondary">{user?.email ?? '—'}</span>.
           {' '}RBAC role names shown in the preview are placeholder values for the admin role.

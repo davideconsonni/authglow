@@ -45,10 +45,10 @@ export function ForgotPasswordForm() {
     return (
       <div className="space-y-4 text-center">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-semantic-success/10">
-          <Mail className="h-7 w-7 text-semantic-success" />
+          <Mail className="h-7 w-7 text-semantic-success" aria-hidden="true" />
         </div>
-        <h3 className="text-lg font-semibold text-text-primary">Check your email</h3>
-        <p className="text-sm text-text-muted">
+        <h2 className="text-lg font-semibold text-text-primary">Check your email</h2>
+        <p className="text-pretty text-sm text-text-muted">
           If an account with that email exists, we've sent a password reset link. Please check your inbox and spam folder.
         </p>
         {meta.demo_mode && (
@@ -97,9 +97,9 @@ export function BackToLoginLink() {
   return (
     <a
       href="/auth/login"
-      className="inline-flex items-center gap-1.5 text-sm text-text-muted hover:text-text-secondary transition-colors"
+      className="inline-flex min-h-11 items-center gap-1.5 px-2 text-sm font-medium text-brand-accent underline-offset-4 transition-colors hover:text-brand-cool hover:underline"
     >
-      <ArrowLeft size={14} />
+      <ArrowLeft size={14} aria-hidden="true" />
       Back to login
     </a>
   )

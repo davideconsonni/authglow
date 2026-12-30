@@ -86,11 +86,12 @@ export function DeviceAuthNewTool() {
         ) : (
           <>
             <div className="space-y-2">
-              <label className="block text-sm font-medium text-text-primary">Client</label>
+              <label htmlFor="device-auth-client" className="block text-sm font-medium text-text-primary">Client</label>
               <select
+                id="device-auth-client"
                 value={selectedClient}
                 onChange={(e) => { setSelectedClient(e.target.value); setResult(null) }}
-                className="w-full rounded-xl border border-surface-2 bg-surface-2 px-4 py-3 text-sm text-text-primary focus:border-brand-accent focus:outline-none focus:ring-1 focus:ring-brand-accent"
+                className="w-full rounded-xl border border-border-control bg-surface-2 px-4 py-3 text-sm text-text-primary focus:border-brand-accent"
               >
                 <option value="">Select a client...</option>
                 {clients.map((c) => (
@@ -101,13 +102,14 @@ export function DeviceAuthNewTool() {
               </select>
             </div>
             <div className="space-y-2">
-              <label className="block text-sm font-medium text-text-primary">Scope</label>
+              <label htmlFor="device-auth-scope" className="block text-sm font-medium text-text-primary">Scope</label>
               <input
+                id="device-auth-scope"
                 type="text"
                 value={scope}
                 onChange={(e) => setScope(e.target.value)}
                 placeholder="read write profile"
-                className="w-full rounded-xl border border-surface-2 bg-surface-2 px-4 py-3 text-sm text-text-primary placeholder:text-text-muted/50 focus:border-brand-accent focus:outline-none focus:ring-1 focus:ring-brand-accent"
+                className="w-full rounded-xl border border-border-control bg-surface-2 px-4 py-3 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent"
               />
             </div>
             {error && <p className="text-sm text-semantic-error" role="alert">{error}</p>}

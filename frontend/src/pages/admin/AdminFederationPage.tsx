@@ -45,14 +45,15 @@ const emptyForm: FederationProvider = {
 function TextInput(props: { value: string; onChange: (v: string) => void; placeholder?: string; label: string; autoFocus?: boolean; type?: string }) {
   return (
     <div>
-      <label className="mb-1 block text-[11px] font-medium text-text-muted">{props.label}</label>
+      <label className="mb-1 block text-xs font-medium text-text-muted">{props.label}</label>
       <input
         type={props.type || 'text'}
         value={props.value}
         onChange={(e) => props.onChange(e.target.value)}
         placeholder={props.placeholder}
+        aria-label={props.label}
         autoFocus={props.autoFocus}
-        className="w-full rounded-lg border border-surface-2 bg-surface-1 px-3 py-1.5 text-xs text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none"
+        className="w-full rounded-lg border border-border-control bg-surface-1 px-3 py-2.5 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent"
       />
     </div>
   )
@@ -285,7 +286,7 @@ export function AdminFederationPage() {
                 <TextInput label="Client ID *" value={form.client_id} onChange={(v) => setForm({ ...form, client_id: v })} placeholder="your-client-id" />
                 <TextInput label="Client Secret *" type="password" value={clientSecret} onChange={(v) => setClientSecret(v)} placeholder="●●●●●●●●" />
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-text-muted">Scopes</label>
+                  <label className="mb-1 block text-xs font-medium text-text-muted">Scopes</label>
                   <ScopePicker
                     value={rawScopes}
                     onChange={setRawScopes}
@@ -297,17 +298,17 @@ export function AdminFederationPage() {
                   <TextInput label="Logo URI" value={form.logo_uri || ''} onChange={(v) => setForm({ ...form, logo_uri: v })} placeholder="https://example.com/logo.png" />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-text-muted">ACR Values (space-separated URIs)</label>
+                  <label className="mb-1 block text-xs font-medium text-text-muted">ACR Values (space-separated URIs)</label>
                   <input
                     value={rawAuthLevels}
                     onChange={(e) => setRawAuthLevels(e.target.value)}
                     placeholder="https://www.spid.gov.it/SpidL1 https://www.spid.gov.it/SpidL2"
                     className="w-full rounded-lg border border-surface-2 bg-surface-1 px-3 py-1.5 text-xs text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none"
                   />
-                  <p className="mt-0.5 text-[10px] text-text-muted">Standard OIDC acr_values. CIE: https://www.spid.gov.it/SpidL1, L2, L3. Vuoto = non richiesto.</p>
+                  <p className="mt-0.5 text-xs text-text-muted">Standard OIDC acr_values. CIE: https://www.spid.gov.it/SpidL1, L2, L3. Vuoto = non richiesto.</p>
                 </div>
                 <div>
-                  <label className="mb-2 block text-[11px] font-medium text-text-muted">Visible In</label>
+                  <label className="mb-2 block text-xs font-medium text-text-muted">Visible In</label>
                   <div className="flex gap-3">
                     <label className="flex items-center gap-1.5 text-xs text-text-primary cursor-pointer">
                       <input
@@ -346,7 +347,7 @@ export function AdminFederationPage() {
                   </div>
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-text-muted">
+                  <label className="mb-1 block text-xs font-medium text-text-muted">
                     Rate Limit (requests/minute, optional)
                   </label>
                   <input
@@ -363,12 +364,12 @@ export function AdminFederationPage() {
                     placeholder="Default"
                     className="w-40 rounded-lg border border-surface-2 bg-surface-1 px-3 py-1.5 text-xs text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none"
                   />
-                  <p className="mt-0.5 text-[10px] text-text-muted">
+                  <p className="mt-0.5 text-xs text-text-muted">
                     Leave empty for system default limits.
                   </p>
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-text-muted">
+                  <label className="mb-1 block text-xs font-medium text-text-muted">
                     Claims Mapping (IdP claim → AuthGlow field)
                   </label>
                   <textarea
@@ -383,7 +384,7 @@ export function AdminFederationPage() {
 }`}
                     className="w-full rounded-lg border border-surface-2 bg-surface-1 px-3 py-1.5 text-xs text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none font-mono"
                   />
-                  <p className="mt-1 text-[10px] text-text-muted">
+                  <p className="mt-1 text-xs text-text-muted">
                     Map each external IdP claim name (left key) to an AuthGlow user field (right value).
                     Valid AuthGlow fields: <code className="rounded bg-surface-2 px-1">external_id</code>,
                     <code className="rounded bg-surface-2 px-1">email</code>,

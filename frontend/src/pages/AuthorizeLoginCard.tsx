@@ -1,10 +1,13 @@
-import type { FormEvent } from 'react'
-import { Loader2, LogIn, Shield } from 'lucide-react'
+import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
+import { Eye, EyeOff, Loader2, LogIn, Shield, ArrowLeft } from 'lucide-react'
 import { Banner } from '../components/shared/Banner'
 import { ThemeSwitcher } from '../components/shared/ThemeSwitcher'
+import { DemoCredentialsCard } from '../components/shared/DemoCredentialsCard'
 import { FederationLoginButtons } from '../components/auth/FederationLoginButtons'
 import { PasskeyLoginButton } from '../components/auth/PasskeyLoginButton'
 import { brandingStyle } from '../lib/clientBranding'
+import { ROUTES } from '../lib/constants'
 import { NEUTRAL_CSS } from './oauthAuthorizeStyles'
 
 interface DemoMeta {
@@ -59,6 +62,9 @@ export function AuthorizeLoginCard({
   responseType,
   nonce,
 }: AuthorizeLoginCardProps) {
+  const [showPassword, setShowPassword] = useState(false)
+  const query = typeof window !== 'undefined' ? window.location.search : ''
+
   return (
     <>
       <style>{NEUTRAL_CSS}</style>
@@ -67,6 +73,12 @@ export function AuthorizeLoginCard({
           <ThemeSwitcher size="sm" />
         </div>
         <div className="login-card">
+          <Link to={ROUTES.AUTH.LOGIN} className="login-back">
+            <ArrowLeft size={14} aria-hidden="true" />
+            Back to sign in
+          </Link>
+
+          <p className="login-step">Step 2 of 2 — verify your identity</p>
 
           <div className="login-logo-area">
             {displayLogo ? (
@@ -78,7 +90,7 @@ export function AuthorizeLoginCard({
               />
             ) : (
               <div className="login-logo-icon">
-                <Shield size={28} />
+                <Shield size={28} aria-hidden="true" />
               </div>
             )}
           </div>
@@ -92,7 +104,7 @@ export function AuthorizeLoginCard({
           )}
 
           {error && !error.includes('client_id') && (
-            <div role="alert" className="mb-4">
+            <div className="mb-4">
               <Banner variant="error">{error}</Banner>
             </div>
           )}
@@ -111,33 +123,14 @@ export function AuthorizeLoginCard({
                 </div>
               )}
               {meta.demo_mode && meta.demo_user_email && meta.demo_user_password && (
-                <div
-                  data-testid="demo-credentials"
-                  role="button"
-                  tabIndex={0}
-                  title="Click to fill credentials"
-                  aria-label="Click to fill demo credentials into the sign-in form"
-                  onClick={() => {
+                <DemoCredentialsCard
+                  email={meta.demo_user_email}
+                  password={meta.demo_user_password}
+                  onFill={() => {
                     setEmail(meta.demo_user_email || '')
                     setPassword(meta.demo_user_password || '')
                   }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault()
-                      setEmail(meta.demo_user_email || '')
-                      setPassword(meta.demo_user_password || '')
-                    }
-                  }}
-                  className="mb-4 cursor-pointer rounded-xl border border-surface-2 bg-surface-1/50 px-4 py-3 text-sm transition-colors hover:border-brand-accent/30 hover:bg-surface-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/30"
-                >
-                  <p className="mb-1 font-semibold text-text-primary">Demo credentials <span className="font-normal text-text-muted">— click to fill</span></p>
-                  <p className="break-all font-mono text-xs text-text-secondary">
-                    <span className="text-text-muted">Email: </span>{meta.demo_user_email}
-                  </p>
-                  <p className="mt-0.5 break-all font-mono text-xs text-text-secondary">
-                    <span className="text-text-muted">Password: </span>{meta.demo_user_password}
-                  </p>
-                </div>
+                />
               )}
               <form onSubmit={onSubmit}>
                 <div className="login-form-card">
@@ -150,7 +143,7 @@ export function AuthorizeLoginCard({
                       onChange={(e) => {
                         setEmail(e.target.value)
                       }}
-                      placeholder="admin@authglow.local"
+                      placeholder="you@example.com"
                       autoFocus
                       autoComplete="email"
                       required
@@ -159,33 +152,60 @@ export function AuthorizeLoginCard({
                   </div>
 
                   <div className="login-field">
-                    <label htmlFor="oauth-password" className="login-label">Password</label>
-                    <input
-                      id="oauth-password"
-                      type="password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Enter your password"
-                      autoComplete="current-password"
-                      required
-                      className="login-input"
-                    />
+                    <div className="login-field-head">
+                      <label htmlFor="oauth-password" className="login-label">Password</label>
+                      <Link to={`${ROUTES.AUTH.FORGOT_PASSWORD}${query}`} className="login-link">
+                        Forgot password?
+                      </Link>
+                    </div>
+                    <div className="login-password-wrap">
+                      <input
+                        id="oauth-password"
+                        type={showPassword ? 'text' : 'password'}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Enter your password"
+                        autoComplete="current-password"
+                        required
+                        className="login-input login-input-password"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((visible) => !visible)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        aria-pressed={showPassword}
+                        className="login-password-toggle"
+                      >
+                        {showPassword ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+                      </button>
+                    </div>
                   </div>
                 </div>
 
                 <button
                   type="submit"
                   disabled={loading || !email || !password}
+                  aria-busy={loading}
                   className="login-btn"
                 >
-                  {loading ? <Loader2 size={16} className="login-spin" /> : <LogIn size={16} />}
-                  Sign In & Continue
+                  {loading ? (
+                    <Loader2 size={16} className="login-spin" aria-hidden="true" />
+                  ) : (
+                    <LogIn size={16} aria-hidden="true" />
+                  )}
+                  {loading ? 'Signing in...' : 'Sign in and continue'}
                 </button>
               </form>
             </>
           )}
 
-          <div className="mt-5 pt-4 border-t border-surface-2">
+          <div className="login-actions">
+            <Link to={`${ROUTES.AUTH.REGISTER}${query}`} className="login-link">
+              Create an account
+            </Link>
+          </div>
+
+          <div className="mt-5 border-t border-surface-2 pt-4">
             <PasskeyLoginButton />
           </div>
 

@@ -93,7 +93,7 @@ export function SessionsPage() {
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-surface-2">
             <Monitor size={24} className="text-text-muted" />
           </div>
-          <h3 className="mt-4 text-sm font-semibold text-text-primary">No active sessions</h3>
+          <h2 className="mt-4 text-sm font-semibold text-text-primary">No active sessions</h2>
           <p className="mt-2 max-w-sm mx-auto text-xs text-text-muted">
             You don&apos;t have any active sessions. This can happen if all your sessions have
             expired or been revoked.
@@ -157,7 +157,7 @@ export function SessionsPage() {
                     <div className="flex items-center gap-2">
                       <p className="text-sm font-semibold text-text-primary truncate">{s.client}</p>
                       {s.id === thisDeviceId && (
-                        <span className="shrink-0 inline-flex rounded-lg bg-brand-wash px-2 py-0.5 text-[10px] font-medium text-brand-accent">This device</span>
+                        <span className="shrink-0 inline-flex rounded-lg bg-brand-wash px-2 py-0.5 text-xs font-medium text-brand-accent">This device</span>
                       )}
                     </div>
                     <div className="mt-1 flex items-center gap-1.5 text-xs text-text-muted">
@@ -187,7 +187,7 @@ export function SessionsPage() {
       <div className="mt-6 rounded-2xl border border-surface-2 bg-surface-1 p-5">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <h3 className="text-sm font-semibold text-text-primary">My current access token</h3>
+            <h2 className="text-sm font-semibold text-text-primary">My current access token</h2>
             <p className="mt-0.5 text-xs text-text-muted">
               Decoded claims of the token this browser is using right now. The httpOnly cookie
               never reaches JavaScript — the backend echoes it on request.
