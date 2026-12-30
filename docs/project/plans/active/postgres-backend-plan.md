@@ -6,7 +6,7 @@ ids: PG-NNN
 
 # Postgres Repository Backend — Piano di handoff multi-sessione (2026-12-19)
 
-> **Status**: Wave 0 e Wave 1 chiuse; Wave 2 in corso — PG-12 e PG-13 chiusi, PG-14 prossimo.
+> **Status**: Wave 0–2 chiuse (PG-08…PG-14 completati); Wave 3 in corso — PG-15 prossimo.
 > Ultima verifica piano: 2026-12-30.
 > **Origine**: PERF-010 (`perf-fix-plan.md`), audit del layer repository del 2026-12-19.
 > **Scope**: implementare `REPOSITORY_BACKEND=postgres` dietro i protocolli esistenti,
@@ -77,6 +77,8 @@ ids: PG-NNN
   `federated_identity`, migrazione `0002_identity_tables`, UoW Postgres, builder
   contract `postgres`. PG-13 chiuso il 2026-12-30 (commit `f84149b`): repository
   Postgres `permission`/`role`/`user_role`, migrazione `0003_rbac_tables`.
+  PG-14 chiuso il 2026-12-30 (commit `cec5a18`): repository Postgres
+  preferences/federation/claim policies, migrazione `0004_pg14_tables`.
   Le note sotto descrivono lo stato pre-PG-08.
 - Layer repository invariato dal commit `92cb98d` (2026-12-19, "prepare repository layer
   for Postgres backend"): i commit successivi riguardano CI/factory, docs/OIDC, RBAC e
@@ -503,10 +505,21 @@ ids: PG-NNN
   15 test integrazione Postgres, 42 unit RBAC, contract access verdi; ruff/mypy/
   `check_docs.py` ok. Doc aggiornate (`postgres-schema.md`, `deployment.md`).
 
-### [ ] PG-14 — Preferences, FederationProvider, claim policies
+### [x] PG-14 — Preferences, FederationProvider, claim policies
 - **Change**: UserPreferences, FederationProvider, ClientClaimPolicy e
   APIKeyClaimPolicy su Postgres (JSONB per la policy, unique sulla chiave,
   ordinamenti come da protocollo).
+- **Fix** (commit `cec5a18`): migrazione `0004_pg14_tables` (`user_preferences`,
+  `federation_providers`, `client_claim_policies`, `api_key_claim_policies`) +
+  tabelle Core in `models.py`; repository `postgres/user_preferences.py`,
+  `federation.py`, `claim_policy.py`, `api_key_claim_policy.py` registrati in
+  `_POSTGRES_BACKEND`. JSONB per `rules`/`scopes`/`claims_mapping`; PK sul
+  proprietario (`user_id`/`client_id`/`api_key_id`) con upsert/overwrite;
+  `federation_providers` con indice su `enabled` e filtro `enabled_only`.
+  Test: `tests/integration/test_postgres_preferences_federation_policies.py`
+  (3: upsert preferenze, update parziale+filter provider, round-trip JSONB
+  claim policy); contract identity/access su postgres: 36 pass, 4 skip
+  (api_key). ruff/mypy/`check_docs.py` ok.
 
 ### [ ] PG-15 — SettingsOverride e RateLimitConfig
 - **Change**: documenti singole/righe JSONB, `load`/`save` atomici; refresh periodico
@@ -594,3 +607,4 @@ ids: PG-NNN
 | 2026-12-30 | PG-11 | PG-11 | `9ca945c`: trigger CI PR/push `main`/`release` (path backend) + cron; service `postgres:16`, `alembic upgrade head`, `AUTHGLOW_TEST_DATABASE_URL`; fixture `postgres_database_url`; contract fixture async con cleanup; smoke `Settings(postgres)`; 82 test mirati verdi |
 | 2026-12-30 | PG-12 | PG-12 | `a3b2e8c`: repository Postgres user/email_index/federated_identity + migrazione 0002; UoW Postgres con sessione condivisa; builder contract postgres; 5 test integrazione atomicità/storage; 218 unit + contract 54 pass/38 skip + 12 integrazione verdi |
 | 2026-12-30 | PG-13 | PG-13 | `f84149b`: repository Postgres permission/role/user_role + migrazione 0003; cleanup scadenze su lettura; 3 test integrazione RBAC, contract RBAC su postgres verdi, 42 unit RBAC |
+| 2026-12-30 | PG-14 | PG-14 | `cec5a18`: repository Postgres preferences/federation_provider/claim_policy/api_key_claim_policy + migrazione 0004; 3 test integrazione; contract identity/access su postgres 36 pass/4 skip |
