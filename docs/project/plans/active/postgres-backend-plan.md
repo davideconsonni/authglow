@@ -6,7 +6,7 @@ ids: PG-NNN
 
 # Postgres Repository Backend — Piano di handoff multi-sessione (2026-12-19)
 
-> **Status**: Wave 0 e Wave 1 chiuse; Wave 2 in corso — PG-12 chiuso, PG-13 prossimo.
+> **Status**: Wave 0 e Wave 1 chiuse; Wave 2 in corso — PG-12 e PG-13 chiusi, PG-14 prossimo.
 > Ultima verifica piano: 2026-12-30.
 > **Origine**: PERF-010 (`perf-fix-plan.md`), audit del layer repository del 2026-12-19.
 > **Scope**: implementare `REPOSITORY_BACKEND=postgres` dietro i protocolli esistenti,
@@ -75,7 +75,9 @@ ids: PG-NNN
   Postgres + fixture DB temporaneo + smoke `Settings(postgres)`. PG-12 chiuso
   il 2026-12-30 (commit `a3b2e8c`): repository Postgres `user`/`email_index`/
   `federated_identity`, migrazione `0002_identity_tables`, UoW Postgres, builder
-  contract `postgres`. Le note sotto descrivono lo stato pre-PG-08.
+  contract `postgres`. PG-13 chiuso il 2026-12-30 (commit `f84149b`): repository
+  Postgres `permission`/`role`/`user_role`, migrazione `0003_rbac_tables`.
+  Le note sotto descrivono lo stato pre-PG-08.
 - Layer repository invariato dal commit `92cb98d` (2026-12-19, "prepare repository layer
   for Postgres backend"): i commit successivi riguardano CI/factory, docs/OIDC, RBAC e
   release (v1.0.0/v1.0.1). Nessun task PG-08+ avviato (pre-PG-08).
@@ -479,10 +481,27 @@ ids: PG-NNN
   ruff/mypy/`check_docs.py` ok. Doc aggiornate (`postgres-schema.md`,
   `repository-pattern.md`, `deployment.md`).
 
-### [ ] PG-13 — RBAC
+### [x] PG-13 — RBAC
 - **Change**: Permission/Role/UserRole Postgres, unique su nomi/assegnazioni,
   `expires_at` UTC-aware, enum/seed system roles compatibili; cleanup scadenze
   coerente col service.
+- **Fix** (commit `f84149b`): migrazione `0003_rbac_tables` (`permissions`,
+  `roles`, `user_roles`) + tabelle Core in `models.py`; `postgres/rbac.py`
+  (`PostgresPermissionRepository`, `PostgresRoleRepository`,
+  `PostgresUserRoleRepository`) registrati nel mapping `postgres`. Unique su
+  `permissions.name`, `roles.name`, `user_roles(user_id, role_id)`; indici su
+  `user_id`/`role_id`/`expires_at`; `permissions` JSONB su `roles`; timestamp
+  UTC-aware. Scadenze: `list_for_user`, `find_assignment` e `list_all`
+  (helper service-facing per anti-lockout come File) cancellano le assegnazioni
+  scadute (`expires_at < utcnow()`) alla lettura, coerente col service;
+  `assign` upsert per `assignment_id` e duplicato coppia →
+  `EntityAlreadyExistsError`. Test:
+  `tests/integration/test_postgres_rbac.py` (3: `RBACService.initialize_defaults`
+  + seed admin + assign idempotente + `list_role_holders`, auto-delete scadute,
+  duplicati); contract RBAC su postgres (3 pass, 6 skip per api_key/claim policy
+  non ancora implementati); `test_registry.py` aggiornato. Verifiche locali:
+  15 test integrazione Postgres, 42 unit RBAC, contract access verdi; ruff/mypy/
+  `check_docs.py` ok. Doc aggiornate (`postgres-schema.md`, `deployment.md`).
 
 ### [ ] PG-14 — Preferences, FederationProvider, claim policies
 - **Change**: UserPreferences, FederationProvider, ClientClaimPolicy e
@@ -574,3 +593,4 @@ ids: PG-NNN
 | 2026-12-30 | PG-10 | PG-10 | `4febec6`: convenzioni schema in `models.py` (naming, `UtcDateTime`, `JsonDocument`, `TimestampMixin`) + doc `postgres-schema.md`; test unit convenzioni e integrazione upgrade/downgrade/upgrade da DB vuoto; 31 test mirati verdi |
 | 2026-12-30 | PG-11 | PG-11 | `9ca945c`: trigger CI PR/push `main`/`release` (path backend) + cron; service `postgres:16`, `alembic upgrade head`, `AUTHGLOW_TEST_DATABASE_URL`; fixture `postgres_database_url`; contract fixture async con cleanup; smoke `Settings(postgres)`; 82 test mirati verdi |
 | 2026-12-30 | PG-12 | PG-12 | `a3b2e8c`: repository Postgres user/email_index/federated_identity + migrazione 0002; UoW Postgres con sessione condivisa; builder contract postgres; 5 test integrazione atomicità/storage; 218 unit + contract 54 pass/38 skip + 12 integrazione verdi |
+| 2026-12-30 | PG-13 | PG-13 | `f84149b`: repository Postgres permission/role/user_role + migrazione 0003; cleanup scadenze su lettura; 3 test integrazione RBAC, contract RBAC su postgres verdi, 42 unit RBAC |
