@@ -102,6 +102,7 @@ class TestMaxAge:
             "/api/oauth2/authorize",
             data={
                 "client_id": "client-abc",
+                "response_type": "code",
                 "redirect_uri": "https://example.com/callback",
                 "scope": "read",
                 "code_challenge": "challenge123",
@@ -146,6 +147,7 @@ class TestMaxAge:
             "/api/oauth2/authorize",
             data={
                 "client_id": "client-abc",
+                "response_type": "code",
                 "redirect_uri": "https://example.com/callback",
                 "scope": "read",
                 "code_challenge": "challenge123",
@@ -189,6 +191,7 @@ class TestMaxAge:
             "/api/oauth2/authorize",
             data={
                 "client_id": "client-abc",
+                "response_type": "code",
                 "redirect_uri": "https://example.com/callback",
                 "scope": "read",
                 "code_challenge": "challenge123",

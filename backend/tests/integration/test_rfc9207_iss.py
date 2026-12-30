@@ -37,6 +37,7 @@ def _post_authorize(http_client, **extra):
     data = {
         "client_id": "client-abc",
         "redirect_uri": "https://example.com/callback",
+        "response_type": "code",
         "scope": "read",
         "code_challenge": "challenge123",
         "code_challenge_method": "S256",

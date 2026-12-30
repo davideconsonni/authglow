@@ -80,7 +80,12 @@ async def handle_authorization_code(
     redemption = await _redeem_code(ctx, req)
     auth_code = redemption.auth_code
 
-    _validate_pkce(auth_code, req.code_verifier)
+    _validate_pkce(
+        auth_code,
+        req.code_verifier,
+        enforce_pkce=ctx.settings.enforce_pkce,
+        client_requires_pkce=redemption.oauth_client.require_pkce,
+    )
 
     # Mark code as used
     await ctx.oauth2_service.mark_code_as_used(redemption.code)
@@ -183,8 +188,21 @@ async def _redeem_code(ctx: TokenContext, req: TokenRequest) -> _Redemption:
     return _Redemption(code, auth_code, oauth_client, dpop_cnf, resolved_client_id)
 
 
-def _validate_pkce(auth_code: AuthorizationCode, code_verifier: Optional[str]) -> None:
-    """RFC 7636 verification: S256 only, verifier required when challenged."""
+def _validate_pkce(
+    auth_code: AuthorizationCode,
+    code_verifier: Optional[str],
+    *,
+    enforce_pkce: bool = True,
+    client_requires_pkce: bool = True,
+) -> None:
+    """RFC 7636 verification: S256 only, verifier required when challenged.
+
+    When no challenge was bound to the authorization code, PKCE is only
+    enforced if the server-wide ``enforce_pkce`` gate or the client's
+    ``require_pkce`` flag is on (mirrors the authorize gates in
+    ``api/oauth_authorize_request.py`` / ``api/par.py``). Both default to
+    True, so the default posture is unchanged.
+    """
     if auth_code.code_challenge:
         if not code_verifier:
             raise OAuth2Error(
@@ -212,7 +230,7 @@ def _validate_pkce(auth_code: AuthorizationCode, code_verifier: Optional[str]) -
             # ``invalid_grant`` with status 400, not 401 — no
             # client authentication failed here.
             raise OAuth2Error(INVALID_GRANT, "Invalid code_verifier", status_code=400)
-    else:
+    elif enforce_pkce or client_requires_pkce:
         raise OAuth2Error(
             INVALID_REQUEST,
             "PKCE is required for all clients (RFC 7636, Security BCP).",

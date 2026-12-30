@@ -11,7 +11,6 @@ the historical order of the gates and their messages.
 from typing import FrozenSet, Optional
 
 from authglow.api.oauth_helpers import (
-    _MIN_STATE_LEN,
     _first_party_oauth_client,
     _validate_state,
 )
@@ -99,19 +98,21 @@ async def prepare_authorize_request(
     # ``query`` is emitted; anything else (e.g. ``form_post``) is
     # rejected — advertised modes stay exactly what is shipped (OA-202).
     if jar_request is not None:
+        # OIDC Core §3.1.2.6: an unsupported ``request`` parameter MUST be
+        # answered with ``request_not_supported`` (not generic invalid_request).
         raise AuthorizeRedirectError(
-            error="invalid_request",
+            error="request_not_supported",
             description=(
                 "JWT-secured request objects ('request=') are not supported. "
                 "Push the request via POST /oauth2/par (RFC 9126) instead."
             ),
-            state=_validate_state(state),
+            state=_validate_state(state, settings.oauth2_state_min_length),
         )
     if response_mode is not None and response_mode != "query":
         raise AuthorizeRedirectError(
             error="invalid_request",
             description="Unsupported response_mode. Only 'query' is supported.",
-            state=_validate_state(state),
+            state=_validate_state(state, settings.oauth2_state_min_length),
         )
 
     # OA-501 (RFC 9126): a pushed ``request_uri`` replaces the
@@ -130,7 +131,7 @@ async def prepare_authorize_request(
                     "Unknown, expired, already-used, or foreign "
                     "request_uri (RFC 9126). Push a fresh request."
                 ),
-                state=_validate_state(state),
+                state=_validate_state(state, settings.oauth2_state_min_length),
             )
         response_type = pushed.response_type
         scope = pushed.scope
@@ -148,7 +149,7 @@ async def prepare_authorize_request(
                 "This client requires a pushed request_uri "
                 "(RFC 9126, FAPI). Push the request first."
             ),
-            state=_validate_state(state),
+            state=_validate_state(state, settings.oauth2_state_min_length),
         )
 
     pkce_error = validate_pkce(settings, client, code_challenge)
@@ -161,15 +162,22 @@ async def prepare_authorize_request(
     # present-but-weak state is rejected via redirect (never echoed,
     # never a bare JSON oracle). Single choke point — every ``state=``
     # below takes ``valid_state``.
-    valid_state = _validate_state(state)
+    valid_state = _validate_state(state, settings.oauth2_state_min_length)
 
     # A5 / RFC 6749 §4.1.2.1 + OIDC Core §3.1.2.1: with client_id and
     # redirect_uri validated, further request errors are reported by
     # redirecting back with ``error``/``error_description``.
-    # An ABSENT ``response_type`` defaults to ``code`` — the first-party
-    # SPA form contract predates the parameter; any explicit non-``code``
-    # value (implicit, hybrid) is rejected server-side.
-    if response_type and response_type != "code":
+    # ``response_type`` is REQUIRED (OIDC Core §3.1.2.1); a missing value
+    # is ``invalid_request``, any explicit non-``code`` value (implicit,
+    # hybrid) is ``unsupported_response_type``. The first-party SPA always
+    # sends ``response_type=code``.
+    if not response_type:
+        raise AuthorizeRedirectError(
+            error="invalid_request",
+            description="The response_type parameter is required.",
+            state=valid_state,
+        )
+    if response_type != "code":
         raise AuthorizeRedirectError(
             error="unsupported_response_type",
             description="Only the 'code' response_type is supported (implicit flow disabled).",
@@ -189,7 +197,7 @@ async def prepare_authorize_request(
             error="invalid_request",
             description=(
                 "The state parameter must be an opaque nonce of at least "
-                f"{_MIN_STATE_LEN} characters (RFC 6819 §4.4.1.8, RFC 9700 "
+                f"{settings.oauth2_state_min_length} characters (RFC 6819 §4.4.1.8, RFC 9700 "
                 "OAuth 2.0 Security BCP). Generate a fresh value with "
                 "secrets.token_urlsafe(32) and retry."
             ),

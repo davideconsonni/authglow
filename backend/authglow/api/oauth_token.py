@@ -97,6 +97,9 @@ async def token_endpoint(
 ) -> Union[Token, JSONResponse]:
     """OAuth2 token endpoint - exchanges code for tokens."""
     settings = get_settings()
+    # RFC 6749 §5.1: token responses (success and error) MUST NOT be cached.
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
 
     basic_client_id, basic_client_secret = _extract_basic_auth(request)
     token_request = TokenRequest(
@@ -149,6 +152,7 @@ async def token_endpoint(
     except ClaimsRequestError as exc:
         return JSONResponse(
             status_code=400,
+            headers={"Cache-Control": "no-store", "Pragma": "no-cache"},
             content={
                 "error": "claims_request_invalid",
                 "error_description": str(exc),

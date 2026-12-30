@@ -294,6 +294,11 @@ _FIELD_META: Dict[str, JsonDict] = {
         "restart_required": True,
     },
     "enforce_pkce": {"category": "oauth2", "label": "Enforce PKCE", "restart_required": False},
+    "oauth2_state_min_length": {
+        "category": "oauth2",
+        "label": "Minimum OAuth2 state length",
+        "restart_required": False,
+    },
     "oauth2_reject_unknown_scopes": {
         "category": "oauth2",
         "label": "Reject unknown scopes",

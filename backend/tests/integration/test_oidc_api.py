@@ -136,3 +136,60 @@ class TestUserInfoEndpoint:
             )
 
         assert response.status_code == 404
+
+    def _user_without_profile(self):
+        from authglow.models.user import User
+        from authglow.services.password import hash_password
+
+        return User(
+            id="userinfo-test-004",
+            email="userinfo-test-004@example.com",
+            hashed_password=hash_password("TestP@ss123!"),
+            is_active=True,
+            scopes=["read"],
+        )
+
+    def test_userinfo_omits_unset_claims(self, jwt_service, _userinfo_app):
+        """OIDC Core §5.3.1: absent claims must be omitted, never null."""
+        token = _make_test_token(jwt_service, sub="userinfo-test-004", scopes=["openid"])
+        with patch("authglow.services.oidc.UserStorage") as MockStorage:
+            mock_storage = MagicMock()
+            mock_storage.get_user = AsyncMock(return_value=self._user_without_profile())
+            MockStorage.return_value = mock_storage
+            response = _userinfo_app.get(
+                "/oauth2/userinfo",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+        assert response.status_code == 200
+        data = response.json()
+        assert data["sub"] == "userinfo-test-004"
+        assert all(v is not None for v in data.values()), data
+        assert "name" not in data and "email" not in data
+
+    def test_userinfo_post_with_bearer_header(self, jwt_service, _userinfo_app):
+        """OIDC Core §5.3.1: UserInfo MUST support POST as well as GET."""
+        token = _make_test_token(jwt_service, sub="userinfo-test-004", scopes=["openid"])
+        with patch("authglow.services.oidc.UserStorage") as MockStorage:
+            mock_storage = MagicMock()
+            mock_storage.get_user = AsyncMock(return_value=self._user_without_profile())
+            MockStorage.return_value = mock_storage
+            response = _userinfo_app.post(
+                "/oauth2/userinfo",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+        assert response.status_code == 200, response.text
+        assert response.json()["sub"] == "userinfo-test-004"
+
+    def test_userinfo_post_with_body_token(self, jwt_service, _userinfo_app):
+        """OIDC Core §5.3.1: POST also accepts the token in the form body."""
+        token = _make_test_token(jwt_service, sub="userinfo-test-004", scopes=["openid"])
+        with patch("authglow.services.oidc.UserStorage") as MockStorage:
+            mock_storage = MagicMock()
+            mock_storage.get_user = AsyncMock(return_value=self._user_without_profile())
+            MockStorage.return_value = mock_storage
+            response = _userinfo_app.post(
+                "/oauth2/userinfo",
+                data={"access_token": token},
+            )
+        assert response.status_code == 200, response.text
+        assert response.json()["sub"] == "userinfo-test-004"

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+- OAuth2/OIDC conformance fixes for the OpenID Connect Basic OP profile: UserInfo supports GET and POST (bearer header or form-body `access_token`) and omits unset claims instead of returning `null`; the authorize endpoint requires `response_type`, rejects JAR `request=` with `request_not_supported`, establishes the OP browser session cookie on login, forwards `prompt`/`max_age`/`claims`/`id_token_hint`/`request`/`login_hint`/`acr_values`/`request_uri` from the SPA and handles `prompt=none` without UI; new `OAUTH2_STATE_MIN_LENGTH` setting (default 16) for state-length interop.
+
+### Fixed
+- OAuth token endpoint responses (success and error) now send `Cache-Control: no-store` and `Pragma: no-cache`; invalid refresh tokens return `400 invalid_grant` (was 401); the user cache is invalidated on login so `auth_time`/`max_age` stay fresh; the ID token no longer includes the internal `token_version` claim. `ENFORCE_PKCE` / per-client `require_pkce` are now honoured consistently at the token endpoint.
+
 ## [1.0.0] - 2026-12-29
 
 ### Added

@@ -69,9 +69,10 @@ Parameters (form):
 |------------------------|----------|-------|
 | `client_id`            | YES | Must exist and be active. |
 | `redirect_uri`         | YES | **Exact** match against registered `redirect_uris`. |
+| `response_type`        | YES | `code` only (OIDC Core §3.1.2.1). Missing → `invalid_request`; implicit/hybrid → `unsupported_response_type`. |
 | `scope`                | yes (default `read`) | Validated against the client scopes. |
-| `state`                | no (RECOMMENDED) | Opaque nonce, `secrets.token_urlsafe(32)`; echoed verbatim when valid, omitted when absent. Present-but-weak → `302 error=invalid_request` without echo (OA-201). |
-| `code_challenge`       | YES | PKCE mandatory. |
+| `state`                | no (RECOMMENDED) | Opaque nonce, `secrets.token_urlsafe(32)`; echoed verbatim when valid, omitted when absent. Present-but-weak → `302 error=invalid_request` without echo (OA-201). Minimum length is `OAUTH2_STATE_MIN_LENGTH` (default 16, configurable down to 8 for interoperability testing). |
+| `code_challenge`       | YES | PKCE mandatory by default (`ENFORCE_PKCE=true` / per-client `require_pkce`); both are configurable for interoperability testing (e.g. OIDF Basic OP profile). |
 | `code_challenge_method`| `S256` | Only `S256`; `plain` rejected. |
 | `nonce`                | no | Echoed in the ID token. |
 | `prompt`               | no | `none`, `login`, `consent`, `select_account`. |
@@ -80,7 +81,7 @@ Parameters (form):
 | `claims`               | no | OIDC Core §5.5 — filters ID-token claims (JSON). |
 | `acr_values`           | no | Requested ACR for the ID token. |
 | `request_uri`          | no | PAR alternative (OA-501): when present, the stored pushed parameters replace all individual ones above; see `par.md` for the curl flow. |
-| `request`              | never | JAR objects unsupported — rejected, never read (OA-502). |
+| `request`              | never | JAR objects unsupported — rejected with `request_not_supported` (OIDC Core §3.1.2.6), never read (OA-502). |
 | `response_mode`        | `query` only | Anything else (e.g. `form_post`) → `302 error=invalid_request` (OA-502). |
 
 The endpoint:
@@ -132,11 +133,12 @@ POST /oauth2/token   (form URL-encoded)   grant_type=authorization_code
 |--------|--------|
 | PKCE | **Stricter than the standard**. MANDATORY for all clients (not just public), `S256` only. RFC 7636 + Security BCP require PKCE for **public** clients; here it is required **also for confidential** ones. |
 | Redirect URI | Exact match; dynamic registration. |
-| State | **Conformant**: RECOMMENDED, echoed verbatim when valid (16–512 chars, safe charset), omitted when absent; weak values → `invalid_request` redirect without echo. |
+| State | **Conformant**: RECOMMENDED, echoed verbatim when valid (floor default 16, configurable via `OAUTH2_STATE_MIN_LENGTH`; max 512; safe charset), omitted when absent; weak values → `invalid_request` redirect without echo. |
 | Scope | **Conformant** (OA-203, RFC 6749 §5.2): scope beyond user grant → `400 invalid_scope`, never a silently reduced token. Client-level unknown scopes still filtered per `oauth2_reject_unknown_scopes` (known residual). |
 | Consent flow | **Custom UX**: login, MFA and consent all on the **same page** (`/oauth2/authorize`, no inter-phase redirect). |
 | Consent memory | "remember" consent → `consent/check` auto-creates the code without re-prompting. |
-| Response type | `code` only. **Implicit flow rejected** (at the client model level). |
+| Response type | **Required** (`code` only; missing → `invalid_request`). **Implicit flow rejected** (at the client model level). JAR `request=` rejected with `request_not_supported` (OIDC Core §3.1.2.6). |
+| Internal grant auth | Third-party authorize login establishes the OP browser session cookie (SSO), so `prompt=none`, `max_age` and `id_token_hint` work on subsequent requests. |
 | Response mode | `query` only (OA-202). `fragment`/`form_post` neither emitted nor advertised. |
 | Refresh token | Only with scope `offline_access` (OIDC Core §11, OA-206): without it the token response is access-token-only (`id_token` still included for `openid`), no error. Ask `offline_access` up front if you need long-lived sessions. |
 | ACR | Values `0/1/2/3` (password, MFA, passkey) exposed in the ID token. |
@@ -155,6 +157,7 @@ POST /oauth2/token   (form URL-encoded)   grant_type=authorization_code
 | GET | `/api/oauth2/consent/check` | Check remembered consent |
 | POST | `/oauth2/consent` | Consent decision |
 | GET | `/oauth2/userinfo` | User claims (if requested) |
+| POST | `/oauth2/userinfo` | User claims; access token in Authorization header or form body |
 
 ---
 

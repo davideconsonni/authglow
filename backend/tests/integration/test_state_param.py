@@ -70,6 +70,7 @@ class TestVapt044StateValidation:
     def _base_form(self, **extra):
         form = {
             "client_id": "c-abc",
+            "response_type": "code",
             "redirect_uri": "https://e.com/cb",
             "scope": "read",
             "code_challenge": "ch123",
