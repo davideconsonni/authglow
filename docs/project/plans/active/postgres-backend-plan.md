@@ -6,8 +6,8 @@ ids: PG-NNN
 
 # Postgres Repository Backend — Piano di handoff multi-sessione (2026-12-19)
 
-> **Status**: Wave 0 chiusa; Wave 1 pronta a partire — D1–D5 decise; nessun codice Postgres
-> scritto. Ultima verifica piano: 2026-12-30.
+> **Status**: Wave 0 chiusa; Wave 1 in corso — PG-08 chiuso, PG-09 prossimo.
+> Ultima verifica piano: 2026-12-30.
 > **Origine**: PERF-010 (`perf-fix-plan.md`), audit del layer repository del 2026-12-19.
 > **Scope**: implementare `REPOSITORY_BACKEND=postgres` dietro i protocolli esistenti,
 > senza toccare API/servizi oltre il necessario.
@@ -66,9 +66,12 @@ ids: PG-NNN
 
 ## Stato verificato (2026-12-30)
 
+- **Aggiornamento**: PG-08 chiuso il 2026-12-30 (commit `66142d7`); `repository_backend`
+  ora accetta `file` e `postgres`, `DATABASE_URL` è validato (`SecretStr`, richiesto con
+  `postgres`). Le note sotto descrivono lo stato pre-PG-08.
 - Layer repository invariato dal commit `92cb98d` (2026-12-19, "prepare repository layer
   for Postgres backend"): i commit successivi riguardano CI/factory, docs/OIDC, RBAC e
-  release (v1.0.0/v1.0.1). Nessun task PG-08+ avviato.
+  release (v1.0.0/v1.0.1). Nessun task PG-08+ avviato (pre-PG-08).
 - Repository: 35 repository file dietro 36 protocolli; `_FILE_BACKEND` ha 36 entità
   (incl. `keystore`); `register_backend` registra solo `file`; `uow._BUILDERS` solo `file`.
 - Contract suite: `backend/tests/contracts/` = 46 test in 5 moduli, parametrizzata su
@@ -321,7 +324,7 @@ ids: PG-NNN
 
 ## Wave 1 — Fondamenta Postgres
 
-### [ ] PG-08 — Settings, registry, documentazione
+### [x] PG-08 — Settings, registry, documentazione
 - **Depends**: D4.
 - **Files**: `backend/authglow/core/config.py`, `.env.example`,
   `backend/authglow/api/admin_settings.py`, `docs/internals/architecture/deployment.md`,
@@ -333,6 +336,23 @@ ids: PG-NNN
 - **Verify**: `pytest tests/unit/repositories/test_registry.py tests/unit/test_config.py`.
 - **Done when**: selezionare `postgres` dà un errore chiaro finché il backend non è
   registrato; il valore è validato e documentato.
+- **Fix** (commit `66142d7`): `repository_backend: Literal["file", "postgres"]`;
+  `database_url` (`SecretStr`) obbligatorio e non vuoto quando `postgres`, mai
+  loggato, escluso dalla whitelist admin settings (env-only, restart required).
+  `_resolve` e `uow.build_unit_of_work` riportano "backend is not registered" con
+  hint (`REPOSITORY_BACKEND=file` / `register_backend`/`register_unit_of_work`).
+  Aggiornati `.env.example`, `deployment.md`, `repository-pattern.md`,
+  `features.md`. Test aggiunti in `test_config.py` (6: default, postgres con DSN,
+  DSN mancante/vuoto, backend invalido, secret non in repr/json),
+  `test_registry.py`/`test_uow.py` (messaggio "not registered"),
+  `test_admin_settings.py` (`database_url` escluso). Verifiche mirate verdi (95);
+  ruff/mypy sui file toccati puliti; `check_docs.py` ok.
+- **Decisioni operative (2026-12-30)**: migrazione esplicita (`alembic upgrade head`
+  / script), nessun auto-upgrade all'avvio; trigger CI su PR + push (main/release,
+  path backend) mantenendo il cron; PG-10 = convenzioni + ambiente Alembic +
+  baseline, ogni PG-12…PG-23 crea le proprie tabelle nella propria migrazione;
+  PG-11 prepara servizio CI + fixture DB + smoke, il builder `postgres` entra in
+  `tests/contracts/conftest.py` con PG-12.
 
 ### [ ] PG-09 — Stack DB: connessioni, sessioni, migrazioni
 - **Depends**: D4.
@@ -340,8 +360,10 @@ ids: PG-NNN
   nuovo `backend/authglow/repositories/postgres/` (engine/session/health),
   `backend/alembic.ini` + `backend/migrations/`, test connessione.
 - **Change**: dipendenze minime (SQLAlchemy async, asyncpg, Alembic);
-  engine/session lifecycle nel lifespan; comando/script di migrazione all'avvio o
-  esplicito; health/readiness check; nessuna connessione creata in import-time.
+  engine/session lifecycle nel lifespan; comando/script di migrazione esplicito
+  (deciso 2026-12-30: nessun auto-upgrade all'avvio; startup check chiaro se le
+  migrazioni mancano); health/readiness check; nessuna connessione creata in
+  import-time.
 - **Verify**: test unit con engine/mock o container; `alembic upgrade head` dry-run in CI.
 - **Done when**: `REPOSITORY_BACKEND=postgres` con DB vuoto avvia e fallisce solo se
   mancano le migrazioni, in modo esplicito e senza stack trace opache.
@@ -351,10 +373,10 @@ ids: PG-NNN
 - **Files**: `backend/migrations/versions/`, `repositories/postgres/models.py` o mapping,
   docs schema.
 - **Change**: convenzioni: timestamp UTC aware, JSONB per campi strutturati, indici su
-  tutte le lookup usate dai protocolli, vincoli unique/fk/cascade espliciti; tabelle per
-  entità della Wave 2 per prime, poi migrazioni per wave successive (ogni task PG-12…PG-23
-  aggiunge le proprie tabelle in una migrazione dedicata). **Nessuna migrazione di dati
-  file→DB (D5 decisa il 2026-12-30: sviluppo, pregresso non rilevante).**
+  tutte le lookup usate dai protocolli, vincoli unique/fk/cascade espliciti. PG-10 crea
+  convenzioni + ambiente Alembic + migrazione baseline; ogni task PG-12…PG-23 aggiunge le
+  proprie tabelle in una migrazione dedicata (nota 2026-12-30). **Nessuna migrazione di
+  dati file→DB (D5 decisa il 2026-12-30: sviluppo, pregresso non rilevante).**
 - **Verify**: test di migrazione su DB temporaneo (upgrade head da zero) e di idempotenza.
 - **Done when**: schema e migrazioni Alembic sono riproducibili da DB vuoto e documentati.
 
@@ -363,9 +385,10 @@ ids: PG-NNN
 - **Files**: `.github/workflows/*`, `backend/tests/conftest.py` (solo fixture backend,
   senza rompere i test esistenti), contratto backend postgres.
 - **Change**: servizio Postgres nel job di test; fixture database temporaneo;
-  esecuzione della contract suite anche su `postgres`; smoke di
-  `Settings(repository_backend="postgres")`. Decidere il trigger (oggi `test.yml` è solo
-  `schedule` + `workflow_dispatch`): PR / main / cron.
+  smoke migrazioni/`Settings(repository_backend="postgres")`; trigger CI = PR + push su
+  `main`/`release` (path backend) mantenendo il cron (deciso 2026-12-30). Il builder
+  `postgres` in `tests/contracts/conftest.py` si aggiunge in PG-12 con i primi repository
+  (in PG-11 la suite contract girerebbe su repository non ancora implementati).
 - **Verify**: job CI verde con `file`; suite contract postgres eseguita su container.
 - **Done when**: la CI fallisce se il backend Postgres viola il contratto.
 
@@ -374,7 +397,7 @@ ids: PG-NNN
 ## Wave 2 — Core identity
 
 ### [ ] PG-12 — Users + EmailIndex + FederatedIdentity
-- **Depends**: PG-02, PG-06, PG-07, PG-10.
+- **Depends**: PG-02, PG-06, PG-07, PG-10, PG-11.
 - **Change**: repository utente Postgres con PII cifrate + `email_lookup` unique,
   search/filtri/paginazione/`get_stats` in SQL; `EmailIndexRepository` Postgres
   (lookup/insert/remove/all coerenti o no-op chiarito); `FederatedIdentityRepository`
@@ -471,3 +494,4 @@ ids: PG-NNN
 | 2026-12-19 | PG-06 | PG-06 | D3 = `email_lookup` HMAC + PII cifrate; `email_lookup_key`, helper PII condivisi in `core/pii.py`; contratto schema documentato |
 | 2026-12-30 | verifica piano | — | Piano verificato attuale (nessun codice Postgres dal 2026-12-19); aggiunte note stato 2026-12-30, ambiente locale podman, trigger CI; PG-11 aggiornato |
 | 2026-12-30 | decisioni D4/D5 | — | D4 confermata: SQLAlchemy async + asyncpg + Alembic, test locale podman, Postgres service in CI. D5 confermata: nessuna migrazione del pregresso, DB da zero; rimossi script migrazione dati da PG-10/PG-24 |
+| 2026-12-30 | PG-08 | PG-08 | `66142d7`: `repository_backend` accetta `postgres`; `DATABASE_URL` (SecretStr) obbligatorio e non esposto; errore "backend is not registered" in registry/UoW; docs aggiornate; 95 test mirati verdi |
