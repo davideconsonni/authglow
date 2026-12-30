@@ -186,7 +186,8 @@ class Settings(BaseSettings):
             "Repository backend selector (entity storage). "
             "'file' uses repositories/file/ via fsspec. "
             "'postgres' selects the SQLAlchemy/asyncpg backend (requires "
-            "DATABASE_URL; fails fast at resolution until the backend is registered). "
+            "DATABASE_URL and an explicitly migrated schema; run "
+            "'alembic upgrade head' before startup). "
             "Distinct from storage_backend (fsspec file/s3/gcs/abfs). "
             "Set via the REPOSITORY_BACKEND environment variable."
         ),

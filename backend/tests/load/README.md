@@ -9,7 +9,7 @@ and latency percentiles under concurrency.
 
 | File | Role |
 |---|---|
-| `run_baseline.py` | Driver: boots a disposable uvicorn on file storage, seeds admin + N users through the public APIs, runs locust headless, writes CSVs + `summary.md` |
+| `run_baseline.py` | Driver: boots a disposable uvicorn on file or Postgres storage, seeds admin + N users through the public APIs, runs locust headless, writes CSVs + `summary.md` |
 | `locustfile.py` | Scenario: `LoginUser` (full authorize→token ceremony) + `RefreshUser` (rotation chain per session), weights 1:3 |
 | `authflow.py` | Plain-`requests` implementation of the browser flow, shared by driver and scenario |
 | `requirements-load.txt` | Locust pin, installed in the backend venv, kept out of the app lockfile |
@@ -33,6 +33,18 @@ emails to land on),
 `--bcrypt-rounds` (e.g. `4` to measure the crypto-free envelope),
 `--port`, `--workers` (PERF-004 experiments), `--base-url` / `--skip-seed`
 (see below).
+
+To run the same baseline on the PostgreSQL repository backend, point the
+driver at an **empty disposable database**; it renders the schema with
+`alembic upgrade head`, disables rate limits in the DB and boots uvicorn with
+`REPOSITORY_BACKEND=postgres`:
+
+```bash
+.venv/Scripts/python tests/load/run_baseline.py \
+  --repository-backend postgres \
+  --database-url postgresql://postgres:localdev@127.0.0.1:55432/authglow_load \
+  --users 30 --duration 60s
+```
 
 ## Against a staging instance
 

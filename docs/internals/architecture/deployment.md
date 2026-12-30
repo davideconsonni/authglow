@@ -64,9 +64,9 @@ End-user documentation for the images lives in
 
 Every setting is configurable via environment variables mapped to the Pydantic `Settings` model:
 - `PORT`: Injected by hosting platforms.
-- `STORAGE_PATH` / `KEYS_DIR`: Directory for file repositories and keyring (mount a volume for persistence).
-- `STORAGE_BACKEND`: `file` (local), `s3`, `gcs`, or `abfs` via fsspec.
-- `REPOSITORY_BACKEND`: `file` (default) or `postgres`. The Postgres backend requires `DATABASE_URL` and is not registered yet — selecting it fails fast until the implementation lands.
+- `STORAGE_PATH` / `KEYS_DIR`: Directory for file repositories and the JWT keyring (mount a volume for persistence; `KEYS_DIR` is required on both repository backends).
+- `STORAGE_BACKEND`: `file` (local), `s3`, `gcs`, or `abfs` via fsspec (used by the file repository backend and always by the keystore).
+- `REPOSITORY_BACKEND`: `file` (default) or `postgres`. The Postgres backend requires `DATABASE_URL` and a migrated schema.
 - `DATABASE_URL`: PostgreSQL connection URL (`postgresql://user:password@host:5432/dbname`) used when `REPOSITORY_BACKEND=postgres`. Treat it as a secret: it is never logged and is excluded from the admin settings API.
 - Public URLs: `ISSUER`, `BASE_URL`, `FRONTEND_BASE_URL`, `PASSKEY_RP_ID`, `PASSKEY_ORIGIN`.
 
@@ -99,49 +99,75 @@ inside one container — deliberately opt-in, not a default.
 
 `UVICORN_WORKERS` is read by the images' `CMD`; the application settings do not consume it.
 
-### PostgreSQL Repository Backend (PG-09 foundation)
+### PostgreSQL Repository Backend
 
-`REPOSITORY_BACKEND=postgres` selects the SQLAlchemy async + asyncpg stack. The
-engine and session factory are created lazily in the application lifespan (no
-connection at import time) and disposed on shutdown.
+`REPOSITORY_BACKEND=postgres` selects the SQLAlchemy async + asyncpg stack for
+all entity repositories (PG-12…PG-23): identity, RBAC, preferences/federation/
+claim policies, runtime config singletons, OAuth2/OIDC flows, sessions/MFA/
+passkeys, API keys, verification/reset/CSRF tokens, token blacklist, audit
+trail and webhooks. The JWT keyring is the sole exception and always stays on
+the file/fsspec keystore under `KEYS_DIR` (D1). The engine and session factory
+are created lazily in the application lifespan (no connection at import time)
+and disposed on shutdown; `@transactional` flows share one `AsyncSession`
+through the `postgres` Unit of Work.
 
-1. Provision an empty PostgreSQL database and set `DATABASE_URL`
+#### Setup from an empty database
+
+1. Provision an **empty** PostgreSQL database (no data migration from the file
+   backend is provided or needed — D5) and set `DATABASE_URL`
    (`postgresql://user:password@host:5432/dbname`). The value is a secret: it
    is never logged and is excluded from the admin settings API.
 2. Apply migrations explicitly from `backend/` — startup never auto-upgrades:
    ```bash
    DATABASE_URL=postgresql://user:password@host:5432/dbname alembic upgrade head
+   # optional offline review of the SQL:
+   DATABASE_URL=postgresql://user:password@host:5432/dbname alembic upgrade head --sql
    ```
-3. Start the app with `REPOSITORY_BACKEND=postgres`. Startup verifies that
-   PostgreSQL is reachable and that `alembic_version` is at the Alembic head;
-   a missing or stale schema fails fast with a clear error naming
+   The current head is revision `0013_pg23_tables` (13 revisions: the empty
+   `0001_baseline` plus one per entity task `0002`…`0013`). Each revision has
+   a matching `downgrade()` that drops only its own objects.
+3. Start the app with `REPOSITORY_BACKEND=postgres` (plus `DATABASE_URL` and
+   `KEYS_DIR`, which must be a persisted volume). Startup verifies that
+   PostgreSQL is reachable and that `alembic_version` is at the Alembic head; a
+   missing or stale schema fails fast with a clear error naming
    `alembic upgrade head`.
 
 Probes: `GET /health` remains the liveness probe; `GET /health/ready` is the
 readiness probe and runs `SELECT 1` against PostgreSQL when the Postgres
 backend is selected (HTTP 503 when the database is unavailable).
 
-The Postgres repository implementations land in Wave 2–4 (PG-12…PG-23). As of
-PG-12 the identity entities (`user`, `email_index`, `federated_identity`) are
-available; PG-13 adds the RBAC entities (`permission`, `role`, `user_role`);
-PG-14 adds `user_preferences`, `federation_provider`, `claim_policy` and
-`api_key_claim_policy`; PG-15 adds the `settings_override` and
-`rate_limit_config` singletons; PG-16 adds `oauth2_client`, `oauth2_consent`,
-`device_authorization` and `pushed_authorization_request`; PG-17 adds
-`authorization_code` and `refresh_token`; PG-18 adds `session`, MFA
-(`backup_code`, `backup_code_attempt`, `trusted_device`) and WebAuthn
-(`passkey`, `webauthn_challenge`); PG-19 adds `api_key`; PG-20 adds
-`email_verification`, `phone_verification`, `password_reset` and `csrf_token`;
-PG-21 adds `token_blacklist`; PG-22 adds the audit repositories
-(`login_history`, `admin_action`, `security_event`); PG-23 adds `webhook` and
-`webhook_delivery`. The `postgres` Unit of Work shares one transaction per
-`@transactional` flow;
-selecting an entity not implemented yet fails fast at repository resolution
-with "Backend 'postgres' has no repository for entity …".
+Schema conventions, per-table columns/indices and migration ownership are in
+[PostgreSQL Schema Conventions](postgres-schema.md).
 
-### Testing the PostgreSQL Backend (PG-11)
+#### Backup and rollback
 
-- Unit tests never need a database. Integration tests (`tests/integration/`)
+- **Database backup** (custom format, restorable with `pg_restore`):
+  ```bash
+  pg_dump --format=custom \
+    --file="authglow-$(date -u +%Y%m%dT%H%M%SZ).dump" "$DATABASE_URL"
+  ```
+  Also back up `KEYS_DIR` (JWT signing keys) and keep `SECRET_KEY` safe: PII
+  columns are AES-256-GCM ciphertext and lookup/blacklist keys are HMACs keyed
+  by `SECRET_KEY`; a DB dump without the key material is unreadable.
+- **Database restore** into a fresh empty database:
+  ```bash
+  pg_restore --clean --if-exists --no-owner --dbname "$DATABASE_URL" authglow-<ts>.dump
+  alembic current   # must match the expected head; otherwise run alembic upgrade head
+  ```
+- **Schema rollback**: from `backend/` with `DATABASE_URL` set, run
+  `alembic downgrade <revision>` (for example `alembic downgrade -1` for the
+  last revision, or `alembic downgrade 0012_pg22_tables`). Prefer a dump
+  restore when rolling back after live writes.
+- **Application rollback to the file backend**: stop the app, restore the
+  previous image/version and start with `REPOSITORY_BACKEND=file` against the
+  existing `STORAGE_PATH`/`KEYS_DIR` volume. Because no data migration was
+  performed (D5), the file store only contains pre-cutover data; rows written
+  to PostgreSQL after cutover are not mirrored back and must be exported or
+  accepted as lost if you switch back permanently.
+
+### Testing the PostgreSQL Backend
+
+- Unit tests never need a database. Integration tests (`tests/integration/`),
   and the Postgres contract builder are gated on `AUTHGLOW_TEST_DATABASE_URL`;
   when it is unset they are skipped.
 - Locally with podman (D4):
@@ -154,13 +180,32 @@ with "Backend 'postgres' has no repository for entity …".
   ```
   Each test creates and drops its own temporary database, so the suite is
   safe under `pytest -n auto`.
+- **Contract suite** (`tests/contracts/`): every protocol contract runs against
+  both `file` and `postgres`; the `postgres` builder creates a temporary
+  database per test, runs `alembic upgrade head` in a worker thread and drops
+  it afterwards. As of PG-23 there are zero contract skips.
+- **Integration suite** (`tests/integration/`): migration reproducibility,
+  Postgres UoW atomicity, RBAC, tokens, OAuth/PAR, MFA/passkey, audit and
+  webhook repository tests run when the URL is set.
+- **Load baseline on Postgres**:
+  ```bash
+  cd backend
+  .venv/Scripts/python tests/load/run_baseline.py \
+    --repository-backend postgres \
+    --database-url postgresql://postgres:localdev@127.0.0.1:55432/authglow_load \
+    --users 30 --duration 60s
+  ```
+  The driver expects an empty disposable database, applies `alembic upgrade
+  head`, disables rate limits in `rate_limit_config` and boots uvicorn with
+  `REPOSITORY_BACKEND=postgres`. The PG-24 run (one worker, 30 users, 60 s,
+  bcrypt 12) completed with zero failed requests; numbers are recorded in
+  `perf-fix-plan.md` PERF-010.
 - CI (`.github/workflows/test.yml`) runs on pull requests and pushes to
   `main`/`release` that touch `backend/**`, plus the daily cron and manual
   dispatch. The `backend-tests` job provides a `postgres:16` service, applies
   `alembic upgrade head` to it, and runs pytest with
-  `AUTHGLOW_TEST_DATABASE_URL` set so the integration tests execute. The
-  contract suite registers its `postgres` builder in PG-12, when the first
-  Postgres repositories exist.
+  `AUTHGLOW_TEST_DATABASE_URL` set so the integration and contract suites
+  execute against PostgreSQL.
 
 ## Cache Backends
 

@@ -7,13 +7,13 @@ This document describes the repository layer architecture in AuthGlow, how servi
 AuthGlow separates business logic from persistence using the **Repository Pattern**:
 
 - **Services depend on Protocols, not concrete implementations.** Every service constructor takes optional repository arguments and falls back to a factory function in `authglow/repositories/dependencies.py`.
-- **Cross-entity atomicity lives in services**, not repositories. Multi-entity operations (e.g., `create_user` spanning `User`, `EmailIndex`, and `FederatedIdentity`) acquire `named_lock()` inside the service layer.
+- **Cross-entity atomicity lives in services**, not repositories. Multi-entity operations (e.g., `create_user` spanning `User`, `EmailIndex`, and `FederatedIdentity`) run inside an explicit Unit of Work (`@transactional` / `unit_of_work`); on Postgres one shared `AsyncSession` commits or rolls back the whole flow, while the file backend is pass-through.
 - **Backend-agnostic contracts.** All repository interfaces are defined in the `authglow/repositories/protocols/` package (one module per domain) as runtime-checkable `typing.Protocol` classes.
 
 ```
 Service Layer (services/<module>.py)
   ├── Depends on Protocol contracts
-  ├── Coordinates cross-entity transactions (named_lock)
+  ├── Coordinates cross-entity transactions (@transactional Unit of Work)
   └── Injects repos via factory: get_<entity>_repository(settings=self.settings)
         │
         ▼
@@ -116,13 +116,15 @@ To introduce a new storage backend (e.g., Postgres, MongoDB):
 
 ### Repository backend selection
 
-`REPOSITORY_BACKEND` accepts `file` (default) and `postgres`. Selecting a
-backend that is not registered yet (currently `postgres`) fails fast with a
-clear `ValueError` at repository resolution. `postgres` additionally requires
-`DATABASE_URL` (`postgresql://user:password@host:5432/dbname`); the value is a
-`SecretStr`, never logged and excluded from the admin settings API.
+`REPOSITORY_BACKEND` accepts `file` (default) and `postgres`; selecting an
+unknown backend fails fast with a clear `ValueError` at repository resolution.
+`postgres` additionally requires `DATABASE_URL`
+(`postgresql://user:password@host:5432/dbname`); the value is a `SecretStr`,
+never logged and excluded from the admin settings API. As of PG-23 every
+entity protocol has a Postgres implementation except the JWT keystore, which
+always remains file/fsspec-backed under `KEYS_DIR` (D1).
 
-### PostgreSQL stack (PG-09)
+### PostgreSQL stack (PG-09…PG-24)
 
 - `authglow/repositories/postgres/db.py`: lazy async engine/session factory
   (`init_database` / `shutdown_database`, `get_engine` / `get_session_factory`
@@ -137,7 +139,9 @@ clear `ValueError` at repository resolution. `postgres` additionally requires
   backend is selected (`GET /health` stays the liveness probe).
 - Schema conventions (UTC-aware timestamps, JSONB, naming convention, indices,
   FKs/cascades, PII lookup, per-task revisions): see
-  [PostgreSQL Schema Conventions](postgres-schema.md) (PG-10).
+  [PostgreSQL Schema Conventions](postgres-schema.md) (PG-10); setup, backup
+  and rollback procedures are in
+  [Deployment](deployment.md#postgresql-repository-backend).
 
 ## LRU Cache Bypass Pattern (Critical for Test Isolation)
 
