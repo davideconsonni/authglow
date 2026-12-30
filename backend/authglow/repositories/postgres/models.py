@@ -402,3 +402,58 @@ pushed_authorization_requests_table = Table(
     Column("used", Boolean, nullable=False, server_default=false()),
     Index("ix_pushed_authorization_requests_expires_at", "expires_at"),
 )
+
+
+# ---------------------------------------------------------------------------
+# Authorization codes and refresh tokens (PG-17)
+# ---------------------------------------------------------------------------
+
+authorization_codes_table = Table(
+    "authorization_codes",
+    Base.metadata,
+    Column("code", String(255), primary_key=True),
+    Column("client_id", String(128), nullable=False),
+    Column("user_id", String(64), nullable=False),
+    Column("redirect_uri", Text, nullable=False),
+    Column("scope", Text, nullable=False),
+    Column("created_at", UtcDateTime, nullable=False, server_default=func.now()),
+    Column("expires_at", UtcDateTime, nullable=False),
+    Column("used", Boolean, nullable=False, server_default=false()),
+    Column("code_challenge", Text, nullable=True),
+    Column("code_challenge_method", String(32), nullable=True),
+    Column("nonce", Text, nullable=True),
+    Column("state", Text, nullable=True),
+    Column("acr", Text, nullable=True),
+    Column("amr", JsonDocument, nullable=True),
+    Column("requested_claims", JsonDocument, nullable=True),
+    Column("issued_access_token_jti", Text, nullable=True),
+    Index("ix_authorization_codes_expires_at", "expires_at"),
+    Index("ix_authorization_codes_user_client", "user_id", "client_id"),
+)
+
+refresh_tokens_table = Table(
+    "refresh_tokens",
+    Base.metadata,
+    Column("token_id", String(255), primary_key=True),
+    Column("token_hash", Text, nullable=False),
+    Column("token_lookup", String(255), nullable=False),
+    Column("user_id", String(64), nullable=False),
+    Column("client_id", String(128), nullable=False),
+    Column("scopes", JsonDocument, nullable=False, server_default=text("'[]'::jsonb")),
+    Column("created_at", UtcDateTime, nullable=False, server_default=func.now()),
+    Column("expires_at", UtcDateTime, nullable=False),
+    Column("used", Boolean, nullable=False, server_default=false()),
+    Column("used_at", UtcDateTime, nullable=True),
+    Column("replaced_by", Text, nullable=True),
+    Column("parent_token_id", Text, nullable=True),
+    Column("revoked", Boolean, nullable=False, server_default=false()),
+    Column("revoked_at", UtcDateTime, nullable=True),
+    Column("revoked_reason", Text, nullable=True),
+    Column("issued_ip", Text, nullable=True),
+    Column("last_used_ip", Text, nullable=True),
+    UniqueConstraint("token_lookup", name="uq_refresh_tokens_token_lookup"),
+    Index("ix_refresh_tokens_user_id", "user_id"),
+    Index("ix_refresh_tokens_client_id", "client_id"),
+    Index("ix_refresh_tokens_expires_at", "expires_at"),
+    Index("ix_refresh_tokens_active", "used", "revoked", "expires_at"),
+)

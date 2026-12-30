@@ -317,6 +317,14 @@ _POSTGRES_BACKEND: _BackendMap = {
         "authglow.repositories.postgres.oauth",
         "PostgresPushedAuthorizationRequestRepository",
     ),
+    "authorization_code": _postgres_factory(
+        "authglow.repositories.postgres.oauth_tokens",
+        "PostgresAuthorizationCodeRepository",
+    ),
+    "refresh_token": _postgres_factory(
+        "authglow.repositories.postgres.oauth_tokens",
+        "PostgresRefreshTokenRepository",
+    ),
 }
 
 register_backend("file", _FILE_BACKEND)

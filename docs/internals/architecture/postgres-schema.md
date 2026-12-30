@@ -175,6 +175,22 @@ unique constraint in the same migration that creates the table:
   `None` for used/expired (deleting expired); `mark_used` is an atomic
   `UPDATE ... WHERE used = false AND expires_at > now()` returning rowcount.
 
+### PG-17 — Authorization codes and refresh tokens (`0007_pg17_tables`)
+
+- **`authorization_codes`**: `code` PK, OAuth params, PKCE fields, JSONB
+  `amr`/`requested_claims`, `issued_access_token_jti`, UTC timestamps,
+  `used`; indexes on `expires_at` and `(user_id, client_id)`. `mark_used` is
+  an atomic `UPDATE ... WHERE used = false AND expires_at > now()`;
+  `get_by_code` hides used codes unless `include_used=True` and auto-deletes
+  expired ones; `set_access_token_jti` records the bound access token.
+- **`refresh_tokens`**: `token_id` PK, unique `token_lookup`, hashed token
+  only, JSONB `scopes`, family fields (`parent_token_id`, `replaced_by`),
+  revocation fields, UTC timestamps, IPs; indexes on `user_id`, `client_id`,
+  `expires_at`, and `(used, revoked, expires_at)` for active lookups.
+  `list_active`/`list_all` filter `revoked=false AND used=false AND
+  expires_at>now()` in SQL; `revoke_user_tokens` is one UPDATE returning only
+  newly-revoked rows; `cleanup_expired` deletes by `expires_at`.
+
 ## Migrations
 
 - Alembic config: `backend/alembic.ini`, async env `backend/migrations/env.py`
