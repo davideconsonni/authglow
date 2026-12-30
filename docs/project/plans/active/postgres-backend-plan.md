@@ -6,7 +6,7 @@ ids: PG-NNN
 
 # Postgres Repository Backend — Piano di handoff multi-sessione (2026-12-19)
 
-> **Status**: Wave 0 chiusa; Wave 1 chiusa (PG-08…PG-11 completati). Prossimo: PG-12.
+> **Status**: Wave 0 e Wave 1 chiuse; Wave 2 in corso — PG-12 chiuso, PG-13 prossimo.
 > Ultima verifica piano: 2026-12-30.
 > **Origine**: PERF-010 (`perf-fix-plan.md`), audit del layer repository del 2026-12-19.
 > **Scope**: implementare `REPOSITORY_BACKEND=postgres` dietro i protocolli esistenti,
@@ -72,9 +72,10 @@ ids: PG-NNN
   async/asyncpg + Alembic, init/dispose nel lifespan, `/health/ready`. PG-10 chiuso
   il 2026-12-30 (commit `4febec6`): convenzioni schema in `models.py` e doc
   `postgres-schema.md`. PG-11 chiuso il 2026-12-30 (commit `9ca945c`): CI
-  Postgres + fixture DB temporaneo + smoke `Settings(postgres)`; builder
-  `postgres` della contract suite da aggiungere in PG-12. Le note sotto
-  descrivono lo stato pre-PG-08.
+  Postgres + fixture DB temporaneo + smoke `Settings(postgres)`. PG-12 chiuso
+  il 2026-12-30 (commit `a3b2e8c`): repository Postgres `user`/`email_index`/
+  `federated_identity`, migrazione `0002_identity_tables`, UoW Postgres, builder
+  contract `postgres`. Le note sotto descrivono lo stato pre-PG-08.
 - Layer repository invariato dal commit `92cb98d` (2026-12-19, "prepare repository layer
   for Postgres backend"): i commit successivi riguardano CI/factory, docs/OIDC, RBAC e
   release (v1.0.0/v1.0.1). Nessun task PG-08+ avviato (pre-PG-08).
@@ -449,13 +450,34 @@ ids: PG-NNN
 
 ## Wave 2 — Core identity
 
-### [ ] PG-12 — Users + EmailIndex + FederatedIdentity
+### [x] PG-12 — Users + EmailIndex + FederatedIdentity
 - **Depends**: PG-02, PG-06, PG-07, PG-10, PG-11.
 - **Change**: repository utente Postgres con PII cifrate + `email_lookup` unique,
   search/filtri/paginazione/`get_stats` in SQL; `EmailIndexRepository` Postgres
   (lookup/insert/remove/all coerenti o no-op chiarito); `FederatedIdentityRepository`
   con unique composita. Test di atomicità create_user/update_email/delete_user.
 - **Verify**: contract suite su postgres per i tre protocolli.
+- **Fix** (commit `a3b2e8c`): migrazione `0002_identity_tables` (tabelle `users`,
+  `email_index`, `federated_identities`) + mapping in `models.py`; nuovo
+  `PostgresUnitOfWork` registrato come `postgres` in `dependencies.py` insieme al
+  mapping dei tre repository (`_POSTGRES_BACKEND`). `postgres/base.py`
+  (`session_scope`: sessione condivisa dall'UoW o sessione breve standalone),
+  `postgres/user.py` (PII cifrate con helper condivisi, `email_lookup` HMAC UNIQUE,
+  filtri/paginazione/ordinamento/`get_stats` in SQL; `search` applicato dopo decrypt
+  sui candidati filtrati in SQL perché le PII sono cifrate random-nonce; sync
+  `email_index` in create/update/delete), `postgres/email_index.py` (tabella HMAC
+  con upsert), `postgres/federated_identity.py` (PK composita, `EntityAlreadyExistsError`
+  su link a utente diverso). `env.py` accetta `config.attributes["database_url"]`
+  per migrazioni programmatiche. Contract suite: builder `postgres` (DB temporaneo +
+  upgrade head + `init_database` + cleanup) e skip per entità non ancora implementate.
+  Fixture `postgres_migrated_database_url` in `tests/conftest.py`.
+  Test: `tests/integration/test_postgres_identity_atomicity.py` (5: rollback
+  create_user/update_email/delete_user via UoW, PII cifrate + `email_lookup` HMAC,
+  duplicati → `EntityAlreadyExistsError`). Verifiche locali (podman `postgres:16`):
+  218 test unit mirati verdi, contract suite 54 pass + 38 skip postgres attesi
+  (8 contratti identity passano su postgres), 12 test integrazione Postgres verdi;
+  ruff/mypy/`check_docs.py` ok. Doc aggiornate (`postgres-schema.md`,
+  `repository-pattern.md`, `deployment.md`).
 
 ### [ ] PG-13 — RBAC
 - **Change**: Permission/Role/UserRole Postgres, unique su nomi/assegnazioni,
@@ -551,3 +573,4 @@ ids: PG-NNN
 | 2026-12-30 | PG-09 | PG-09 | `a30fccf`: stack SQLAlchemy async/asyncpg, Alembic (baseline 0001), init/dispose nel lifespan con verifica schema head, `/health/ready`, dry-run SQL in CI; 18 unit + 5 integrazione (podman postgres:16) verdi |
 | 2026-12-30 | PG-10 | PG-10 | `4febec6`: convenzioni schema in `models.py` (naming, `UtcDateTime`, `JsonDocument`, `TimestampMixin`) + doc `postgres-schema.md`; test unit convenzioni e integrazione upgrade/downgrade/upgrade da DB vuoto; 31 test mirati verdi |
 | 2026-12-30 | PG-11 | PG-11 | `9ca945c`: trigger CI PR/push `main`/`release` (path backend) + cron; service `postgres:16`, `alembic upgrade head`, `AUTHGLOW_TEST_DATABASE_URL`; fixture `postgres_database_url`; contract fixture async con cleanup; smoke `Settings(postgres)`; 82 test mirati verdi |
+| 2026-12-30 | PG-12 | PG-12 | `a3b2e8c`: repository Postgres user/email_index/federated_identity + migrazione 0002; UoW Postgres con sessione condivisa; builder contract postgres; 5 test integrazione atomicità/storage; 218 unit + contract 54 pass/38 skip + 12 integrazione verdi |
