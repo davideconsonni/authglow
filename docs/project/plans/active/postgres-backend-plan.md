@@ -6,7 +6,7 @@ ids: PG-NNN
 
 # Postgres Repository Backend — Piano di handoff multi-sessione (2026-12-19)
 
-> **Status**: Wave 0–3 chiuse (PG-08…PG-21 completati); restano Wave 4 — PG-22…PG-24.
+> **Status**: Wave 0–3 chiuse (PG-08…PG-21); Wave 4 in corso — PG-22 chiuso, restano PG-23…PG-24.
 > Ultima verifica piano: 2026-12-30.
 > **Origine**: PERF-010 (`perf-fix-plan.md`), audit del layer repository del 2026-12-19.
 > **Scope**: implementare `REPOSITORY_BACKEND=postgres` dietro i protocolli esistenti,
@@ -598,9 +598,16 @@ ids: PG-NNN
 
 ## Wave 4 — Audit, piattaforma, cutover
 
-### [ ] PG-22 — Audit (login history, admin action, security event)
+### [x] PG-22 — Audit (login history, admin action, security event)
 - **Change**: append + paginazione con total count, cleanup retention,
   `delete_for_user` per GDPR; indici su `(user_id, timestamp)`.
+- **Fix** (commit `33ca2f8`): migrazione `0012_pg22_tables` (`login_history`,
+  `admin_actions`, `security_events` con indici `(user_id, timestamp)` /
+  `(target_user_id, timestamp)`) + `postgres/audit.py`; record flat-dict
+  compatibile col backend File, paginazione newest-first con total count in SQL,
+  cleanup retention e `delete_for_user` GDPR; registrati in `_POSTGRES_BACKEND`.
+  Contract platform verde su postgres (restano 2 skip webhook) + test integrazione
+  audit; test registry aggiornato all'entità ancora mancante.
 
 ### [ ] PG-23 — Webhook e WebhookDelivery
 - **Change**: webhook CRUD e delivery cap per endpoint (query + retention), ordinamento
@@ -651,3 +658,4 @@ ids: PG-NNN
 | 2026-12-30 | PG-19 | PG-19 | `b6d19ff`: repository Postgres api_key + migrazione 0009; lookup prefisso nativo, cleanup, rotazione; contract APIKey verdi su postgres |
 | 2026-12-30 | PG-20 | PG-20 | `6d34fc2`: repository Postgres email/phone verification, password reset (code_lookup stessa riga), CSRF + migrazione 0010; contract verdi su postgres |
 | 2026-12-30 | PG-21 | PG-21 | `cb7d0ca`: repository Postgres token_blacklist (jti HMAC, indice scadenza) + migrazione 0011; contract credentials completo verde su postgres; Wave 3 chiusa |
+| 2026-12-30 | PG-22 | PG-22 | `33ca2f8`: repository Postgres audit (login_history/admin_action/security_event) + migrazione 0012; contract platform + test integrazione verdi; restano 2 skip webhook |
