@@ -2,7 +2,10 @@
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-30
+
 ### Added
+- Self-hosted OpenID Foundation Basic OP conformance self-test documented in `CONFORMANCE.md`: 30 PASSED, 4 REVIEW, 1 SKIPPED, 0 WARNING, 0 FAILED (not official OIDF certification); reproducible local suite workflow and Playwright automation in `.claude/skills/oidf-conformance/`.
 - OAuth2/OIDC conformance fixes for the OpenID Connect Basic OP profile: UserInfo supports GET and POST (bearer header or form-body `access_token`) and omits unset claims instead of returning `null`; the authorize endpoint requires `response_type`, rejects JAR `request=` with `request_not_supported`, establishes the OP browser session cookie on login, forwards `prompt`/`max_age`/`claims`/`id_token_hint`/`request`/`login_hint`/`acr_values`/`request_uri` from the SPA and handles `prompt=none` without UI; new `OAUTH2_STATE_MIN_LENGTH` setting (default 16) for state-length interop.
 
 ### Fixed
