@@ -6,7 +6,7 @@ keeps ``auth.router`` the public aggregator used by the tests and by
 ``main.py``.
 """
 
-from typing import FrozenSet, Optional, Union
+from typing import FrozenSet, List, Optional, Tuple, Union
 
 from fastapi import Depends, Form, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
@@ -149,7 +149,9 @@ async def authorize_post(
     except AuthorizeHttpError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
-    user = await _session_user(request, settings, storage, ctx.prompts)
+    user, session_acr, session_amr = await _session_user(
+        request, settings, storage, ctx.prompts
+    )
 
     try:
         # --- prompt=none (OIDC Core §3.1.2): no interaction permitted ---
@@ -159,6 +161,8 @@ async def authorize_post(
                     ctx,
                     oauth2_service=oauth2_service,
                     user=user,
+                    acr=session_acr,
+                    amr=session_amr,
                 ),
                 ctx,
                 settings,
@@ -177,6 +181,8 @@ async def authorize_post(
             mfa_service=mfa_service,
             session_service=session_service,
             settings=settings,
+            session_acr=session_acr,
+            session_amr=session_amr,
         )
     except AccountSuspendedError as exc:
         raise HTTPException(
@@ -201,6 +207,8 @@ async def authorize_post(
             settings=settings,
             client_ip=client_ip,
             refresh_token_service=refresh_token_service,
+            acr=authenticated.acr,
+            amr=authenticated.amr,
         )
 
     decision = await resolve_authorization(
@@ -245,11 +253,18 @@ async def _establish_browser_session(
     settings: Settings,
     client_ip: Optional[str],
     refresh_token_service: RefreshTokenService,
+    acr: Optional[str] = None,
+    amr: Optional[List[str]] = None,
 ) -> None:
     """Mint first-party session cookies after an interactive OP login."""
     from authglow.services.oauth_client import FIRST_PARTY_OAUTH_SCOPES
 
     scopes = FIRST_PARTY_OAUTH_SCOPES.split()
+    session_claims: dict = {}
+    if acr:
+        session_claims["acr"] = acr
+    if amr:
+        session_claims["amr"] = amr
     jwt_svc = await get_jwt_service()
     token_response = jwt_svc.create_token_response(
         user.id,
@@ -258,6 +273,7 @@ async def _establish_browser_session(
         include_refresh=False,
         audience=settings.oauth2_client_id,
         azp=settings.oauth2_client_id,
+        extra_claims=session_claims or None,
     )
     rt = await refresh_token_service.create_refresh_token(
         user_id=user.id,
@@ -274,23 +290,26 @@ async def _session_user(
     settings: Settings,
     storage: UserStorage,
     prompts: FrozenSet[str],
-) -> Optional[User]:
-    """Resolve the user from the auth cookie, unless ``prompt=login``.
+) -> Tuple[Optional[User], Optional[str], Optional[List[str]]]:
+    """Resolve the user (and its acr/amr) from the auth cookie.
 
-    The cookie is session state, not a service concern (CLEAN-09), so it
-    stays in the API layer. A malformed or expired token is ignored.
+    ``prompt=login`` suppresses the cookie session. The cookie is session
+    state, not a service concern (CLEAN-09), so it stays in the API layer.
+    A malformed or expired token is ignored.
     """
+    none: Tuple[Optional[User], Optional[str], Optional[List[str]]] = (None, None, None)
     access_token = request.cookies.get(settings.auth_cookie_access_name)
     if not access_token or "login" in prompts:
-        return None
+        return none
     try:
         jwt_svc = await get_jwt_service()
         token_data = await jwt_svc.decode_token(access_token)
         if token_data:
-            return await storage.get_user(token_data.sub)
+            user = await storage.get_user(token_data.sub)
+            return user, token_data.acr, token_data.amr
     except Exception:
         pass
-    return None
+    return none
 
 
 def _silent_response(

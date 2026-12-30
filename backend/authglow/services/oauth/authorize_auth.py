@@ -298,12 +298,14 @@ async def authenticate_authorize_request(
     mfa_service: MFAService,
     session_service: SessionService,
     settings: Settings,
+    session_acr: Optional[str] = None,
+    session_amr: Optional[List[str]] = None,
 ) -> AuthenticationResult:
     """Run the interactive stage: cookie session first, then credentials."""
     user = expire_stale_session(user, ctx.max_age)
     if user is not None:
         ensure_can_authenticate(user)
-        return AuthenticatedUser(user=user)
+        return AuthenticatedUser(user=user, acr=session_acr, amr=session_amr)
 
     return await authenticate_with_password(
         storage=storage,

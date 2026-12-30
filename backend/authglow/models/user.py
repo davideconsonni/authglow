@@ -26,9 +26,17 @@ class User(BaseModel):
     login_count: int = 0
     failed_login_count: int = 0
 
-    # Additional profile fields
+    # Additional profile fields (OIDC Core §5.1 standard claims)
     first_name: Optional[str] = None
     last_name: Optional[str] = None
+    middle_name: Optional[str] = None
+    nickname: Optional[str] = None
+    profile_url: Optional[str] = None
+    website: Optional[str] = None
+    gender: Optional[str] = None
+    birthdate: Optional[str] = None
+    zoneinfo: Optional[str] = None
+    locale: Optional[str] = None
     phone: Optional[str] = None
     avatar_url: Optional[str] = None
     address: Optional[JsonDict] = None

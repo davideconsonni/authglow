@@ -45,6 +45,10 @@ class TokenData(BaseModel):
     # token to a specific key. Present for DPoP-bound tokens
     # (e.g. ``{"jkt": "<thumbprint>"}``). ``None`` for legacy bearer.
     cnf: Optional[JsonDict] = None
+    # OIDC authentication context carried on the browser session token so
+    # cookie-authenticated authorization requests keep ``acr`` / ``amr``.
+    acr: Optional[str] = None
+    amr: Optional[List[str]] = None
     # All other claims emitted by the claim policy land here as
     # a free-form dict so the consumer (resource server, UI)
     # can iterate over them without the JWT layer having to
@@ -84,6 +88,10 @@ class AuthorizationCode(BaseModel):
     # portion. ``None`` when the client did not send a
     # ``claims`` parameter (the legacy / common case).
     requested_claims: Optional[JsonDict] = None
+
+    # Token bound to this code, recorded after redemption so a later reuse
+    # attempt can revoke the previously issued access token (RFC 9700).
+    issued_access_token_jti: Optional[str] = None
 
 
 class DeviceAuthorization(BaseModel):

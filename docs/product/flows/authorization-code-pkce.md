@@ -138,7 +138,9 @@ POST /oauth2/token   (form URL-encoded)   grant_type=authorization_code
 | Consent flow | **Custom UX**: login, MFA and consent all on the **same page** (`/oauth2/authorize`, no inter-phase redirect). |
 | Consent memory | "remember" consent → `consent/check` auto-creates the code without re-prompting. |
 | Response type | **Required** (`code` only; missing → `invalid_request`). **Implicit flow rejected** (at the client model level). JAR `request=` rejected with `request_not_supported` (OIDC Core §3.1.2.6). |
-| Internal grant auth | Third-party authorize login establishes the OP browser session cookie (SSO), so `prompt=none`, `max_age` and `id_token_hint` work on subsequent requests. |
+| Internal grant auth | Third-party authorize login establishes the OP browser session cookie (SSO), preserving `acr`/`amr`, so `prompt=none`, `max_age` and `id_token_hint` work on subsequent requests. |
+| ID token claims | Standard `profile`/`email`/`phone`/`address` claims are returned from UserInfo per OIDC Core §5.4; the ID token carries them only when requested via the `claims` parameter's `id_token` section (plus claim-policy custom claims). |
+| Code reuse | A replayed already-used code returns `400 invalid_grant` and revokes the access token issued from that code (RFC 9700 §4.1.2). |
 | Response mode | `query` only (OA-202). `fragment`/`form_post` neither emitted nor advertised. |
 | Refresh token | Only with scope `offline_access` (OIDC Core §11, OA-206): without it the token response is access-token-only (`id_token` still included for `openid`), no error. Ask `offline_access` up front if you need long-lived sessions. |
 | ACR | Values `0/1/2/3` (password, MFA, passkey) exposed in the ID token. |

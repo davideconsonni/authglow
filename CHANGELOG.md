@@ -7,6 +7,7 @@
 
 ### Fixed
 - OAuth token endpoint responses (success and error) now send `Cache-Control: no-store` and `Pragma: no-cache`; invalid refresh tokens return `400 invalid_grant` (was 401); the user cache is invalidated on login so `auth_time`/`max_age` stay fresh; the ID token no longer includes the internal `token_version` claim. `ENFORCE_PKCE` / per-client `require_pkce` are now honoured consistently at the token endpoint.
+- OIDC UserInfo/ID token scope handling: the full standard claim set (`profile`/`email`/`phone`/`address`) is stored on users and returned from UserInfo; the `claims` request parameter is applied to UserInfo (`essential`/`value`/`values`) as documented; standard scope claims are no longer echoed in the ID token unless requested via `claims.id_token`; the browser session cookie preserves `acr`/`amr`; a replayed authorization code revokes the access token issued from it.
 
 ## [1.0.0] - 2026-12-29
 

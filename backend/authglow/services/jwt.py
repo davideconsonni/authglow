@@ -47,6 +47,8 @@ def _extract_extra_claims(payload: JsonDict) -> JsonDict:
     excluded = _RESERVED_CLAIMS | {
         "scope",
         "email",
+        "acr",
+        "amr",
         "token_version",  # internal sentinel
     }
     return {k: v for k, v in payload.items() if k not in excluded}
@@ -489,6 +491,8 @@ class JWTService:
             # check the "authorized party" claim alongside ``aud``.
             azp=payload.get("azp") if isinstance(payload.get("azp"), str) else None,
             cnf=payload.get("cnf") if isinstance(payload.get("cnf"), dict) else None,
+            acr=payload.get("acr") if isinstance(payload.get("acr"), str) else None,
+            amr=payload.get("amr") if isinstance(payload.get("amr"), list) else None,
             # Per-client claim policy output: any payload key
             # that is not a reserved / typed claim ends up here
             # as a free-form dict so the consumer (resource

@@ -63,6 +63,7 @@ def _build_code_app(code_scope: str):
     oauth2_service.verify_client = AsyncMock(return_value=True)
     oauth2_service.get_authorization_code = AsyncMock(return_value=auth_code)
     oauth2_service.mark_code_as_used = AsyncMock()
+    oauth2_service.record_issued_access_token = AsyncMock()
     oauth2_service.process_scopes = AsyncMock(side_effect=lambda cid, scopes: list(scopes))
     oauth2_service.client_storage.get_client = AsyncMock(return_value=client)
 
