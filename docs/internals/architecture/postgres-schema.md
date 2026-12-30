@@ -152,6 +152,29 @@ unique constraint in the same migration that creates the table:
   `load` returns `None` when absent. Both are single-row JSONB documents so
   every worker's periodic refresh sees the latest admin change with one read.
 
+### PG-16 — OAuth2 clients, consents, device auth, PAR (`0006_pg16_tables`)
+
+- **`oauth2_clients`**: `client_id` PK, full `OAuth2Client` model (JSONB
+  arrays for redirect/scopes/grants, JSONB `branding`/`public_jwk`, secret
+  columns, lifetimes, auth method, logout URIs, `version` counter), indexes on
+  `is_active` and `created_at`; `list` ordered by `client_id`, supports
+  `active_only` and pagination.
+- **`oauth2_consents`**: unique `(user_id, client_id)`, `consent_id`, JSONB
+  `scopes`, UTC timestamps; `create` upserts by user+client;
+  `get_for_user_client` returns `None` for revoked/expired and auto-deletes
+  expired rows; `cleanup_expired(cutoff)` removes naturally expired consents
+  and revoked ones older than `cutoff`; indexes on `(user_id, granted_at)` and
+  `granted_at`.
+- **`device_authorizations`**: `device_code` PK, unique `user_code`, status,
+  timestamps, interval/scope/verification URI; `get_by_*` reports expired rows
+  as `status="expired"`; `delete_expired` removes by `expires_at`; `list_all`
+  orders by `created_at` desc and filters status; indexes on `expires_at` and
+  `status`.
+- **`pushed_authorization_requests`**: `request_id` PK, request params,
+  `used`, UTC timestamps, index on `expires_at`; `get_by_request_id` returns
+  `None` for used/expired (deleting expired); `mark_used` is an atomic
+  `UPDATE ... WHERE used = false AND expires_at > now()` returning rowcount.
+
 ## Migrations
 
 - Alembic config: `backend/alembic.ini`, async env `backend/migrations/env.py`

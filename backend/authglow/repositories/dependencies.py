@@ -303,6 +303,20 @@ _POSTGRES_BACKEND: _BackendMap = {
         "authglow.repositories.postgres.settings_override",
         "PostgresSettingsOverrideRepository",
     ),
+    "oauth2_client": _postgres_factory(
+        "authglow.repositories.postgres.oauth", "PostgresOAuth2ClientRepository"
+    ),
+    "oauth2_consent": _postgres_factory(
+        "authglow.repositories.postgres.oauth", "PostgresOAuth2ConsentRepository"
+    ),
+    "device_authorization": _postgres_factory(
+        "authglow.repositories.postgres.oauth",
+        "PostgresDeviceAuthorizationRepository",
+    ),
+    "pushed_authorization_request": _postgres_factory(
+        "authglow.repositories.postgres.oauth",
+        "PostgresPushedAuthorizationRequestRepository",
+    ),
 }
 
 register_backend("file", _FILE_BACKEND)

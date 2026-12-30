@@ -126,7 +126,8 @@ PG-12 the identity entities (`user`, `email_index`, `federated_identity`) are
 available; PG-13 adds the RBAC entities (`permission`, `role`, `user_role`);
 PG-14 adds `user_preferences`, `federation_provider`, `claim_policy` and
 `api_key_claim_policy`; PG-15 adds the `settings_override` and
-`rate_limit_config` singletons. The `postgres` Unit of Work shares one transaction per
+`rate_limit_config` singletons; PG-16 adds `oauth2_client`, `oauth2_consent`,
+`device_authorization` and `pushed_authorization_request`. The `postgres` Unit of Work shares one transaction per
 `@transactional` flow;
 selecting an entity not implemented yet fails fast at repository resolution
 with "Backend 'postgres' has no repository for entity …".
