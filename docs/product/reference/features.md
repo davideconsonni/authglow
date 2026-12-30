@@ -1046,7 +1046,7 @@ Requests pass through, outermost first:
 ### Framework
 - **FastAPI** with `uvicorn`
 - OpenAPI docs (`/docs`, `/redoc`, `/openapi.json`) are **off by default**; enable via env `ENABLE_DOCS=true`
-- Health check: `GET /health`
+- Health check: `GET /health` (liveness); readiness: `GET /health/ready` (checks PostgreSQL when `REPOSITORY_BACKEND=postgres`)
 
 ### Configuration
 - `pydantic-settings` with `.env` file

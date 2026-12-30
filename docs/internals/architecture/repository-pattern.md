@@ -120,6 +120,20 @@ clear `ValueError` at repository resolution. `postgres` additionally requires
 `DATABASE_URL` (`postgresql://user:password@host:5432/dbname`); the value is a
 `SecretStr`, never logged and excluded from the admin settings API.
 
+### PostgreSQL stack (PG-09)
+
+- `authglow/repositories/postgres/db.py`: lazy async engine/session factory
+  (`init_database` / `shutdown_database`, `get_engine` / `get_session_factory`
+  for repositories and the Unit of Work). No connection is created at import
+  time; the engine is initialized and disposed by `main.lifespan`.
+- Migrations live in `backend/alembic.ini` + `backend/migrations/` (async
+  env, `DATABASE_URL` read from the environment). They are explicit:
+  `alembic upgrade head` from `backend/`. Startup checks `alembic_version`
+  against the Alembic head and raises `DatabaseNotMigratedError` (schema
+  missing/behind) or `DatabaseUnavailableError` (cannot connect).
+- Readiness probe: `GET /health/ready` runs `SELECT 1` when the Postgres
+  backend is selected (`GET /health` stays the liveness probe).
+
 ## LRU Cache Bypass Pattern (Critical for Test Isolation)
 
 `BaseFileRepository.__init__` accepts an optional `settings: Optional[Settings] = None` argument.

@@ -30,6 +30,11 @@ s3fs
 gcsfs
 adlfs
 
+# Database - Postgres repository backend (PG-09)
+sqlalchemy[asyncio]
+asyncpg
+alembic
+
 # Configuration
 pydantic
 pydantic-settings

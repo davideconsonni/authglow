@@ -26,6 +26,11 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: Alembic migration SQL dry-run
+        env:
+          DATABASE_URL: postgresql://authglow:authglow@localhost:5432/authglow
+        run: alembic upgrade head --sql > /dev/null
+
       - name: Run pytest
         run: pytest -q --tb=line -n auto --cov=authglow --cov-report=xml --cov-report=term
 

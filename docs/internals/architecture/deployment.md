@@ -99,6 +99,32 @@ inside one container — deliberately opt-in, not a default.
 
 `UVICORN_WORKERS` is read by the images' `CMD`; the application settings do not consume it.
 
+### PostgreSQL Repository Backend (PG-09 foundation)
+
+`REPOSITORY_BACKEND=postgres` selects the SQLAlchemy async + asyncpg stack. The
+engine and session factory are created lazily in the application lifespan (no
+connection at import time) and disposed on shutdown.
+
+1. Provision an empty PostgreSQL database and set `DATABASE_URL`
+   (`postgresql://user:password@host:5432/dbname`). The value is a secret: it
+   is never logged and is excluded from the admin settings API.
+2. Apply migrations explicitly from `backend/` — startup never auto-upgrades:
+   ```bash
+   DATABASE_URL=postgresql://user:password@host:5432/dbname alembic upgrade head
+   ```
+3. Start the app with `REPOSITORY_BACKEND=postgres`. Startup verifies that
+   PostgreSQL is reachable and that `alembic_version` is at the Alembic head;
+   a missing or stale schema fails fast with a clear error naming
+   `alembic upgrade head`.
+
+Probes: `GET /health` remains the liveness probe; `GET /health/ready` is the
+readiness probe and runs `SELECT 1` against PostgreSQL when the Postgres
+backend is selected (HTTP 503 when the database is unavailable).
+
+The Postgres repository implementations land in Wave 2–4 (PG-12…PG-23); until
+the first entities are registered, selecting `REPOSITORY_BACKEND=postgres`
+fails fast at repository resolution with "backend is not registered".
+
 ## Cache Backends
 
 AuthGlow abstracts cache operations in `backend/authglow/core/cache.py` via the `CacheBackend` protocol:
