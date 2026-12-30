@@ -6,7 +6,7 @@ ids: PG-NNN
 
 # Postgres Repository Backend — Piano di handoff multi-sessione (2026-12-19)
 
-> **Status**: Wave 0–2 chiuse (PG-08…PG-15 completati); Wave 3 in corso — PG-16…PG-18 chiusi, PG-19 prossimo.
+> **Status**: Wave 0–2 chiuse; Wave 3 in corso — PG-16…PG-19 chiusi, PG-20 prossimo.
 > Ultima verifica piano: 2026-12-30.
 > **Origine**: PERF-010 (`perf-fix-plan.md`), audit del layer repository del 2026-12-19.
 > **Scope**: implementare `REPOSITORY_BACKEND=postgres` dietro i protocolli esistenti,
@@ -554,14 +554,23 @@ ids: PG-NNN
   conteggio dei soli nuovi revocati, cleanup scaduti. Contract OAuth refresh/auth
   code verdi su postgres + 2 test integrazione (`tests/integration/test_postgres_tokens.py`).
 
-### [ ] PG-18 — Session, MFA, Passkey
+### [x] PG-18 — Session, MFA, Passkey
 - **Change**: sessioni MFA/consent con scadenza e auto-delete su lettura; backup codes
   con `use_code` atomico e counter tentativi; trusted devices; passkey e challenge con
   `update` CAS/versioning e cleanup scaduti.
+- **Fix** (commit `ef12525`): migrazione `0008_pg18_tables` + `postgres/mfa.py` e
+  `postgres/session.py`; `use_code` atomico JSONB, challenge auto-delete scaduti,
+  trusted-device cleanup, passkey update/delete. Contract credentials verdi su
+  postgres + test integrazione passkey/challenge.
 
-### [ ] PG-19 — APIKey e APIKeyClaimPolicy
+### [x] PG-19 — APIKey e APIKeyClaimPolicy
 - **Change**: lookup nativo per `key_prefix`, `list_for_user` ordinata, cleanup
   scadute, rotazione consistente; nessun indice file nel protocollo.
+- **Fix** (commit `b6d19ff`): migrazione `0009_pg19_tables` (`api_keys`, JSONB
+  scopes/allowed_ips, indice nativo su `key_prefix`) + `postgres/api_key.py`
+  (`list_for_user`/`list_all` ordinati created_at desc, cleanup solo expired+inactive,
+  rotazione con update in place). `api_key_claim_policy` già da PG-14. Contract
+  APIKey verdi su postgres; registry test aggiornato.
 
 ### [ ] PG-20 — Verification/Reset/CSRF
 - **Change**: email/phone verification, password reset con primary+code lookup sulla
@@ -627,3 +636,4 @@ ids: PG-NNN
 | 2026-12-30 | PG-16 | PG-16 | `bc116fe`: repository Postgres oauth2_client/oauth2_consent/device_authorization/PAR + migrazione 0006; contract client/PAR + 3 test integrazione verdi |
 | 2026-12-30 | PG-17 | PG-17 | `3da2597`: repository Postgres authorization_code/refresh_token + migrazione 0007; mark_used atomico, revoke_user_tokens SQL, cleanup; contract + 2 test integrazione verdi |
 | 2026-12-30 | PG-18 | PG-18 | `ef12525`: repository Postgres session/MFA/passkey + migrazione 0008; contract credentials verdi su postgres + test integrazione passkey/challenge |
+| 2026-12-30 | PG-19 | PG-19 | `b6d19ff`: repository Postgres api_key + migrazione 0009; lookup prefisso nativo, cleanup, rotazione; contract APIKey verdi su postgres |
