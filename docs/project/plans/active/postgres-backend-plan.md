@@ -6,7 +6,7 @@ ids: PG-NNN
 
 # Postgres Repository Backend — Piano di handoff multi-sessione (2026-12-19)
 
-> **Status**: Wave 0–2 chiuse (PG-08…PG-15 completati); Wave 3 in corso — PG-16 prossimo.
+> **Status**: Wave 0–2 chiuse (PG-08…PG-15 completati); Wave 3 in corso — PG-16 chiuso, PG-17 prossimo.
 > Ultima verifica piano: 2026-12-30.
 > **Origine**: PERF-010 (`perf-fix-plan.md`), audit del layer repository del 2026-12-19.
 > **Scope**: implementare `REPOSITORY_BACKEND=postgres` dietro i protocolli esistenti,
@@ -533,9 +533,13 @@ ids: PG-NNN
 
 ## Wave 3 — OAuth2 / token / sessioni
 
-### [ ] PG-16 — OAuth2Client, Consent, DeviceAuth, PAR
+### [x] PG-16 — OAuth2Client, Consent, DeviceAuth, PAR
 - **Change**: tabelle + indici; PAR/TTL e `mark_used` atomico; consent cleanup
   (`expires_at`/`cutoff`), paginazione admin.
+- **Fix** (commit `bc116fe`): migrazione `0006_pg16_tables` + `postgres/oauth.py`
+  (client JSONB branding/JWK, consent upsert/cleanup, device auth expiry/filter,
+  PAR `mark_used` atomico) registrati in `_POSTGRES_BACKEND`. Contract
+  OAuth2Client/PAR + 3 test integrazione (client/consent/device) verdi su postgres.
 
 ### [ ] PG-17 — AuthorizationCode e RefreshToken
 - **Depends**: PG-02.
@@ -613,3 +617,4 @@ ids: PG-NNN
 | 2026-12-30 | PG-13 | PG-13 | `f84149b`: repository Postgres permission/role/user_role + migrazione 0003; cleanup scadenze su lettura; 3 test integrazione RBAC, contract RBAC su postgres verdi, 42 unit RBAC |
 | 2026-12-30 | PG-14 | PG-14 | `cec5a18`: repository Postgres preferences/federation_provider/claim_policy/api_key_claim_policy + migrazione 0004; 3 test integrazione; contract identity/access su postgres 36 pass/4 skip |
 | 2026-12-30 | PG-15 | PG-15 | `c03f71f`: repository Postgres settings_override/rate_limit_config singleton JSONB + migrazione 0005; contract platform verdi su postgres |
+| 2026-12-30 | PG-16 | PG-16 | `bc116fe`: repository Postgres oauth2_client/oauth2_consent/device_authorization/PAR + migrazione 0006; contract client/PAR + 3 test integrazione verdi |
