@@ -6,7 +6,7 @@ ids: PG-NNN
 
 # Postgres Repository Backend — Piano di handoff multi-sessione (2026-12-19)
 
-> **Status**: Wave 0–2 chiuse (PG-08…PG-14 completati); Wave 3 in corso — PG-15 prossimo.
+> **Status**: Wave 0–2 chiuse (PG-08…PG-15 completati); Wave 3 in corso — PG-16 prossimo.
 > Ultima verifica piano: 2026-12-30.
 > **Origine**: PERF-010 (`perf-fix-plan.md`), audit del layer repository del 2026-12-19.
 > **Scope**: implementare `REPOSITORY_BACKEND=postgres` dietro i protocolli esistenti,
@@ -521,9 +521,13 @@ ids: PG-NNN
   claim policy); contract identity/access su postgres: 36 pass, 4 skip
   (api_key). ruff/mypy/`check_docs.py` ok.
 
-### [ ] PG-15 — SettingsOverride e RateLimitConfig
+### [x] PG-15 — SettingsOverride e RateLimitConfig
 - **Change**: documenti singole/righe JSONB, `load`/`save` atomici; refresh periodico
   del worker compatibile.
+- **Fix** (commit `c03f71f`): migrazione `0005_pg15_tables` (`rate_limit_config`,
+  `settings_overrides`) + repository Postgres singleton (`id=1`) con JSONB e
+  upsert atomico; registrati in `_POSTGRES_BACKEND`. Contract platform per i due
+  repository verdi su postgres; ruff/mypy ok.
 
 ---
 
@@ -608,3 +612,4 @@ ids: PG-NNN
 | 2026-12-30 | PG-12 | PG-12 | `a3b2e8c`: repository Postgres user/email_index/federated_identity + migrazione 0002; UoW Postgres con sessione condivisa; builder contract postgres; 5 test integrazione atomicità/storage; 218 unit + contract 54 pass/38 skip + 12 integrazione verdi |
 | 2026-12-30 | PG-13 | PG-13 | `f84149b`: repository Postgres permission/role/user_role + migrazione 0003; cleanup scadenze su lettura; 3 test integrazione RBAC, contract RBAC su postgres verdi, 42 unit RBAC |
 | 2026-12-30 | PG-14 | PG-14 | `cec5a18`: repository Postgres preferences/federation_provider/claim_policy/api_key_claim_policy + migrazione 0004; 3 test integrazione; contract identity/access su postgres 36 pass/4 skip |
+| 2026-12-30 | PG-15 | PG-15 | `c03f71f`: repository Postgres settings_override/rate_limit_config singleton JSONB + migrazione 0005; contract platform verdi su postgres |
