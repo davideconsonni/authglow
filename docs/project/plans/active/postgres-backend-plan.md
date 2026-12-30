@@ -6,7 +6,7 @@ ids: PG-NNN
 
 # Postgres Repository Backend — Piano di handoff multi-sessione (2026-12-19)
 
-> **Status**: Wave 0–3 chiuse (PG-08…PG-21); Wave 4 in corso — PG-22 chiuso, restano PG-23…PG-24.
+> **Status**: Wave 0–4 quasi chiusa — PG-08…PG-23 completati; resta PG-24 (cutover, docs, baseline).
 > Ultima verifica piano: 2026-12-30.
 > **Origine**: PERF-010 (`perf-fix-plan.md`), audit del layer repository del 2026-12-19.
 > **Scope**: implementare `REPOSITORY_BACKEND=postgres` dietro i protocolli esistenti,
@@ -609,9 +609,17 @@ ids: PG-NNN
   Contract platform verde su postgres (restano 2 skip webhook) + test integrazione
   audit; test registry aggiornato all'entità ancora mancante.
 
-### [ ] PG-23 — Webhook e WebhookDelivery
+### [x] PG-23 — Webhook e WebhookDelivery
 - **Change**: webhook CRUD e delivery cap per endpoint (query + retention), ordinamento
   newest-first coerente con il protocollo.
+- **Fix** (commit `af24983`): migrazione `0013_pg23_tables` (`webhooks`,
+  `webhook_deliveries` con `seq` BIGSERIAL per l'ordine di append e indice
+  `(webhook_id, seq)`) + `postgres/webhook.py`; secret cifrato a riposo con
+  `encrypt_field`/`decrypt_field`, `list` ordinata `created_at`/`id`,
+  `delete` cascata sulle delivery, `append` trima a 50 record per endpoint,
+  `list_for_webhook` newest-first con limit. Registrati in `_POSTGRES_BACKEND`;
+  contract platform completo verde su postgres (zero skip) + test integrazione
+  webhook; test registry verifica copertura entità eccetto keystore (D1).
 
 ### [ ] PG-24 — Cutover, documentazione, baseline
 - **Change**: documentare setup Postgres da zero (DB vuoto + `alembic upgrade head`),
@@ -659,3 +667,4 @@ ids: PG-NNN
 | 2026-12-30 | PG-20 | PG-20 | `6d34fc2`: repository Postgres email/phone verification, password reset (code_lookup stessa riga), CSRF + migrazione 0010; contract verdi su postgres |
 | 2026-12-30 | PG-21 | PG-21 | `cb7d0ca`: repository Postgres token_blacklist (jti HMAC, indice scadenza) + migrazione 0011; contract credentials completo verde su postgres; Wave 3 chiusa |
 | 2026-12-30 | PG-22 | PG-22 | `33ca2f8`: repository Postgres audit (login_history/admin_action/security_event) + migrazione 0012; contract platform + test integrazione verdi; restano 2 skip webhook |
+| 2026-12-30 | PG-23 | PG-23 | `af24983`: repository Postgres webhook/webhook_delivery (secret cifrato, cap 50, newest-first) + migrazione 0013; contract platform completo verde senza skip |
