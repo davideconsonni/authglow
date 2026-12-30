@@ -129,7 +129,13 @@ async def lifespan(app: FastAPI):
 
         if settings.database_url is None:
             raise RuntimeError("DATABASE_URL is required when REPOSITORY_BACKEND='postgres'")
-        await init_database(settings.database_url.get_secret_value())
+        await init_database(
+            settings.database_url.get_secret_value(),
+            pool_size=settings.database_pool_size,
+            max_overflow=settings.database_max_overflow,
+            pool_timeout=settings.database_pool_timeout,
+            pool_recycle=settings.database_pool_recycle_seconds,
+        )
         postgres_initialized = True
 
     # Ensure the JWT keyring exists / auto-rotate it before serving any

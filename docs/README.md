@@ -32,6 +32,7 @@ docs/
 | **I want to deploy, scale, or publish images** | `docs/internals/` | [`internals/architecture/deployment.md`](internals/architecture/deployment.md) |
 | **I want to implement or review an OAuth2/OIDC flow** | `docs/product/` | [`product/flows/README.md`](product/flows/README.md) |
 | **I want to check supported standards & features** | `docs/product/` | [`product/reference/features.md`](product/reference/features.md) |
+| **I need performance numbers or capacity planning** | `docs/product/` | [`product/reference/performance.md`](product/reference/performance.md) |
 | **I am an AI agent / Developer extending AuthGlow** | `docs/internals/` | [`../ARCHITECTURE.md`](../ARCHITECTURE.md) and [`internals/architecture/`](internals/architecture/) |
 | **I need to write audit logs or custom claims** | `docs/internals/` | [`internals/guides/audit-logging.md`](internals/guides/audit-logging.md) |
 | **I am working on an active task or security finding** | `docs/project/` | [`project/plans/active/README.md`](project/plans/active/README.md) |

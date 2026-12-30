@@ -122,6 +122,7 @@ Detailed architectural specifications are organized into standalone documents:
 |---|---|---|
 | **Repository Pattern** | [`docs/internals/architecture/repository-pattern.md`](docs/internals/architecture/repository-pattern.md) | 36 protocols, fsspec/postgres backends, Unit of Work, LRU bypass |
 | **PostgreSQL Schema** | [`docs/internals/architecture/postgres-schema.md`](docs/internals/architecture/postgres-schema.md) | Per-task tables, indices, conventions and migrations (`0001`…`0013`) |
+| **Performance Reference** | [`docs/product/reference/performance.md`](docs/product/reference/performance.md) | Measured load baselines, DB optimization results, capacity guidance |
 | **RBAC Authorization** | [`docs/internals/architecture/rbac-authorization.md`](docs/internals/architecture/rbac-authorization.md) | Permission vocabulary, Administrator role, anti-lockout rules |
 | **Claim Policies** | [`docs/internals/architecture/claim-policy.md`](docs/internals/architecture/claim-policy.md) | OIDC §5.1.2 namespacing, custom resolvers, token claims |
 | **Deployment & Sandbox** | [`docs/internals/architecture/deployment.md`](docs/internals/architecture/deployment.md) | Single-container Docker, cache backends (Redis/Memory), Demo mode |

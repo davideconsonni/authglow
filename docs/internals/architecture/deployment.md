@@ -83,7 +83,9 @@ inside one container — deliberately opt-in, not a default.
   that makes in-container workers useless. The app is already built for multiple independent
   processes sharing storage: JSON record writes are atomic and carry an optimistic `_version` for
   compare-and-swap, and the JWT keyring and root-index caches re-probe the storage layer on a fixed
-  interval, so no in-process coordination is required across replicas or workers.
+  interval, so no in-process coordination is required across replicas or workers. With PostgreSQL,
+  every instance must point at the same database with the same `SECRET_KEY` and a shared `KEYS_DIR`
+  (or shared fsspec keystore); startup handles first-party client/RBAC default races across workers.
 - **Before raising `UVICORN_WORKERS`**, account for the state that is per-process and would be
   multiplied by N:
   - In-memory caches (`CACHE_BACKEND=memory`) become N private copies with no shared invalidation —
@@ -138,6 +140,16 @@ backend is selected (HTTP 503 when the database is unavailable).
 
 Schema conventions, per-table columns/indices and migration ownership are in
 [PostgreSQL Schema Conventions](postgres-schema.md).
+
+Connection pool: each process opens a SQLAlchemy async pool with defaults
+`DATABASE_POOL_SIZE=10`, `DATABASE_MAX_OVERFLOW=20`,
+`DATABASE_POOL_TIMEOUT=30` seconds, and `DATABASE_POOL_RECYCLE_SECONDS=1800`.
+Budget the maximum as `(pool_size + max_overflow) × workers` below PostgreSQL
+`max_connections` (leave headroom for admin/monitoring), and lower the
+per-worker values when raising `UVICORN_WORKERS` or replica count. Multi-worker
+startup safely tolerates the first-party client and RBAC default-seed races.
+Measured throughput/latency and tuning guidance are in
+[Performance & Capacity Reference](../../product/reference/performance.md).
 
 #### Backup and rollback
 
@@ -197,9 +209,11 @@ Schema conventions, per-table columns/indices and migration ownership are in
   ```
   The driver expects an empty disposable database, applies `alembic upgrade
   head`, disables rate limits in `rate_limit_config` and boots uvicorn with
-  `REPOSITORY_BACKEND=postgres`. The PG-24 run (one worker, 30 users, 60 s,
-  bcrypt 12) completed with zero failed requests; numbers are recorded in
-  `perf-fix-plan.md` PERF-010.
+  `REPOSITORY_BACKEND=postgres`. The PG-24 baseline and the follow-up database
+  optimization measurements (30/60/100 users, 1 vs 4 workers, 60 s runs,
+  bcrypt 12) completed with zero failed requests; current numbers and the
+  before/after comparison are in
+  [Performance & Capacity Reference](../../product/reference/performance.md).
 - CI (`.github/workflows/test.yml`) runs on pull requests and pushes to
   `main`/`release` that touch `backend/**`, plus the daily cron and manual
   dispatch. The `backend-tests` job provides a `postgres:16` service, applies

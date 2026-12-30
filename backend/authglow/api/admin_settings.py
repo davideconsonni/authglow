@@ -423,6 +423,26 @@ _FIELD_META: Dict[str, JsonDict] = {
         "label": "Repository backend",
         "restart_required": True,
     },
+    "database_pool_size": {
+        "category": "storage",
+        "label": "PostgreSQL pool size",
+        "restart_required": True,
+    },
+    "database_max_overflow": {
+        "category": "storage",
+        "label": "PostgreSQL max overflow connections",
+        "restart_required": True,
+    },
+    "database_pool_timeout": {
+        "category": "storage",
+        "label": "PostgreSQL pool checkout timeout (s)",
+        "restart_required": True,
+    },
+    "database_pool_recycle_seconds": {
+        "category": "storage",
+        "label": "PostgreSQL pool connection recycle (s)",
+        "restart_required": True,
+    },
     # --- Cache ---
     "cache_refresh_token_maxsize": {
         "category": "cache",

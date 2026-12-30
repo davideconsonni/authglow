@@ -7,6 +7,10 @@ pytest tests — they need a running instance — and unlike the micro-
 benchmarks in `tests/performance/`, they measure end-to-end throughput
 and latency percentiles under concurrency.
 
+Published results, before/after database optimization numbers and capacity
+guidance live in
+[`docs/product/reference/performance.md`](../../../docs/product/reference/performance.md).
+
 | File | Role |
 |---|---|
 | `run_baseline.py` | Driver: boots a disposable uvicorn on file or Postgres storage, seeds admin + N users through the public APIs, runs locust headless, writes CSVs + `summary.md` |
@@ -31,8 +35,10 @@ Useful flags: `--spawn-rate`, `--seed-users` (pool size, default = 2× users:
 every virtual user gets its own account and respawned ones still have spare
 emails to land on),
 `--bcrypt-rounds` (e.g. `4` to measure the crypto-free envelope),
-`--port`, `--workers` (PERF-004 experiments), `--base-url` / `--skip-seed`
-(see below).
+`--port`, `--workers` (PERF-004 experiments), `--instances` (number of
+separate single-port uvicorn processes sharing the same data dir, PostgreSQL and
+keyring; Locust spreads virtual users evenly across them), `--base-url` /
+`--skip-seed` (see below).
 
 To run the same baseline on the PostgreSQL repository backend, point the
 driver at an **empty disposable database**; it renders the schema with
@@ -88,3 +94,8 @@ the released version being compared, note the machine: single dev laptop,
 one uvicorn worker, file storage, bcrypt 12). Items to re-measure after
 each merge: PERF-001 (CAS locks), PERF-002 (index cache), PERF-003 (CPU
 pool), PERF-004 (`--workers 4` becomes meaningful).
+
+For process-scaling experiments use `--workers 4` inside one instance or
+`--instances 4` for four separate uvicorn processes (both need a fresh empty
+database per run). The current PostgreSQL matrix is recorded in the
+performance reference linked above.
