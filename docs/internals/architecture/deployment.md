@@ -66,6 +66,8 @@ Every setting is configurable via environment variables mapped to the Pydantic `
 - `PORT`: Injected by hosting platforms.
 - `STORAGE_PATH` / `KEYS_DIR`: Directory for file repositories and keyring (mount a volume for persistence).
 - `STORAGE_BACKEND`: `file` (local), `s3`, `gcs`, or `abfs` via fsspec.
+- `REPOSITORY_BACKEND`: `file` (default) or `postgres`. The Postgres backend requires `DATABASE_URL` and is not registered yet — selecting it fails fast until the implementation lands.
+- `DATABASE_URL`: PostgreSQL connection URL (`postgresql://user:password@host:5432/dbname`) used when `REPOSITORY_BACKEND=postgres`. Treat it as a secret: it is never logged and is excluded from the admin settings API.
 - Public URLs: `ISSUER`, `BASE_URL`, `FRONTEND_BASE_URL`, `PASSKEY_RP_ID`, `PASSKEY_ORIGIN`.
 
 Both Docker images run as an unprivileged user (`USER appuser`) and include a native `HEALTHCHECK` against `/health`.

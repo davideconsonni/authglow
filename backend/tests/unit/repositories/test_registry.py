@@ -62,8 +62,12 @@ class TestRegistryFailFast:
 
     def test_unregistered_postgres_raises_value_error(self, test_settings):
         pg = SimpleNamespace(repository_backend="postgres")
-        with pytest.raises(ValueError, match="Unknown repository_backend"):
+        with pytest.raises(ValueError, match="Unknown repository_backend") as excinfo:
             deps.get_user_repository(settings=pg)
+        message = str(excinfo.value)
+        assert "postgres" in message
+        assert "not registered" in message
+        assert "Available backends" in message
 
     def test_mocked_settings_fall_back_to_file(self, test_settings):
         from unittest.mock import MagicMock

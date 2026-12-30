@@ -683,6 +683,8 @@ _EXCLUDED_FIELDS = frozenset(
         "private_key_path",
         "public_key_path",
         "frontend_dist_dir",
+        # Connection URLs may embed DB credentials; env-only, restart required.
+        "database_url",
     }
 )
 

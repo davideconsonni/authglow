@@ -108,9 +108,17 @@ To introduce a new storage backend (e.g., Postgres, MongoDB):
 
 1. **Install dependencies**: add required drivers to `pyproject.toml`.
 2. **Implement repository classes**: create `authglow/repositories/<backend>/<entity>.py` implementing `<Entity>Repository` protocols.
-3. **Register the backend**: in `authglow/repositories/dependencies.py`, register the implementation mapping in `_REGISTRY`.
+3. **Register the backend**: in `authglow/repositories/dependencies.py`, register the implementation mapping in `_REGISTRY` (and register its UoW builder in `repositories/uow.py`).
 4. **Zero changes** to `services/` or `api/` layers.
-5. **Verify with conformance tests**: update `tests/unit/repositories/test_protocols.py` to add the new backend to `_IMPL_TABLE`.
+5. **Verify with conformance tests**: add the backend fixture to `tests/contracts/conftest.py` (`_BACKEND_BUILDERS`).
+
+### Repository backend selection
+
+`REPOSITORY_BACKEND` accepts `file` (default) and `postgres`. Selecting a
+backend that is not registered yet (currently `postgres`) fails fast with a
+clear `ValueError` at repository resolution. `postgres` additionally requires
+`DATABASE_URL` (`postgresql://user:password@host:5432/dbname`); the value is a
+`SecretStr`, never logged and excluded from the admin settings API.
 
 ## LRU Cache Bypass Pattern (Critical for Test Isolation)
 

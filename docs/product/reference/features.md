@@ -875,7 +875,7 @@ Note: client authentication failures are **not** swallowed as `200 {}`; they ret
 
 ### Storage Architecture
 - Services depend on repository Protocols (`authglow/repositories/protocols/`), not concrete files
-- `REPOSITORY_BACKEND` selects the repository implementation (currently `file`); a new backend registers via `register_backend()`
+- `REPOSITORY_BACKEND` selects the repository implementation: `file` (default) or `postgres` (requires `DATABASE_URL`; fails fast until the Postgres backend is registered). A new backend registers via `register_backend()`
 - The `file` repository reads/writes JSON through an fsspec filesystem selected by `STORAGE_BACKEND` (`file`, `s3`, `gcs`, `abfs`) and rooted at `STORAGE_PATH`
 - JWT keyring persistence lives under `KEYS_DIR` (fsspec file store, independent of `REPOSITORY_BACKEND`)
 

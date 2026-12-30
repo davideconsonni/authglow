@@ -133,8 +133,9 @@ def _resolve(entity: str, settings: Any = None, _expect: "type[_T] | None" = Non
         mapping = _REGISTRY[backend]
     except KeyError:
         raise ValueError(
-            f"Unknown repository_backend={backend!r} for entity {entity!r}. "
-            f"Available backends: {sorted(_REGISTRY)}"
+            f"Unknown repository_backend={backend!r} for entity {entity!r}: "
+            f"backend is not registered. Available backends: {sorted(_REGISTRY)}. "
+            "Set REPOSITORY_BACKEND=file or register the backend at startup."
         ) from None
     try:
         factory = mapping[entity]
