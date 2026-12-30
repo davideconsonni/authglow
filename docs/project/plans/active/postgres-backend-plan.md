@@ -6,7 +6,7 @@ ids: PG-NNN
 
 # Postgres Repository Backend — Piano di handoff multi-sessione (2026-12-19)
 
-> **Status**: Wave 0 chiusa; Wave 1 in corso — PG-08, PG-09 e PG-10 chiusi, PG-11 prossimo.
+> **Status**: Wave 0 chiusa; Wave 1 chiusa (PG-08…PG-11 completati). Prossimo: PG-12.
 > Ultima verifica piano: 2026-12-30.
 > **Origine**: PERF-010 (`perf-fix-plan.md`), audit del layer repository del 2026-12-19.
 > **Scope**: implementare `REPOSITORY_BACKEND=postgres` dietro i protocolli esistenti,
@@ -71,7 +71,10 @@ ids: PG-NNN
   `postgres`). PG-09 chiuso il 2026-12-30 (commit `a30fccf`): stack SQLAlchemy
   async/asyncpg + Alembic, init/dispose nel lifespan, `/health/ready`. PG-10 chiuso
   il 2026-12-30 (commit `4febec6`): convenzioni schema in `models.py` e doc
-  `postgres-schema.md`. Le note sotto descrivono lo stato pre-PG-08.
+  `postgres-schema.md`. PG-11 chiuso il 2026-12-30 (commit `9ca945c`): CI
+  Postgres + fixture DB temporaneo + smoke `Settings(postgres)`; builder
+  `postgres` della contract suite da aggiungere in PG-12. Le note sotto
+  descrivono lo stato pre-PG-08.
 - Layer repository invariato dal commit `92cb98d` (2026-12-19, "prepare repository layer
   for Postgres backend"): i commit successivi riguardano CI/factory, docs/OIDC, RBAC e
   release (v1.0.0/v1.0.1). Nessun task PG-08+ avviato (pre-PG-08).
@@ -414,7 +417,7 @@ ids: PG-NNN
   revisione registrata == head letto dai file, downgrade base, re-upgrade head).
   31 test mirati verdi (podman `postgres:16`); ruff/mypy/`check_docs.py` ok.
 
-### [ ] PG-11 — CI con Postgres e wiring contract suite
+### [x] PG-11 — CI con Postgres e wiring contract suite
 - **Depends**: PG-07, PG-09.
 - **Files**: `.github/workflows/*`, `backend/tests/conftest.py` (solo fixture backend,
   senza rompere i test esistenti), contratto backend postgres.
@@ -425,6 +428,22 @@ ids: PG-NNN
   (in PG-11 la suite contract girerebbe su repository non ancora implementati).
 - **Verify**: job CI verde con `file`; suite contract postgres eseguita su container.
 - **Done when**: la CI fallisce se il backend Postgres viola il contratto.
+- **Fix** (commit `9ca945c`): `test.yml` ora parte su PR + push `main`/`release`
+  (path `backend/**` e workflow) mantenendo cron e `workflow_dispatch`; il job
+  `backend-tests` ha service `postgres:16` (healthcheck `pg_isready`), applica
+  `alembic upgrade head` al DB CI e esegue pytest con `AUTHGLOW_TEST_DATABASE_URL`
+  (integrazione attiva). Fixture riusabile `postgres_database_url` in
+  `tests/conftest.py`: crea/droppa un database temporaneo per test (skip se env
+  assente, sicura con `-n auto`), usata dai test integrazione (incluso smoke
+  `Settings(repository_backend="postgres")` → migrate → `init_database` →
+  healthcheck). `tests/contracts/conftest.py`: fixture `backend` async con
+  builder sync/awaitable e `ContractBackend.aclose()` (cleanup) per il futuro
+  builder `postgres` di PG-12; contract suite `file` invariata (46 test).
+  Docs: `deployment.md` (testing Postgres locale/CI), `repository-pattern.md`.
+  Verifiche locali: 82 test mirati verdi (`contracts` + integrazione + unit
+  Postgres/lifespan) con podman `postgres:16`; pytest senza env salta i 7 test
+  Postgres; ruff/mypy/`check_docs.py` ok; YAML workflow validato. La CI GitHub
+  effettiva gira al push/PR del branch.
 
 ---
 
@@ -531,3 +550,4 @@ ids: PG-NNN
 | 2026-12-30 | PG-08 | PG-08 | `66142d7`: `repository_backend` accetta `postgres`; `DATABASE_URL` (SecretStr) obbligatorio e non esposto; errore "backend is not registered" in registry/UoW; docs aggiornate; 95 test mirati verdi |
 | 2026-12-30 | PG-09 | PG-09 | `a30fccf`: stack SQLAlchemy async/asyncpg, Alembic (baseline 0001), init/dispose nel lifespan con verifica schema head, `/health/ready`, dry-run SQL in CI; 18 unit + 5 integrazione (podman postgres:16) verdi |
 | 2026-12-30 | PG-10 | PG-10 | `4febec6`: convenzioni schema in `models.py` (naming, `UtcDateTime`, `JsonDocument`, `TimestampMixin`) + doc `postgres-schema.md`; test unit convenzioni e integrazione upgrade/downgrade/upgrade da DB vuoto; 31 test mirati verdi |
+| 2026-12-30 | PG-11 | PG-11 | `9ca945c`: trigger CI PR/push `main`/`release` (path backend) + cron; service `postgres:16`, `alembic upgrade head`, `AUTHGLOW_TEST_DATABASE_URL`; fixture `postgres_database_url`; contract fixture async con cleanup; smoke `Settings(postgres)`; 82 test mirati verdi |
