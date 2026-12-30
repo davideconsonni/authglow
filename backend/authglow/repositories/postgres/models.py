@@ -669,3 +669,54 @@ token_blacklist_table = Table(
     Column("expires_at", Float, nullable=False),
     Index("ix_token_blacklist_expires_at", "expires_at"),
 )
+
+
+# ---------------------------------------------------------------------------
+# Audit trail: login history, admin actions, security events (PG-22)
+# ---------------------------------------------------------------------------
+
+login_history_table = Table(
+    "login_history",
+    Base.metadata,
+    Column("id", String(64), primary_key=True),
+    Column("user_id", String(64), nullable=False),
+    Column("email", Text, nullable=False),
+    Column("success", Boolean, nullable=False),
+    Column("ip_address", Text, nullable=True),
+    Column("user_agent", Text, nullable=True),
+    Column("failure_reason", Text, nullable=True),
+    Column("timestamp", UtcDateTime, nullable=False, server_default=func.now()),
+    Index("ix_login_history_user_id_timestamp", "user_id", "timestamp"),
+    Index("ix_login_history_timestamp", "timestamp"),
+)
+
+admin_actions_table = Table(
+    "admin_actions",
+    Base.metadata,
+    Column("id", String(64), primary_key=True),
+    Column("admin_user_id", String(64), nullable=False),
+    Column("admin_email", Text, nullable=False),
+    Column("action_type", Text, nullable=False),
+    Column("target_user_id", String(64), nullable=False),
+    Column("target_user_email", Text, nullable=True),
+    Column("details", JsonDocument, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("ip_address", Text, nullable=True),
+    Column("timestamp", UtcDateTime, nullable=False, server_default=func.now()),
+    Index("ix_admin_actions_target_user_id_timestamp", "target_user_id", "timestamp"),
+    Index("ix_admin_actions_timestamp", "timestamp"),
+)
+
+security_events_table = Table(
+    "security_events",
+    Base.metadata,
+    Column("id", String(64), primary_key=True),
+    Column("user_id", String(64), nullable=False),
+    Column("event_type", Text, nullable=False),
+    Column("email", Text, nullable=True),
+    Column("description", Text, nullable=True),
+    Column("ip_address", Text, nullable=True),
+    Column("metadata", JsonDocument, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("timestamp", UtcDateTime, nullable=False, server_default=func.now()),
+    Index("ix_security_events_user_id_timestamp", "user_id", "timestamp"),
+    Index("ix_security_events_timestamp", "timestamp"),
+)

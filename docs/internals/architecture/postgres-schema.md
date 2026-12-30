@@ -246,6 +246,24 @@ unique constraint in the same migration that creates the table:
   cache contract; `exists`/`delete` work on the pseudonym; `cleanup_expired`
   deletes `expires_at <= time.time()` and returns the count.
 
+### PG-22 — Audit trail (`0012_pg22_tables`)
+
+- **`login_history`**: `id` PK, `user_id`, `email`, `success`, `ip_address`,
+  `user_agent`, `failure_reason`, UTC `timestamp`; indexes on
+  `(user_id, timestamp)` and `timestamp`. `record` upserts by id (caller may
+  supply `entry_id`/`timestamp`) and returns the same flat dict shape as File;
+  `list_for_user` paginates newest-first with a `(timestamp desc, id desc)`
+  tie-break and SQL total count; `cleanup_old` deletes `< cutoff` for one user;
+  `delete_for_user` is the GDPR erasure hook.
+- **`admin_actions`**: `id` PK, admin/target columns, JSONB `details`, IP, UTC
+  `timestamp`; indexes on `(target_user_id, timestamp)` and `timestamp`.
+  Repository-generated UUID/timestamp; newest-first pagination + total;
+  `delete_for_user` purges by `target_user_id`.
+- **`security_events`**: `id` PK, `user_id`, `event_type`, `email`,
+  `description`, IP, JSONB `metadata`, UTC `timestamp`; indexes on
+  `(user_id, timestamp)` and `timestamp`; newest-first pagination, total and
+  GDPR erasure by `user_id`.
+
 ## Migrations
 
 - Alembic config: `backend/alembic.ini`, async env `backend/migrations/env.py`

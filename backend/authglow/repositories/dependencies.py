@@ -362,6 +362,15 @@ _POSTGRES_BACKEND: _BackendMap = {
         "authglow.repositories.postgres.token_blacklist",
         "PostgresTokenBlacklistRepository",
     ),
+    "login_history": _postgres_factory(
+        "authglow.repositories.postgres.audit", "PostgresLoginHistoryRepository"
+    ),
+    "admin_action": _postgres_factory(
+        "authglow.repositories.postgres.audit", "PostgresAdminActionRepository"
+    ),
+    "security_event": _postgres_factory(
+        "authglow.repositories.postgres.audit", "PostgresSecurityEventRepository"
+    ),
 }
 
 register_backend("file", _FILE_BACKEND)
