@@ -6,7 +6,7 @@ ids: PG-NNN
 
 # Postgres Repository Backend — Piano di handoff multi-sessione (2026-12-19)
 
-> **Status**: Wave 0 chiusa; Wave 1 in corso — PG-08 e PG-09 chiusi, PG-10 prossimo.
+> **Status**: Wave 0 chiusa; Wave 1 in corso — PG-08, PG-09 e PG-10 chiusi, PG-11 prossimo.
 > Ultima verifica piano: 2026-12-30.
 > **Origine**: PERF-010 (`perf-fix-plan.md`), audit del layer repository del 2026-12-19.
 > **Scope**: implementare `REPOSITORY_BACKEND=postgres` dietro i protocolli esistenti,
@@ -69,8 +69,9 @@ ids: PG-NNN
 - **Aggiornamento**: PG-08 chiuso il 2026-12-30 (commit `66142d7`); `repository_backend`
   ora accetta `file` e `postgres`, `DATABASE_URL` è validato (`SecretStr`, richiesto con
   `postgres`). PG-09 chiuso il 2026-12-30 (commit `a30fccf`): stack SQLAlchemy
-  async/asyncpg + Alembic, init/dispose nel lifespan, `/health/ready`. Le note sotto
-  descrivono lo stato pre-PG-08.
+  async/asyncpg + Alembic, init/dispose nel lifespan, `/health/ready`. PG-10 chiuso
+  il 2026-12-30 (commit `4febec6`): convenzioni schema in `models.py` e doc
+  `postgres-schema.md`. Le note sotto descrivono lo stato pre-PG-08.
 - Layer repository invariato dal commit `92cb98d` (2026-12-19, "prepare repository layer
   for Postgres backend"): i commit successivi riguardano CI/factory, docs/OIDC, RBAC e
   release (v1.0.0/v1.0.1). Nessun task PG-08+ avviato (pre-PG-08).
@@ -389,7 +390,7 @@ ids: PG-NNN
   alla risoluzione repository solo dopo PG-12 (oggi fail-fast "backend is not
   registered"); lo stack DB/init/healthcheck è completo e testato.
 
-### [ ] PG-10 — Schema base e convenzioni
+### [x] PG-10 — Schema base e convenzioni
 - **Depends**: D3, D5.
 - **Files**: `backend/migrations/versions/`, `repositories/postgres/models.py` o mapping,
   docs schema.
@@ -400,6 +401,18 @@ ids: PG-NNN
   dati file→DB (D5 decisa il 2026-12-30: sviluppo, pregresso non rilevante).**
 - **Verify**: test di migrazione su DB temporaneo (upgrade head da zero) e di idempotenza.
 - **Done when**: schema e migrazioni Alembic sono riproducibili da DB vuoto e documentati.
+- **Fix** (commit `4febec6`): `repositories/postgres/models.py` con `NAMING_CONVENTION`
+  (`pk_`/`uq_`/`ix_`/`fk_`/`ck_`), `Base` su `MetaData(naming_convention=...)`,
+  `UtcDateTime` (`DateTime(timezone=True)`), `JsonDocument` (`JSONB`), `TimestampMixin`
+  (`created_at`/`updated_at` UTC-aware con `now()` server default e `onupdate`).
+  Documento convenzioni `docs/internals/architecture/postgres-schema.md` (tipi, ID
+  string, PII/`email_lookup`, indici per lookup/cleanup, FK/cascade espliciti, CAS
+  `version`, revisione dedicata per task, nessuna migrazione dati D5), linkato da
+  `repository-pattern.md`. Test: `tests/unit/repositories/test_postgres_models.py` (7:
+  naming convention, tipi/DLL Postgres, mixin timestamp) + integrazione
+  `test_upgrade_from_empty_is_reproducible_and_downgradable` (upgrade da DB vuoto,
+  revisione registrata == head letto dai file, downgrade base, re-upgrade head).
+  31 test mirati verdi (podman `postgres:16`); ruff/mypy/`check_docs.py` ok.
 
 ### [ ] PG-11 — CI con Postgres e wiring contract suite
 - **Depends**: PG-07, PG-09.
@@ -517,3 +530,4 @@ ids: PG-NNN
 | 2026-12-30 | decisioni D4/D5 | — | D4 confermata: SQLAlchemy async + asyncpg + Alembic, test locale podman, Postgres service in CI. D5 confermata: nessuna migrazione del pregresso, DB da zero; rimossi script migrazione dati da PG-10/PG-24 |
 | 2026-12-30 | PG-08 | PG-08 | `66142d7`: `repository_backend` accetta `postgres`; `DATABASE_URL` (SecretStr) obbligatorio e non esposto; errore "backend is not registered" in registry/UoW; docs aggiornate; 95 test mirati verdi |
 | 2026-12-30 | PG-09 | PG-09 | `a30fccf`: stack SQLAlchemy async/asyncpg, Alembic (baseline 0001), init/dispose nel lifespan con verifica schema head, `/health/ready`, dry-run SQL in CI; 18 unit + 5 integrazione (podman postgres:16) verdi |
+| 2026-12-30 | PG-10 | PG-10 | `4febec6`: convenzioni schema in `models.py` (naming, `UtcDateTime`, `JsonDocument`, `TimestampMixin`) + doc `postgres-schema.md`; test unit convenzioni e integrazione upgrade/downgrade/upgrade da DB vuoto; 31 test mirati verdi |
