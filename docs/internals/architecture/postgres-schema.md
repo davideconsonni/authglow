@@ -75,6 +75,34 @@ unique constraint in the same migration that creates the table:
   exposes CAS/versioning get a `version` integer column updated with
   `UPDATE … WHERE version = :expected`.
 
+## Implemented tables
+
+### PG-12 — Identity (`0002_identity_tables`)
+
+- **`users`**: full `User` Pydantic model round-trip. PII columns
+  (`email`, `first_name`, `last_name`, `phone`, `avatar_url`) store AES-GCM
+  ciphertext (`Text`); `email_lookup VARCHAR(64) UNIQUE NOT NULL` stores
+  `email_lookup_key(secret_key, email.lower())`. Lookup/search:
+  `get_by_email`/`exists_by_email` query `email_lookup`; the free-text
+  `search` filter (substring on encrypted email/first/last name) is applied
+  server-side after decrypting rows that already match the SQL filters, while
+  all other filters, pagination, ordering (`created_at`, `id`) and totals run
+  in SQL. Stats use a single aggregate query (`total`, `active`, `inactive`,
+  `mfa`, `new_today`, `new_week`, `new_month`). Indexes:
+  `uq_users_email_lookup`, `ix_users_created_at`, `ix_users_last_login`,
+  GIN `ix_users_scopes` for JSONB containment filter.
+- **`email_index`**: HMAC (`email_lookup`) primary key -> `user_id`, index on
+  `user_id`. `PostgresUserRepository` keeps it in sync on create/update/delete
+  (self-contained like File, PG-07); `PostgresEmailIndexRepository` also
+  supports direct `lookup`/`insert`/`remove`/`all` (upsert on conflict).
+- **`federated_identities`**: composite primary key
+  `(provider_id, external_id)` -> `user_id`, index on `user_id`. `link` is
+  idempotent for the same user and raises `EntityAlreadyExistsError` for a
+  different user (unique/PK conflict mapped); `unlink` is a no-op if absent.
+  The mapping is intentionally independent of `users` (no FK) per protocol
+  contract, which allows linking an identity without requiring the user row in
+  the same repository test.
+
 ## Migrations
 
 - Alembic config: `backend/alembic.ini`, async env `backend/migrations/env.py`

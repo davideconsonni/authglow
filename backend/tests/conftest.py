@@ -639,3 +639,24 @@ async def postgres_database_url():
     finally:
         await db.shutdown_database()
         await _admin_execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+
+
+def _upgrade_database_to_head(database_url: str) -> None:
+    """Run ``alembic upgrade head`` synchronously (call via ``asyncio.to_thread``)."""
+    from alembic import command
+    from alembic.config import Config
+
+    from authglow.repositories.postgres import db
+
+    config = Config(str(db.backend_root() / "alembic.ini"))
+    config.attributes["database_url"] = database_url
+    command.upgrade(config, "head")
+
+
+@pytest.fixture
+async def postgres_migrated_database_url(postgres_database_url):
+    """Like ``postgres_database_url`` but with Alembic upgraded to head first."""
+    import asyncio
+
+    await asyncio.to_thread(_upgrade_database_to_head, postgres_database_url)
+    yield postgres_database_url

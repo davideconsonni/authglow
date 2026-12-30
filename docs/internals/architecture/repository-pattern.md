@@ -78,10 +78,12 @@ transaction instead of committing independently.
 
 - **File backend**: `NullUnitOfWork` (pass-through; no cross-file
   rollback — same behaviour as before).
-- **SQL backend (future)**: register a concrete builder with
-  `register_unit_of_work(name, builder)` that opens the DB transaction
-  and lets repository factories read the shared session from
-  `current_unit_of_work()`.
+- **Postgres backend** (PG-12): `PostgresUnitOfWork` is registered as the
+  `postgres` UoW builder (`repositories/postgres/uow.py`). The outermost
+  `@transactional` opens one shared `AsyncSession`, commits on success or
+  rolls back on error and closes it. Postgres repositories obtain the shared
+  session through `repositories/postgres/base.py:session_scope()`; outside a
+  UoW each repository method opens its own short-lived transactional session.
 
 Closed list of compound flows marked `@transactional`: `UserService`
 create/update_email/delete, `UserProfileService.delete_account`

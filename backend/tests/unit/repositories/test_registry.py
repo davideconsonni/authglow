@@ -60,14 +60,30 @@ class TestRegistryFailFast:
         with pytest.raises(ValueError, match="Unknown repository_backend"):
             deps.get_csrf_token_repository(settings=bad)
 
-    def test_unregistered_postgres_raises_value_error(self, test_settings):
+    def test_postgres_resolves_implemented_identity_repositories(self):
+        from authglow.repositories.postgres.email_index import PostgresEmailIndexRepository
+        from authglow.repositories.postgres.federated_identity import (
+            PostgresFederatedIdentityRepository,
+        )
+        from authglow.repositories.postgres.user import PostgresUserRepository
+
         pg = SimpleNamespace(repository_backend="postgres")
-        with pytest.raises(ValueError, match="Unknown repository_backend") as excinfo:
-            deps.get_user_repository(settings=pg)
-        message = str(excinfo.value)
-        assert "postgres" in message
-        assert "not registered" in message
-        assert "Available backends" in message
+        assert isinstance(
+            deps.get_user_repository(settings=pg), PostgresUserRepository
+        )
+        assert isinstance(
+            deps.get_email_index_repository(settings=pg), PostgresEmailIndexRepository
+        )
+        assert isinstance(
+            deps.get_federated_identity_repository(settings=pg),
+            PostgresFederatedIdentityRepository,
+        )
+
+    def test_postgres_entity_not_implemented_yet_raises_clearly(self):
+        pg = SimpleNamespace(repository_backend="postgres")
+        with pytest.raises(ValueError, match="has no repository for entity") as excinfo:
+            deps.get_permission_repository(settings=pg)
+        assert "permission" in str(excinfo.value)
 
     def test_mocked_settings_fall_back_to_file(self, test_settings):
         from unittest.mock import MagicMock

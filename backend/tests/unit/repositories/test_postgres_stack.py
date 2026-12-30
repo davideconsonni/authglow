@@ -115,8 +115,10 @@ class TestEngineCreation:
 
 
 class TestSchemaHeads:
-    def test_expected_heads_reads_baseline_revision(self) -> None:
-        assert "0001_baseline" in db.expected_schema_heads()
+    def test_expected_heads_reads_migrations_directory(self) -> None:
+        heads = db.expected_schema_heads()
+        assert heads
+        assert all(isinstance(head, str) and head for head in heads)
 
     def test_missing_alembic_ini_fails_clearly(self, monkeypatch, tmp_path) -> None:
         monkeypatch.setattr(db, "backend_root", lambda: tmp_path)
@@ -181,7 +183,8 @@ class TestInitDatabase:
         await db.shutdown_database()
 
     async def test_expected_heads_defaults_to_migrations_on_disk(self, monkeypatch) -> None:
-        engine = _FakeEngine(rows=[("0001_baseline",)])
+        head = next(iter(db.expected_schema_heads()))
+        engine = _FakeEngine(rows=[(head,)])
         monkeypatch.setattr(db, "create_postgres_engine", lambda raw, **kw: engine)
 
         await db.init_database("postgresql://u:p@localhost/db")
@@ -219,7 +222,10 @@ class TestLifespanWiring:
         )
         monkeypatch.setattr(db, "init_database", fake_init)
         monkeypatch.setattr(db, "shutdown_database", fake_shutdown)
-        # Temporary stand-in until PG-12 registers real Postgres repositories.
+        # The real Postgres mapping only covers identities so far (PG-12);
+        # swap in the file implementations so the lifespan can boot fully.
+        original_registry = deps._REGISTRY["postgres"]
+        original_uow = uow._BUILDERS["postgres"]
         deps.register_backend("postgres", deps._FILE_BACKEND)
         uow.register_unit_of_work("postgres", lambda settings: uow.NullUnitOfWork())
         try:
@@ -227,8 +233,8 @@ class TestLifespanWiring:
                 assert calls == ["init:postgresql://u:p@localhost/db"]
             assert calls == ["init:postgresql://u:p@localhost/db", "shutdown"]
         finally:
-            deps._REGISTRY.pop("postgres", None)
-            uow._BUILDERS.pop("postgres", None)
+            deps._REGISTRY["postgres"] = original_registry
+            uow._BUILDERS["postgres"] = original_uow
 
     async def test_postgres_lifespan_propagates_migration_error(self, monkeypatch) -> None:
         import main
@@ -245,6 +251,8 @@ class TestLifespanWiring:
             SecretStr("postgresql://u:p@localhost/db"),
         )
         monkeypatch.setattr(db, "init_database", failing_init)
+        original_registry = deps._REGISTRY["postgres"]
+        original_uow = uow._BUILDERS["postgres"]
         deps.register_backend("postgres", deps._FILE_BACKEND)
         uow.register_unit_of_work("postgres", lambda settings: uow.NullUnitOfWork())
         try:
@@ -252,8 +260,8 @@ class TestLifespanWiring:
                 async with main.app.router.lifespan_context(main.app):
                     pass
         finally:
-            deps._REGISTRY.pop("postgres", None)
-            uow._BUILDERS.pop("postgres", None)
+            deps._REGISTRY["postgres"] = original_registry
+            uow._BUILDERS["postgres"] = original_uow
 
     async def test_readiness_on_file_backend_is_ready(self) -> None:
         import main

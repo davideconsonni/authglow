@@ -18,7 +18,23 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, MetaData, func
+from sqlalchemy import (
+    Boolean,
+    Column,
+    DateTime,
+    Index,
+    Integer,
+    MetaData,
+    PrimaryKeyConstraint,
+    String,
+    Table,
+    Text,
+    UniqueConstraint,
+    false,
+    func,
+    text,
+    true,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -62,3 +78,77 @@ class TimestampMixin:
         server_default=func.now(),
         onupdate=func.now(),
     )
+
+
+# ---------------------------------------------------------------------------
+# Identity tables (PG-12): users, email_index, federated_identities
+# ---------------------------------------------------------------------------
+
+users = Table(
+    "users",
+    Base.metadata,
+    Column("id", String(64), primary_key=True),
+    # PII columns (email, first_name, last_name, phone, avatar_url) hold
+    # AES-GCM ciphertext; email_lookup is the HMAC-SHA256 unique lookup key.
+    Column("email", Text, nullable=False),
+    Column("email_lookup", String(64), nullable=False),
+    Column("hashed_password", Text, nullable=False),
+    Column("is_active", Boolean, nullable=False, server_default=true()),
+    Column("is_invited", Boolean, nullable=False, server_default=true()),
+    Column("created_at", UtcDateTime, nullable=False, server_default=func.now()),
+    Column("updated_at", UtcDateTime, nullable=False, server_default=func.now()),
+    Column("last_login", UtcDateTime, nullable=True),
+    Column("login_count", Integer, nullable=False, server_default=text("0")),
+    Column("failed_login_count", Integer, nullable=False, server_default=text("0")),
+    Column("first_name", Text, nullable=True),
+    Column("last_name", Text, nullable=True),
+    Column("middle_name", Text, nullable=True),
+    Column("nickname", Text, nullable=True),
+    Column("profile_url", Text, nullable=True),
+    Column("website", Text, nullable=True),
+    Column("gender", Text, nullable=True),
+    Column("birthdate", String(32), nullable=True),
+    Column("zoneinfo", Text, nullable=True),
+    Column("locale", String(32), nullable=True),
+    Column("phone", Text, nullable=True),
+    Column("avatar_url", Text, nullable=True),
+    Column("address", JsonDocument, nullable=True),
+    Column("scopes", JsonDocument, nullable=False, server_default=text("'[]'::jsonb")),
+    Column("api_key_scopes", JsonDocument, nullable=True),
+    Column("is_federated", Boolean, nullable=False, server_default=false()),
+    Column("mfa_enabled", Boolean, nullable=False, server_default=false()),
+    Column("mfa_secret", Text, nullable=True),
+    Column("mfa_verified", Boolean, nullable=False, server_default=false()),
+    Column("failed_login_attempts", Integer, nullable=False, server_default=text("0")),
+    Column("locked_until", UtcDateTime, nullable=True),
+    Column("password_expired", Boolean, nullable=False, server_default=false()),
+    Column("password_changed_at", UtcDateTime, nullable=True),
+    Column("email_verified", Boolean, nullable=False, server_default=false()),
+    Column("email_verified_at", UtcDateTime, nullable=True),
+    Column("phone_verified", Boolean, nullable=False, server_default=false()),
+    Column("phone_verified_at", UtcDateTime, nullable=True),
+    Column("suspended_until", UtcDateTime, nullable=True),
+    Column("is_bootstrap", Boolean, nullable=False, server_default=false()),
+    UniqueConstraint("email_lookup", name="uq_users_email_lookup"),
+    Index("ix_users_created_at", "created_at"),
+    Index("ix_users_last_login", "last_login"),
+    Index("ix_users_scopes", "scopes", postgresql_using="gin"),
+)
+
+email_index_table = Table(
+    "email_index",
+    Base.metadata,
+    Column("email_lookup", String(64), primary_key=True),
+    Column("user_id", String(64), nullable=False),
+    Index("ix_email_index_user_id", "user_id"),
+)
+
+federated_identities_table = Table(
+    "federated_identities",
+    Base.metadata,
+    Column("provider_id", String(255), nullable=False),
+    Column("external_id", String(255), nullable=False),
+    Column("user_id", String(64), nullable=False),
+    PrimaryKeyConstraint("provider_id", "external_id", name="pk_federated_identities"),
+    Index("ix_federated_identities_user_id", "user_id"),
+)

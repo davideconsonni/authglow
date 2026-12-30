@@ -29,6 +29,8 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, TypeVar
 from fastapi import Depends, params
 
 from authglow.core.config import Settings, get_settings
+from authglow.repositories.postgres.uow import PostgresUnitOfWork
+from authglow.repositories.uow import register_unit_of_work
 
 if TYPE_CHECKING:
     from authglow.repositories.protocols import (
@@ -89,6 +91,18 @@ def _file_factory(module: str, class_name: str) -> _Factory:
         return cls(settings=settings)
 
     _make.__name__ = f"file_{class_name}"
+    return _make
+
+
+def _postgres_factory(module: str, class_name: str) -> _Factory:
+    """Build a lazy factory for a Postgres repository class."""
+
+    def _make(settings: Any = None) -> Any:
+        mod = importlib.import_module(module)
+        cls = getattr(mod, class_name)
+        return cls(settings=settings)
+
+    _make.__name__ = f"postgres_{class_name}"
     return _make
 
 
@@ -249,7 +263,22 @@ _FILE_BACKEND: _BackendMap = {
     ),
 }
 
+_POSTGRES_BACKEND: _BackendMap = {
+    "user": _postgres_factory("authglow.repositories.postgres.user", "PostgresUserRepository"),
+    "email_index": _postgres_factory(
+        "authglow.repositories.postgres.email_index", "PostgresEmailIndexRepository"
+    ),
+    "federated_identity": _postgres_factory(
+        "authglow.repositories.postgres.federated_identity",
+        "PostgresFederatedIdentityRepository",
+    ),
+}
+
 register_backend("file", _FILE_BACKEND)
+register_backend("postgres", _POSTGRES_BACKEND)
+
+# Postgres Unit of Work: one shared AsyncSession per @transactional flow.
+register_unit_of_work("postgres", lambda settings: PostgresUnitOfWork(settings))
 
 
 def get_token_blacklist_repository(

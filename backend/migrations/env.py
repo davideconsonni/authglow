@@ -33,6 +33,15 @@ target_metadata = Base.metadata
 
 
 def _database_url() -> str:
+    # Programmatic callers (tests, scripts) may inject the URL via
+    # ``config.attributes["database_url"]`` or ``sqlalchemy.url``; the CLI
+    # leaves both unset and falls back to the DATABASE_URL environment variable.
+    override = config.attributes.get("database_url")
+    if override:
+        return normalize_database_url(str(override))
+    configured = (config.get_main_option("sqlalchemy.url") or "").strip()
+    if configured:
+        return normalize_database_url(configured)
     raw = os.environ.get("DATABASE_URL", "").strip()
     if not raw:
         raise RuntimeError(

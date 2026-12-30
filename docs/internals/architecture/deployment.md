@@ -121,9 +121,11 @@ Probes: `GET /health` remains the liveness probe; `GET /health/ready` is the
 readiness probe and runs `SELECT 1` against PostgreSQL when the Postgres
 backend is selected (HTTP 503 when the database is unavailable).
 
-The Postgres repository implementations land in Wave 2–4 (PG-12…PG-23); until
-the first entities are registered, selecting `REPOSITORY_BACKEND=postgres`
-fails fast at repository resolution with "backend is not registered".
+The Postgres repository implementations land in Wave 2–4 (PG-12…PG-23). As of
+PG-12 the identity entities (`user`, `email_index`, `federated_identity`) are
+available and the `postgres` Unit of Work shares one transaction per
+`@transactional` flow; selecting an entity not implemented yet fails fast at
+repository resolution with "Backend 'postgres' has no repository for entity …".
 
 ### Testing the PostgreSQL Backend (PG-11)
 
