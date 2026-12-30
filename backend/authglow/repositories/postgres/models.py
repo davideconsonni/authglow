@@ -656,3 +656,16 @@ csrf_tokens_table = Table(
     Column("created_at", Float, nullable=False),
     Index("ix_csrf_tokens_expires_at", "expires_at"),
 )
+
+
+# ---------------------------------------------------------------------------
+# JWT revocation blacklist (PG-21)
+# ---------------------------------------------------------------------------
+
+token_blacklist_table = Table(
+    "token_blacklist",
+    Base.metadata,
+    Column("jti_hash", String(64), primary_key=True),
+    Column("expires_at", Float, nullable=False),
+    Index("ix_token_blacklist_expires_at", "expires_at"),
+)

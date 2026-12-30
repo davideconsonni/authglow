@@ -358,6 +358,10 @@ _POSTGRES_BACKEND: _BackendMap = {
     "csrf_token": _postgres_factory(
         "authglow.repositories.postgres.tokens", "PostgresCSRFTokenRepository"
     ),
+    "token_blacklist": _postgres_factory(
+        "authglow.repositories.postgres.token_blacklist",
+        "PostgresTokenBlacklistRepository",
+    ),
 }
 
 register_backend("file", _FILE_BACKEND)

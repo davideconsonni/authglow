@@ -237,6 +237,15 @@ unique constraint in the same migration that creates the table:
   `expires_at`/`created_at`, index on `expires_at`; `cleanup_expired` deletes
   by `< time.time()`.
 
+### PG-21 — JWT revocation blacklist (`0011_pg21_tables`)
+
+- **`token_blacklist`**: `jti_hash` PK (HMAC-SHA256 pseudonym of the JTI via
+  `hmac_index_filename(jti, secret_key)` — the plaintext JTI is never stored),
+  `expires_at` epoch float with index for cleanup. `save` upserts by hash;
+  `load_all` returns `{hmac_pseudonym: expires_at}` matching the File/service
+  cache contract; `exists`/`delete` work on the pseudonym; `cleanup_expired`
+  deletes `expires_at <= time.time()` and returns the count.
+
 ## Migrations
 
 - Alembic config: `backend/alembic.ini`, async env `backend/migrations/env.py`
