@@ -221,6 +221,22 @@ unique constraint in the same migration that creates the table:
   updates the prefix); `list_for_user`/`list_all` order by `created_at` desc;
   `cleanup_expired` deletes expired AND inactive keys only.
 
+### PG-20 — Verification/reset tokens and CSRF (`0010_pg20_tables`)
+
+- **`email_verifications`**: `code_lookup` PK, token/code/user/email,
+  UTC timestamps, `used`; indexes on `expires_at`, `user_id`; `cleanup_expired`
+  deletes expired rows.
+- **`phone_verifications`**: `code_lookup` PK, token/code/phone/user,
+  `attempts`, `used`; index on `phone` for `list_for_phone`, plus `expires_at`.
+- **`password_resets`**: single row per token (`token_lookup` PK) with stored
+  `code_lookup` (HMAC of `reset_code`, unique nullable) so the email-code and
+  bearer-token flows hit the same row — no mirror rows; 24h grace period on
+  `cleanup_expired` (deletes used or expiry+24h); `stats` computed with one
+  aggregate query; lists ordered `created_at` desc.
+- **`csrf_tokens`**: `session_lookup` PK, `token_hash`, epoch-float
+  `expires_at`/`created_at`, index on `expires_at`; `cleanup_expired` deletes
+  by `< time.time()`.
+
 ## Migrations
 
 - Alembic config: `backend/alembic.ini`, async env `backend/migrations/env.py`

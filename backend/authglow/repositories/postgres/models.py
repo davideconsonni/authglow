@@ -22,6 +22,7 @@ from sqlalchemy import (
     Boolean,
     Column,
     DateTime,
+    Float,
     Index,
     Integer,
     MetaData,
@@ -584,4 +585,74 @@ api_keys_table = Table(
     Index("ix_api_keys_user_id_created_at", "user_id", "created_at"),
     Index("ix_api_keys_expires_at", "expires_at"),
     Index("ix_api_keys_created_at", "created_at"),
+)
+
+
+# ---------------------------------------------------------------------------
+# Verification / reset tokens and CSRF tokens (PG-20)
+# ---------------------------------------------------------------------------
+
+email_verifications_table = Table(
+    "email_verifications",
+    Base.metadata,
+    Column("code_lookup", String(128), primary_key=True),
+    Column("token_id", String(64), nullable=False),
+    Column("verification_code", Text, nullable=False, server_default=text("''")),
+    Column("user_id", String(64), nullable=False),
+    Column("email", Text, nullable=False),
+    Column("created_at", UtcDateTime, nullable=False, server_default=func.now()),
+    Column("expires_at", UtcDateTime, nullable=False),
+    Column("used", Boolean, nullable=False, server_default=false()),
+    Column("used_at", UtcDateTime, nullable=True),
+    Index("ix_email_verifications_expires_at", "expires_at"),
+    Index("ix_email_verifications_user_id", "user_id"),
+)
+
+phone_verifications_table = Table(
+    "phone_verifications",
+    Base.metadata,
+    Column("code_lookup", String(128), primary_key=True),
+    Column("token_id", String(64), nullable=False),
+    Column("code", Text, nullable=False, server_default=text("''")),
+    Column("user_id", String(64), nullable=False),
+    Column("phone", Text, nullable=False),
+    Column("created_at", UtcDateTime, nullable=False, server_default=func.now()),
+    Column("expires_at", UtcDateTime, nullable=False),
+    Column("attempts", Integer, nullable=False, server_default=text("0")),
+    Column("used", Boolean, nullable=False, server_default=false()),
+    Column("used_at", UtcDateTime, nullable=True),
+    Index("ix_phone_verifications_phone", "phone"),
+    Index("ix_phone_verifications_expires_at", "expires_at"),
+)
+
+password_resets_table = Table(
+    "password_resets",
+    Base.metadata,
+    Column("token_lookup", String(255), primary_key=True),
+    Column("token_id", String(64), nullable=False),
+    Column("user_id", String(64), nullable=False),
+    Column("email", Text, nullable=False),
+    Column("token_hash", Text, nullable=False),
+    Column("reset_code", Text, nullable=False, server_default=text("''")),
+    Column("code_lookup", String(128), nullable=True),
+    Column("created_at", UtcDateTime, nullable=False, server_default=func.now()),
+    Column("expires_at", UtcDateTime, nullable=False),
+    Column("used_at", UtcDateTime, nullable=True),
+    Column("is_used", Boolean, nullable=False, server_default=false()),
+    Column("ip_address", Text, nullable=True),
+    Column("user_agent", Text, nullable=True),
+    UniqueConstraint("code_lookup", name="uq_password_resets_code_lookup"),
+    Index("ix_password_resets_user_id", "user_id"),
+    Index("ix_password_resets_expires_at", "expires_at"),
+    Index("ix_password_resets_created_at", "created_at"),
+)
+
+csrf_tokens_table = Table(
+    "csrf_tokens",
+    Base.metadata,
+    Column("session_lookup", String(128), primary_key=True),
+    Column("token_hash", Text, nullable=False),
+    Column("expires_at", Float, nullable=False),
+    Column("created_at", Float, nullable=False),
+    Index("ix_csrf_tokens_expires_at", "expires_at"),
 )

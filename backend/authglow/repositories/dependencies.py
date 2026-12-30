@@ -346,6 +346,18 @@ _POSTGRES_BACKEND: _BackendMap = {
     "api_key": _postgres_factory(
         "authglow.repositories.postgres.api_key", "PostgresAPIKeyRepository"
     ),
+    "email_verification": _postgres_factory(
+        "authglow.repositories.postgres.tokens", "PostgresEmailVerificationRepository"
+    ),
+    "phone_verification": _postgres_factory(
+        "authglow.repositories.postgres.tokens", "PostgresPhoneVerificationRepository"
+    ),
+    "password_reset": _postgres_factory(
+        "authglow.repositories.postgres.tokens", "PostgresPasswordResetRepository"
+    ),
+    "csrf_token": _postgres_factory(
+        "authglow.repositories.postgres.tokens", "PostgresCSRFTokenRepository"
+    ),
 }
 
 register_backend("file", _FILE_BACKEND)

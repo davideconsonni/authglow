@@ -130,7 +130,9 @@ PG-14 adds `user_preferences`, `federation_provider`, `claim_policy` and
 `device_authorization` and `pushed_authorization_request`; PG-17 adds
 `authorization_code` and `refresh_token`; PG-18 adds `session`, MFA
 (`backup_code`, `backup_code_attempt`, `trusted_device`) and WebAuthn
-(`passkey`, `webauthn_challenge`); PG-19 adds `api_key`. The `postgres` Unit of Work shares one transaction per
+(`passkey`, `webauthn_challenge`); PG-19 adds `api_key`; PG-20 adds
+`email_verification`, `phone_verification`, `password_reset` and `csrf_token`.
+The `postgres` Unit of Work shares one transaction per
 `@transactional` flow;
 selecting an entity not implemented yet fails fast at repository resolution
 with "Backend 'postgres' has no repository for entity …".
