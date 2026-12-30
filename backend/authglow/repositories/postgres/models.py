@@ -457,3 +457,95 @@ refresh_tokens_table = Table(
     Index("ix_refresh_tokens_expires_at", "expires_at"),
     Index("ix_refresh_tokens_active", "used", "revoked", "expires_at"),
 )
+
+
+# ---------------------------------------------------------------------------
+# MFA sessions, backup codes, trusted devices, passkeys (PG-18)
+# ---------------------------------------------------------------------------
+
+mfa_sessions_table = Table(
+    "mfa_sessions",
+    Base.metadata,
+    Column("token_lookup", String(255), primary_key=True),
+    Column("user_id", String(64), nullable=False),
+    Column("client_id", String(128), nullable=False),
+    Column("redirect_uri", Text, nullable=False),
+    Column("scope", Text, nullable=False),
+    Column("state", Text, nullable=True),
+    Column("code_challenge", Text, nullable=True),
+    Column("code_challenge_method", String(32), nullable=True),
+    Column("nonce", Text, nullable=True),
+    Column("created_at", UtcDateTime, nullable=False, server_default=func.now()),
+    Column("expires_at", UtcDateTime, nullable=False),
+    Index("ix_mfa_sessions_expires_at", "expires_at"),
+    Index("ix_mfa_sessions_user_id", "user_id"),
+)
+
+consent_sessions_table = Table(
+    "consent_sessions",
+    Base.metadata,
+    Column("token_lookup", String(255), primary_key=True),
+    Column("data", JsonDocument, nullable=False),
+)
+
+backup_codes_table = Table(
+    "backup_codes",
+    Base.metadata,
+    Column("user_id", String(64), primary_key=True),
+    Column("codes", JsonDocument, nullable=False, server_default=text("'[]'::jsonb")),
+    Column("created_at", UtcDateTime, nullable=False, server_default=func.now()),
+    Column("used_count", Integer, nullable=False, server_default=text("0")),
+)
+
+backup_code_attempts_table = Table(
+    "backup_code_attempts",
+    Base.metadata,
+    Column("user_id", String(64), primary_key=True),
+    Column("failed_attempts", Integer, nullable=False, server_default=text("0")),
+    Column("locked_until", UtcDateTime, nullable=True),
+    Column("last_attempt_at", UtcDateTime, nullable=False, server_default=func.now()),
+)
+
+trusted_devices_table = Table(
+    "trusted_devices",
+    Base.metadata,
+    Column("id", String(64), primary_key=True),
+    Column("user_id", String(64), nullable=False),
+    Column("device_fingerprint", Text, nullable=False),
+    Column("name", Text, nullable=True),
+    Column("created_at", UtcDateTime, nullable=False, server_default=func.now()),
+    Column("expires_at", UtcDateTime, nullable=False),
+    Column("last_used", UtcDateTime, nullable=False, server_default=func.now()),
+    Index("ix_trusted_devices_user_id", "user_id"),
+    Index("ix_trusted_devices_user_fingerprint", "user_id", "device_fingerprint"),
+    Index("ix_trusted_devices_expires_at", "expires_at"),
+)
+
+passkeys_table = Table(
+    "passkeys",
+    Base.metadata,
+    Column("user_id", String(64), nullable=False),
+    Column("credential_id", Text, nullable=False),
+    Column("public_key", Text, nullable=False),
+    Column("sign_count", Integer, nullable=False, server_default=text("0")),
+    Column("transports", JsonDocument, nullable=False, server_default=text("'[]'::jsonb")),
+    Column("aaguid", Text, nullable=False),
+    Column("name", Text, nullable=False, server_default=text("'My Passkey'")),
+    Column("created_at", UtcDateTime, nullable=False, server_default=func.now()),
+    Column("last_used_at", UtcDateTime, nullable=True),
+    Column("device_type", Text, nullable=True),
+    Column("backup_eligible", Boolean, nullable=False, server_default=false()),
+    Column("backup_state", Boolean, nullable=False, server_default=false()),
+    PrimaryKeyConstraint("user_id", "credential_id", name="pk_passkeys"),
+    Index("ix_passkeys_user_id_created_at", "user_id", "created_at"),
+)
+
+webauthn_challenges_table = Table(
+    "webauthn_challenges",
+    Base.metadata,
+    Column("challenge", String(255), primary_key=True),
+    Column("user_id", String(64), nullable=False),
+    Column("expires_at", UtcDateTime, nullable=False),
+    Column("type", String(32), nullable=False),
+    Index("ix_webauthn_challenges_expires_at", "expires_at"),
+)

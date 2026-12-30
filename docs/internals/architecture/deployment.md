@@ -128,7 +128,9 @@ PG-14 adds `user_preferences`, `federation_provider`, `claim_policy` and
 `api_key_claim_policy`; PG-15 adds the `settings_override` and
 `rate_limit_config` singletons; PG-16 adds `oauth2_client`, `oauth2_consent`,
 `device_authorization` and `pushed_authorization_request`; PG-17 adds
-`authorization_code` and `refresh_token`. The `postgres` Unit of Work shares one transaction per
+`authorization_code` and `refresh_token`; PG-18 adds `session`, MFA
+(`backup_code`, `backup_code_attempt`, `trusted_device`) and WebAuthn
+(`passkey`, `webauthn_challenge`). The `postgres` Unit of Work shares one transaction per
 `@transactional` flow;
 selecting an entity not implemented yet fails fast at repository resolution
 with "Backend 'postgres' has no repository for entity …".

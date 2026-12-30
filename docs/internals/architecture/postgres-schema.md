@@ -191,6 +191,27 @@ unique constraint in the same migration that creates the table:
   expires_at>now()` in SQL; `revoke_user_tokens` is one UPDATE returning only
   newly-revoked rows; `cleanup_expired` deletes by `expires_at`.
 
+### PG-18 — MFA sessions, backup codes, trusted devices, passkeys (`0008_pg18_tables`)
+
+- **`mfa_sessions`** / **`consent_sessions`**: `token_lookup` PK; explicit
+  columns for `MFASession` (returned raw, expiry handled by the service) and
+  JSONB `data` for consent sessions; indexes on MFA `expires_at`/`user_id`.
+- **`backup_codes`**: `user_id` PK, JSONB `codes`, `used_count`; `use_code`
+  atomically removes the hash with `codes @> [hash]` and `codes - hash` +
+  `used_count + 1` in one UPDATE (returns rowcount > 0).
+- **`backup_code_attempts`**: `user_id` PK, `failed_attempts`,
+  `locked_until`, `last_attempt_at`; upsert on save.
+- **`trusted_devices`**: `id` PK, user/fingerprint columns, `name`, UTC
+  timestamps; indexes on `user_id`, `(user_id, device_fingerprint)`,
+  `expires_at`; `list_for_user`/`find_trusted` filter expired rows;
+  `cleanup_expired` deletes by `expires_at <= now()`.
+- **`passkeys`**: composite PK `(user_id, credential_id)`, public key,
+  `sign_count`, JSONB `transports`, flags, timestamps; index on
+  `(user_id, created_at)`; `update` fails with `FileNotFoundError` when
+  missing, like the File backend.
+- **`webauthn_challenges`**: `challenge` PK, `user_id`, `expires_at`, `type`;
+  index on `expires_at`; `get` auto-deletes expired challenges.
+
 ## Migrations
 
 - Alembic config: `backend/alembic.ini`, async env `backend/migrations/env.py`

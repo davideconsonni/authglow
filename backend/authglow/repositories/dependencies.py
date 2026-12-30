@@ -325,6 +325,24 @@ _POSTGRES_BACKEND: _BackendMap = {
         "authglow.repositories.postgres.oauth_tokens",
         "PostgresRefreshTokenRepository",
     ),
+    "session": _postgres_factory(
+        "authglow.repositories.postgres.session", "PostgresSessionRepository"
+    ),
+    "backup_code": _postgres_factory(
+        "authglow.repositories.postgres.mfa", "PostgresBackupCodeRepository"
+    ),
+    "backup_code_attempt": _postgres_factory(
+        "authglow.repositories.postgres.mfa", "PostgresBackupCodeAttemptRepository"
+    ),
+    "trusted_device": _postgres_factory(
+        "authglow.repositories.postgres.mfa", "PostgresTrustedDeviceRepository"
+    ),
+    "passkey": _postgres_factory(
+        "authglow.repositories.postgres.session", "PostgresPasskeyRepository"
+    ),
+    "webauthn_challenge": _postgres_factory(
+        "authglow.repositories.postgres.session", "PostgresWebAuthnChallengeRepository"
+    ),
 }
 
 register_backend("file", _FILE_BACKEND)
