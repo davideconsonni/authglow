@@ -272,6 +272,13 @@ _POSTGRES_BACKEND: _BackendMap = {
         "authglow.repositories.postgres.federated_identity",
         "PostgresFederatedIdentityRepository",
     ),
+    "permission": _postgres_factory(
+        "authglow.repositories.postgres.rbac", "PostgresPermissionRepository"
+    ),
+    "role": _postgres_factory("authglow.repositories.postgres.rbac", "PostgresRoleRepository"),
+    "user_role": _postgres_factory(
+        "authglow.repositories.postgres.rbac", "PostgresUserRoleRepository"
+    ),
 }
 
 register_backend("file", _FILE_BACKEND)

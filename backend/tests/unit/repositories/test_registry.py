@@ -65,6 +65,11 @@ class TestRegistryFailFast:
         from authglow.repositories.postgres.federated_identity import (
             PostgresFederatedIdentityRepository,
         )
+        from authglow.repositories.postgres.rbac import (
+            PostgresPermissionRepository,
+            PostgresRoleRepository,
+            PostgresUserRoleRepository,
+        )
         from authglow.repositories.postgres.user import PostgresUserRepository
 
         pg = SimpleNamespace(repository_backend="postgres")
@@ -78,12 +83,19 @@ class TestRegistryFailFast:
             deps.get_federated_identity_repository(settings=pg),
             PostgresFederatedIdentityRepository,
         )
+        assert isinstance(
+            deps.get_permission_repository(settings=pg), PostgresPermissionRepository
+        )
+        assert isinstance(deps.get_role_repository(settings=pg), PostgresRoleRepository)
+        assert isinstance(
+            deps.get_user_role_repository(settings=pg), PostgresUserRoleRepository
+        )
 
     def test_postgres_entity_not_implemented_yet_raises_clearly(self):
         pg = SimpleNamespace(repository_backend="postgres")
         with pytest.raises(ValueError, match="has no repository for entity") as excinfo:
-            deps.get_permission_repository(settings=pg)
-        assert "permission" in str(excinfo.value)
+            deps.get_api_key_repository(settings=pg)
+        assert "api_key" in str(excinfo.value)
 
     def test_mocked_settings_fall_back_to_file(self, test_settings):
         from unittest.mock import MagicMock

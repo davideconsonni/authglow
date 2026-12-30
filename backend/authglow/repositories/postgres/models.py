@@ -152,3 +152,48 @@ federated_identities_table = Table(
     PrimaryKeyConstraint("provider_id", "external_id", name="pk_federated_identities"),
     Index("ix_federated_identities_user_id", "user_id"),
 )
+
+
+# ---------------------------------------------------------------------------
+# RBAC tables (PG-13): permissions, roles, user_roles
+# ---------------------------------------------------------------------------
+
+permissions_table = Table(
+    "permissions",
+    Base.metadata,
+    Column("permission_id", String(64), primary_key=True),
+    Column("name", Text, nullable=False),
+    Column("description", Text, nullable=True),
+    Column("resource", Text, nullable=False),
+    Column("action", Text, nullable=False),
+    Column("created_at", UtcDateTime, nullable=False, server_default=func.now()),
+    UniqueConstraint("name", name="uq_permissions_name"),
+)
+
+roles_table = Table(
+    "roles",
+    Base.metadata,
+    Column("role_id", String(64), primary_key=True),
+    Column("name", Text, nullable=False),
+    Column("description", Text, nullable=True),
+    Column("permissions", JsonDocument, nullable=False, server_default=text("'[]'::jsonb")),
+    Column("is_system", Boolean, nullable=False, server_default=false()),
+    Column("created_at", UtcDateTime, nullable=False, server_default=func.now()),
+    Column("updated_at", UtcDateTime, nullable=False, server_default=func.now()),
+    UniqueConstraint("name", name="uq_roles_name"),
+)
+
+user_roles_table = Table(
+    "user_roles",
+    Base.metadata,
+    Column("assignment_id", String(64), primary_key=True),
+    Column("user_id", String(64), nullable=False),
+    Column("role_id", String(64), nullable=False),
+    Column("assigned_by", String(64), nullable=False),
+    Column("assigned_at", UtcDateTime, nullable=False, server_default=func.now()),
+    Column("expires_at", UtcDateTime, nullable=True),
+    UniqueConstraint("user_id", "role_id", name="uq_user_roles_user_id_role_id"),
+    Index("ix_user_roles_user_id", "user_id"),
+    Index("ix_user_roles_role_id", "role_id"),
+    Index("ix_user_roles_expires_at", "expires_at"),
+)

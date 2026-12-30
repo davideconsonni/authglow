@@ -103,6 +103,27 @@ unique constraint in the same migration that creates the table:
   contract, which allows linking an identity without requiring the user row in
   the same repository test.
 
+### PG-13 — RBAC (`0003_rbac_tables`)
+
+- **`permissions`**: `permission_id` PK, unique `name`
+  (`uq_permissions_name`), description, resource, action, UTC `created_at`;
+  `list` sorted by name.
+- **`roles`**: `role_id` PK, unique `name` (`uq_roles_name`), description,
+  `permissions JSONB NOT NULL DEFAULT '[]'`, `is_system`, UTC
+  `created_at`/`updated_at`; `list` sorted by name. System-role delete guard
+  stays in `RBACService` (not the repository).
+- **`user_roles`**: `assignment_id` PK, `user_id`, `role_id`, `assigned_by`,
+  UTC `assigned_at`, UTC nullable `expires_at`; unique
+  `(user_id, role_id)` (`uq_user_roles_user_id_role_id`); indexes on
+  `user_id`, `role_id`, `expires_at`. `list_for_user`, `find_assignment` and
+  the service-facing `list_all` auto-delete expired assignments on read
+  (`expires_at < utcnow()`), so callers only see active rows and the service
+  expiry semantics match the File backend. `assign` upserts by
+  `assignment_id` and maps a duplicate `(user_id, role_id)` to
+  `EntityAlreadyExistsError`. No FK to `users`/`roles`: the standalone RBAC
+  protocol contracts exercise assignments without requiring the referenced
+  rows.
+
 ## Migrations
 
 - Alembic config: `backend/alembic.ini`, async env `backend/migrations/env.py`

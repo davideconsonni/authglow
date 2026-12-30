@@ -123,9 +123,10 @@ backend is selected (HTTP 503 when the database is unavailable).
 
 The Postgres repository implementations land in Wave 2–4 (PG-12…PG-23). As of
 PG-12 the identity entities (`user`, `email_index`, `federated_identity`) are
-available and the `postgres` Unit of Work shares one transaction per
-`@transactional` flow; selecting an entity not implemented yet fails fast at
-repository resolution with "Backend 'postgres' has no repository for entity …".
+available; PG-13 adds the RBAC entities (`permission`, `role`, `user_role`).
+The `postgres` Unit of Work shares one transaction per `@transactional` flow;
+selecting an entity not implemented yet fails fast at repository resolution
+with "Backend 'postgres' has no repository for entity …".
 
 ### Testing the PostgreSQL Backend (PG-11)
 
