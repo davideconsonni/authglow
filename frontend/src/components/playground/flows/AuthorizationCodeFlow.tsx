@@ -155,16 +155,16 @@ export function AuthorizationCodeFlow() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block mb-1 text-xs font-medium text-text-muted">Client ID *</label>
-              <input value={localClientId} onChange={(e) => setLocalClientId(e.target.value)} placeholder="your_client_id" data-testid="playground-client-id" className="w-full rounded-xl border border-surface-2 bg-surface-1 py-2.5 px-3 font-mono text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none" />
+              <input aria-label="Client ID" value={localClientId} onChange={(e) => setLocalClientId(e.target.value)} placeholder="your_client_id" data-testid="playground-client-id" className="w-full rounded-xl border border-surface-2 bg-surface-1 py-2.5 px-3 font-mono text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none" />
             </div>
             <div>
               <label className="block mb-1 text-xs font-medium text-text-muted">Client Secret</label>
-              <input value={localClientSecret} onChange={(e) => setLocalClientSecret(e.target.value)} type="password" autoComplete="off" placeholder="secret" data-testid="playground-client-secret" className="w-full rounded-xl border border-surface-2 bg-surface-1 py-2.5 px-3 font-mono text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none" />
+              <input aria-label="Client Secret" value={localClientSecret} onChange={(e) => setLocalClientSecret(e.target.value)} type="password" autoComplete="off" placeholder="secret" data-testid="playground-client-secret" className="w-full rounded-xl border border-surface-2 bg-surface-1 py-2.5 px-3 font-mono text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none" />
             </div>
           </div>
           <div>
             <label className="block mb-1 text-xs font-medium text-text-muted">Redirect URI *</label>
-            <input value={localRedirectUri} onChange={(e) => setLocalRedirectUri(e.target.value)} placeholder="http://localhost:3000/callback" data-testid="playground-redirect-uri" className="w-full rounded-xl border border-surface-2 bg-surface-1 py-2.5 px-3 font-mono text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none" />
+            <input aria-label="Redirect URI" value={localRedirectUri} onChange={(e) => setLocalRedirectUri(e.target.value)} placeholder="http://localhost:3000/callback" data-testid="playground-redirect-uri" className="w-full rounded-xl border border-surface-2 bg-surface-1 py-2.5 px-3 font-mono text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none" />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -174,7 +174,7 @@ export function AuthorizationCodeFlow() {
             <div className="flex items-end gap-2">
               <div className="flex-1">
                 <label className="block mb-1 text-xs font-medium text-text-muted">State</label>
-                <input value={localState} onChange={(e) => setLocalState(e.target.value)} className="w-full rounded-xl border border-surface-2 bg-surface-1 py-2.5 px-3 font-mono text-sm text-text-primary focus:border-brand-accent focus:outline-none" />
+                <input aria-label="State" value={localState} onChange={(e) => setLocalState(e.target.value)} className="w-full rounded-xl border border-surface-2 bg-surface-1 py-2.5 px-3 font-mono text-sm text-text-primary focus:border-brand-accent focus:outline-none" />
               </div>
               <button onClick={() => setLocalState(generateState())} className="rounded-xl bg-surface-2 px-3 py-2.5 text-text-muted hover:text-text-secondary" title="Regenerate state"><RefreshCw size={14} /></button>
             </div>
@@ -218,11 +218,11 @@ export function AuthorizationCodeFlow() {
           </p>
           <div>
             <label className="block mb-1 text-xs font-medium text-text-muted">Callback URL</label>
-            <input value={callbackUrl} onChange={(e) => setCallbackUrl(e.target.value)} placeholder={`${localRedirectUri}?code=...&state=...`} data-testid="playground-callback-url" className="w-full rounded-xl border border-surface-2 bg-surface-1 py-2.5 px-3 font-mono text-xs text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none" />
+            <input aria-label="Callback URL" value={callbackUrl} onChange={(e) => setCallbackUrl(e.target.value)} placeholder={`${localRedirectUri}?code=...&state=...`} data-testid="playground-callback-url" className="w-full rounded-xl border border-surface-2 bg-surface-1 py-2.5 px-3 font-mono text-xs text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none" />
           </div>
           <div>
             <label className="block mb-1 text-xs font-medium text-text-muted">Authorization Code *</label>
-            <input value={localCode} onChange={(e) => { setLocalCode(e.target.value); setCallbackUrl(''); store.setAuthCode(e.target.value) }} placeholder="Paste the code from ?code=..." data-testid="playground-auth-code" className="w-full rounded-xl border border-surface-2 bg-surface-1 py-2.5 px-3 font-mono text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none" />
+            <input aria-label="Authorization Code" value={localCode} onChange={(e) => { setLocalCode(e.target.value); setCallbackUrl(''); store.setAuthCode(e.target.value) }} placeholder="Paste the code from ?code=..." data-testid="playground-auth-code" className="w-full rounded-xl border border-surface-2 bg-surface-1 py-2.5 px-3 font-mono text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none" />
           </div>
           <button
             onClick={handleExchangeCode}

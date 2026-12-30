@@ -49,7 +49,7 @@ export function Field({
       {error ? (
         <FieldError id={resolvedErrorId ?? 'field-error'}>{error}</FieldError>
       ) : (
-        hint && <p className="mt-1 text-[11px] text-text-muted">{hint}</p>
+        hint && <p className="mt-1 text-xs text-text-muted">{hint}</p>
       )}
     </div>
   )

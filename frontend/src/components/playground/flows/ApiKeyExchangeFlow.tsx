@@ -77,7 +77,7 @@ export function ApiKeyExchangeFlow() {
           </div>
           <div>
             <label className="block mb-1 text-xs font-medium text-text-muted">API Key *</label>
-            <input
+            <input aria-label="API Key"
               value={localApiKey}
               onChange={(e) => setLocalApiKey(e.target.value)}
               type="password" autoComplete="off"

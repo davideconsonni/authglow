@@ -61,7 +61,7 @@ export function UserApiKeyCreateDialog({
                 <p className="text-xs text-text-secondary">
                   Filtered: <code className="font-mono">{createdKeyInfo.filtered_scopes.join(', ')}</code>
                 </p>
-                <p className="mt-1 text-[11px] text-text-muted">
+                <p className="mt-1 text-xs text-text-muted">
                   These scopes were not granted because they are not available on your account.
                 </p>
               </div>

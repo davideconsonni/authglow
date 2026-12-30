@@ -171,7 +171,7 @@ export function DeviceCodeFlow() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block mb-1 text-xs font-medium text-text-muted">Client ID</label>
-              <input value={localClientId} onChange={(e) => setLocalClientId(e.target.value)} placeholder="your-client-id" className="w-full rounded-xl border border-surface-2 bg-surface-1 py-2.5 px-3 font-mono text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none" />
+              <input aria-label="Client ID" value={localClientId} onChange={(e) => setLocalClientId(e.target.value)} placeholder="your-client-id" className="w-full rounded-xl border border-surface-2 bg-surface-1 py-2.5 px-3 font-mono text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none" />
             </div>
             <div>
               <label className="block mb-1 text-xs font-medium text-text-muted">Scopes</label>

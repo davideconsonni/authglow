@@ -16,8 +16,8 @@ const iconButtonVariants = cva(
         warning: 'text-text-muted hover:text-semantic-warning',
       },
       size: {
-        sm: 'h-7 w-7',
-        md: 'h-9 w-9',
+        sm: 'h-11 w-11',
+        md: 'h-11 w-11',
       },
     },
     defaultVariants: {

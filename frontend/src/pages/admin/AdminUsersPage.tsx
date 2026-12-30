@@ -45,7 +45,7 @@ function RolePicker(props: { value: string[]; onChange: (v: string[]) => void; t
         </label>
       ))}
       {options.length === 0 && (
-        <span className="text-[11px] text-text-muted">No roles defined yet — create them in Admin → RBAC.</span>
+        <span className="text-xs text-text-muted">No roles defined yet — create them in Admin → RBAC.</span>
       )}
     </div>
   )
@@ -200,11 +200,11 @@ export function AdminUsersPage() {
       {isLoading ? <Loader size="md" className="py-8" />
       : users.length === 0 ? <div className="flex flex-col items-center justify-center py-16 text-center"><div className="rounded-2xl bg-surface-2 p-4"><Mail className="h-8 w-8 text-text-muted" /></div><h3 className="mt-4 text-lg font-semibold text-text-primary">No users found</h3><p className="mt-2 max-w-sm text-sm text-text-muted">{search || statusFilter !== 'all' || mfaFilter !== 'all' || verifiedFilter !== 'all' ? 'No matches. Try different filters.' : 'Get started by inviting your first user.'}</p>{!search && statusFilter === 'all' && mfaFilter === 'all' && verifiedFilter === 'all' && <Button className="mt-6" icon={<UserPlus size={16} />} onClick={() => setShowInvite(true)}>Invite User</Button>}</div>
       : <>
-        {selected.size > 0 && <div className="mb-3 flex items-center gap-3 rounded-xl bg-brand-wash border border-brand-accent/20 px-4 py-3" data-testid="bulk-action-bar"><span className="text-sm text-brand-accent font-medium">{selected.size} selected</span><div className="flex gap-2 ml-auto"><Button variant="ghost" size="sm" className="min-h-0 rounded-lg bg-semantic-success/10 px-3 py-1 text-xs font-medium text-semantic-success hover:bg-semantic-success/20 btn-cta" onClick={() => setBulkAction('activate')} disabled={bulking}>Activate</Button><Button variant="ghost" size="sm" className="min-h-0 rounded-lg bg-semantic-warning/10 px-3 py-1 text-xs font-medium text-semantic-warning hover:bg-semantic-warning/20 btn-cta" onClick={() => setBulkAction('deactivate')} disabled={bulking} data-testid="bulk-deactivate-btn">Deactivate</Button><Button variant="ghost" size="sm" className="min-h-0 rounded-lg bg-semantic-error/10 px-3 py-1 text-xs font-medium text-semantic-error hover:bg-semantic-error/20 btn-cta" onClick={() => setBulkAction('delete')} disabled={bulking}>Delete</Button><Button variant="ghost" size="sm" className="min-h-0 rounded-lg bg-surface-2 px-3 py-1 text-xs text-text-secondary hover:bg-surface-3" onClick={() => { setSelected(new Set()); setBulkAction(null) }}>Clear</Button></div></div>}
+        {selected.size > 0 && <div className="mb-3 flex flex-wrap items-center gap-3 rounded-xl bg-brand-wash border border-brand-accent/20 px-4 py-3" data-testid="bulk-action-bar"><span className="text-sm text-brand-accent font-medium">{selected.size} selected</span><div className="flex flex-wrap gap-2 ml-auto"><Button variant="ghost" size="sm" className="min-h-11 rounded-lg bg-semantic-success/10 px-3 py-1.5 text-xs font-medium text-semantic-success hover:bg-semantic-success/20 btn-cta" onClick={() => setBulkAction('activate')} disabled={bulking}>Activate</Button><Button variant="ghost" size="sm" className="min-h-11 rounded-lg bg-semantic-warning/10 px-3 py-1.5 text-xs font-medium text-semantic-warning hover:bg-semantic-warning/20 btn-cta" onClick={() => setBulkAction('deactivate')} disabled={bulking} data-testid="bulk-deactivate-btn">Deactivate</Button><Button variant="ghost" size="sm" className="min-h-11 rounded-lg bg-semantic-error/10 px-3 py-1.5 text-xs font-medium text-semantic-error hover:bg-semantic-error/20 btn-cta" onClick={() => setBulkAction('delete')} disabled={bulking}>Delete</Button><Button variant="ghost" size="sm" className="min-h-11 rounded-lg bg-surface-2 px-3 py-1.5 text-xs text-text-secondary hover:bg-surface-3" onClick={() => { setSelected(new Set()); setBulkAction(null) }}>Clear</Button></div></div>}
 
         <div className="rounded-2xl border border-surface-2 bg-surface-1 overflow-x-auto">
           <table className="w-full"><thead className="border-b border-surface-2"><tr>
-            <th className="px-4 py-3 w-10"><IconButton variant="ghost" size="sm" onClick={toggleSelectAll} data-testid="bulk-select-all" aria-label="Select all users" className="h-auto w-auto rounded p-0.5 hover:bg-transparent">{selected.size === users.length && users.length > 0 ? '✓' : '☐'}</IconButton></th>
+            <th className="px-4 py-3 w-14"><IconButton variant="ghost" size="sm" onClick={toggleSelectAll} data-testid="bulk-select-all" aria-label="Select all users" className="hover:bg-transparent">{selected.size === users.length && users.length > 0 ? '✓' : '☐'}</IconButton></th>
             <th className="px-4 py-2.5 text-left text-xs font-medium text-text-muted uppercase">User</th>
             <th className="px-4 py-2.5 text-left text-xs font-medium text-text-muted uppercase">Email</th>
             <th className="hidden md:table-cell px-4 py-2.5 text-left text-xs font-medium text-text-muted uppercase">MFA</th>
@@ -215,7 +215,7 @@ export function AdminUsersPage() {
           </tr></thead>
           <tbody className="divide-y divide-surface-2">
             {users.map(u => <tr key={u.id} className={`hover:bg-surface-2/50 cursor-pointer ${selected.has(u.id) ? 'bg-brand-wash-faint' : ''}`} onClick={() => setDetailUserId(u.id)} data-testid="user-table-row">
-              <td className="px-4 py-3" onClick={e => e.stopPropagation()}><IconButton variant="ghost" size="sm" onClick={() => toggleSelect(u.id)} disabled={u.is_bootstrap} title={u.is_bootstrap ? 'The bootstrap admin cannot be bulk-operated' : undefined} aria-label={`Select ${u.email}`} data-testid="user-select-checkbox" className="h-auto w-auto rounded p-0.5 hover:bg-transparent">{selected.has(u.id) ? '✓' : '☐'}</IconButton></td>
+              <td className="px-4 py-3" onClick={e => e.stopPropagation()}><IconButton variant="ghost" size="sm" onClick={() => toggleSelect(u.id)} disabled={u.is_bootstrap} title={u.is_bootstrap ? 'The bootstrap admin cannot be bulk-operated' : undefined} aria-label={`Select ${u.email}`} data-testid="user-select-checkbox" className="hover:bg-transparent">{selected.has(u.id) ? '✓' : '☐'}</IconButton></td>
               <td className="px-4 py-2.5"><div className="flex items-center gap-3"><UserAvatar first={u.first_name} last={u.last_name} /><span className="text-sm font-medium text-text-primary">{u.first_name} {u.last_name}</span></div></td>
               <td className="px-4 py-2.5 text-sm text-text-secondary">{u.email}</td>
               <td className="hidden md:table-cell px-4 py-2.5"><span className={`inline-flex rounded-lg px-2 py-0.5 text-xs font-medium ${u.mfa_enabled ? 'bg-semantic-success/10 text-semantic-success' : 'bg-surface-2 text-text-muted'}`}>{u.mfa_enabled ? 'Enabled' : 'Disabled'}</span></td>
@@ -227,7 +227,7 @@ export function AdminUsersPage() {
           </tbody></table>
         </div>
 
-        {totalPages > 1 && <div className="mt-4 flex items-center justify-between"><span className="text-xs text-text-muted">{total} user{total !== 1 ? 's' : ''} total</span><div className="flex gap-2">{Array.from({ length: totalPages }, (_, i) => <Button key={i} variant="ghost" size="sm" onClick={() => setPage(i + 1)} className={`min-h-0 rounded-lg px-3 py-1 text-sm ${page === i + 1 ? 'bg-brand-accent text-white hover:bg-brand-accent' : 'bg-surface-2 text-text-secondary hover:bg-surface-3'}`}>{i + 1}</Button>)}</div></div>}
+        {totalPages > 1 && <div className="mt-4 flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-text-muted">{total} user{total !== 1 ? 's' : ''} total</span><div className="flex flex-wrap gap-2">{Array.from({ length: totalPages }, (_, i) => <Button key={i} variant="ghost" size="sm" onClick={() => setPage(i + 1)} className={`min-h-11 rounded-lg px-3 py-1.5 text-sm ${page === i + 1 ? 'bg-brand-accent text-white hover:bg-brand-accent' : 'bg-surface-2 text-text-secondary hover:bg-surface-3'}`}>{i + 1}</Button>)}</div></div>}
       </>}
 
       <ConfirmDialog open={!!deleteId} title="Delete User" message="This action cannot be undone." confirmLabel="Delete" variant="danger" onConfirm={handleDelete} onCancel={() => setDeleteId(null)} />
@@ -253,7 +253,7 @@ export function AdminUsersPage() {
         <div>
           <label className="mb-1 block text-xs font-medium text-text-muted">Roles</label>
           <RolePicker value={createRoles} onChange={setCreateRoles} testId="create-user-roles" />
-          <p className="mt-1 text-[11px] text-text-muted">Admin authority = the &quot;Authglow Administrator&quot; role.</p>
+          <p className="mt-1 text-xs text-text-muted">Admin authority = the &quot;Authglow Administrator&quot; role.</p>
         </div>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={createForm.email_verified} onChange={e => setCreateForm({...createForm, email_verified: e.target.checked})} data-testid="create-user-email-verified" className="rounded border-surface-2 text-brand-accent focus:ring-brand-accent" /><span className="text-text-primary">Email verified</span></label>
         <div className="flex gap-3 pt-2"><Button variant="secondary" className="flex-1" onClick={() => setShowCreate(false)}>Cancel</Button><Button className="flex-1" onClick={handleCreate} disabled={!createForm.email || !createForm.password} loading={creating} data-testid="create-user-submit" icon={<UserPlus size={16} />}>Create User</Button></div>
@@ -275,7 +275,7 @@ export function AdminUsersPage() {
         <div>
           <label className="mb-1 block text-xs font-medium text-text-muted">Roles</label>
           <RolePicker value={inviteRoles} onChange={setInviteRoles} testId="invite-user-roles" />
-          <p className="mt-1 text-[11px] text-text-muted">Admin authority = the &quot;Authglow Administrator&quot; role.</p>
+          <p className="mt-1 text-xs text-text-muted">Admin authority = the &quot;Authglow Administrator&quot; role.</p>
         </div>
         <div className="flex gap-3 pt-2"><Button variant="secondary" className="flex-1" onClick={() => setShowInvite(false)}>Cancel</Button><Button className="flex-1" onClick={handleInvite} disabled={!inviteForm.email} loading={inviting} icon={<Save size={16} />}>Create User</Button></div>
       </div></div>}

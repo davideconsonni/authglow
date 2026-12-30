@@ -28,7 +28,7 @@ export function ApiKeyCreatedDialog({ createdKey, copied, onCopy, onClose }: Api
         <div className="rounded-xl border border-surface-2 bg-surface-2 p-3">
           <div className="flex items-center justify-between mb-1">
             <span className="text-xs text-text-muted">{createdKey.name}</span>
-            <span className="text-[10px] font-mono text-text-muted">{createdKey.key_id}</span>
+            <span className="text-xs font-mono text-text-muted">{createdKey.key_id}</span>
           </div>
           <div className="flex items-center gap-2">
             <code className="flex-1 break-all text-sm font-mono text-text-primary">
@@ -63,7 +63,7 @@ export function ApiKeyCreatedDialog({ createdKey, copied, onCopy, onClose }: Api
             <p className="text-xs text-text-secondary">
               Filtered: <code className="font-mono">{createdKey.filtered_scopes.join(', ')}</code>
             </p>
-            <p className="mt-1 text-[11px] text-text-muted">
+            <p className="mt-1 text-xs text-text-muted">
               These scopes were not granted because they are not available on the calling admin&apos;s account.
             </p>
           </div>

@@ -8,6 +8,8 @@ interface ScopePickerProps {
   placeholder?: string
   disabled?: boolean
   testId?: string
+  /** Accessible name for the custom scope input. Falls back to the placeholder. */
+  label?: string
 }
 
 export function ScopePicker({
@@ -16,6 +18,7 @@ export function ScopePicker({
   placeholder = 'Select scopes',
   disabled = false,
   testId,
+  label,
 }: ScopePickerProps) {
   const [availableScopes, setAvailableScopes] = useState<string[]>([])
   const [customInput, setCustomInput] = useState('')
@@ -89,10 +92,10 @@ export function ScopePicker({
                 <button
                   type="button"
                   onClick={() => removeScope(scope)}
-                  className="hover:text-brand-accent/70"
+                  className="-my-1 -mr-1 inline-flex min-h-6 min-w-6 items-center justify-center rounded hover:text-brand-accent/70"
                   aria-label={`Remove ${scope}`}
                 >
-                  <X size={12} />
+                  <X size={12} aria-hidden="true" />
                 </button>
               )}
             </span>
@@ -113,9 +116,10 @@ export function ScopePicker({
             }
           }}
           placeholder={placeholder}
+          aria-label={label ?? placeholder}
           disabled={disabled}
           data-testid={testId ? `${testId}-custom-input` : undefined}
-          className="flex-1 rounded-xl border border-surface-2 bg-surface-1 px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none btn-cta"
+          className="min-h-11 flex-1 rounded-xl border border-border-control bg-surface-1 px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent"
         />
         <button
           type="button"

@@ -69,8 +69,8 @@ export function ChangePasswordForm() {
         <h3 className="text-sm font-semibold text-text-primary">Change Password</h3>
       </div>
 
-      {success && <div className="rounded-xl bg-semantic-success/10 px-4 py-2 text-xs text-semantic-success">Password changed. All sessions were revoked — redirecting you to sign in again...</div>}
-      {error && <div className="rounded-xl bg-semantic-error/10 px-4 py-2 text-xs text-semantic-error">{error}</div>}
+      {success && <div role="status" className="rounded-xl bg-semantic-success/10 px-4 py-2 text-xs text-semantic-success">Password changed. All sessions were revoked — redirecting you to sign in again...</div>}
+      {error && <div role="alert" className="rounded-xl bg-semantic-error/10 px-4 py-2 text-xs text-semantic-error">{error}</div>}
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
         <input type="hidden" autoComplete="username" value={user?.email ?? ''} />
@@ -79,42 +79,52 @@ export function ChangePasswordForm() {
           const setShow = i === 0 ? setShowCurrent : setShowNew
           const label = i === 0 ? 'Current password' : 'New password'
           const placeholder = i === 0 ? 'Enter current password' : 'Enter new password'
+          const inputId = `change-${field}`
 
           return (
             <div key={field}>
-              <label className="block text-xs text-text-secondary mb-1">{label}</label>
+              <label htmlFor={inputId} className="mb-1 block text-xs font-medium text-text-secondary">{label}</label>
               <div className="relative">
                 <input
+                  id={inputId}
                   type={show ? 'text' : 'password'}
                   autoComplete={field === 'current_password' ? 'current-password' : 'new-password'}
                   {...register(field)}
                   placeholder={placeholder}
-                  className="w-full rounded-xl border border-surface-2 bg-surface-1 px-4 py-2.5 pr-10 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none focus:ring-2 focus:ring-brand-accent/20"
+                  className="w-full rounded-xl border border-border-control bg-surface-1 px-4 py-2.5 pr-12 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent"
                 />
-                <button type="button" onClick={() => setShow(!show)} className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted" aria-label="Toggle visibility">
-                  {show ? <EyeOff size={16} /> : <Eye size={16} />}
+                <button
+                  type="button"
+                  onClick={() => setShow(!show)}
+                  className="absolute right-1 top-1/2 inline-flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded-lg text-text-secondary hover:text-text-primary"
+                  aria-label={show ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
+                  aria-pressed={show}
+                >
+                  {show ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
                 </button>
               </div>
+              {errors[field] && <p className="mt-1 text-xs text-semantic-error">{errors[field]?.message}</p>}
             </div>
           )
         })}
         <div>
-          <label className="block text-xs text-text-secondary mb-1">Confirm new password</label>
+          <label htmlFor="change-confirm_password" className="mb-1 block text-xs font-medium text-text-secondary">Confirm new password</label>
           <input
+            id="change-confirm_password"
             type="password"
             autoComplete="new-password"
             {...register('confirm_password')}
             placeholder="Confirm new password"
-            className="w-full rounded-xl border border-surface-2 bg-surface-1 px-4 py-2.5 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none focus:ring-2 focus:ring-brand-accent/20"
+            className="w-full rounded-xl border border-border-control bg-surface-1 px-4 py-2.5 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent"
           />
           {errors.confirm_password && <p className="mt-1 text-xs text-semantic-error">{errors.confirm_password.message}</p>}
         </div>
         <button
           type="submit"
           disabled={isSubmitting}
-          className="flex items-center gap-2 rounded-xl bg-gradient-cta px-4 py-2 text-sm font-semibold text-white shadow-glow-accent transition-all hover:scale-[1.02] active:scale-[0.98] btn-cta"
+          className="flex min-h-11 items-center gap-2 rounded-xl bg-gradient-cta px-4 py-2 text-sm font-semibold text-white shadow-glow-accent transition-all hover:scale-[1.02] active:scale-[0.98] btn-cta"
         >
-          {isSubmitting ? <Loader2 size={16} className="animate-spin" /> : null}
+          {isSubmitting ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
           Update password
         </button>
       </form>

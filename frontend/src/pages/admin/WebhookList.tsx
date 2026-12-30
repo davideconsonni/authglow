@@ -55,10 +55,10 @@ export function WebhookList({
               <p className="truncate font-mono text-xs text-text-primary">{wh.url}</p>
               <p className="mt-0.5 flex flex-wrap gap-1">
                 {wh.events.map((e) => (
-                  <span key={e} className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[9px] text-text-secondary">{e}</span>
+                  <span key={e} className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-xs text-text-secondary">{e}</span>
                 ))}
               </p>
-              <p className="mt-1 font-mono text-[10px] text-text-muted">
+              <p className="mt-1 font-mono text-xs text-text-muted">
                 {wh.id} · secret {wh.masked_secret} · creato {formatDateTime(wh.created_at)}
               </p>
             </div>
@@ -107,7 +107,7 @@ export function WebhookList({
                 size="sm"
                 onClick={() => onToggleActive(wh)}
                 title={wh.active ? 'Disable' : 'Enable'}
-                className="min-h-0 px-2 py-1 text-[11px] font-semibold text-text-secondary hover:bg-transparent hover:text-text-primary"
+                className="min-h-0 px-2 py-1 text-xs font-semibold text-text-secondary hover:bg-transparent hover:text-text-primary"
               >
                 {wh.active ? 'Disable' : 'Enable'}
               </Button>

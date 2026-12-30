@@ -12,7 +12,7 @@ export function RegisterPage() {
       <RegisterForm />
       <p className="text-center text-sm text-text-muted">
         Already have an account?{' '}
-        <Link to={ROUTES.AUTH.LOGIN} className="font-medium text-brand-accent hover:text-brand-cool transition-colors">
+        <Link to={ROUTES.AUTH.LOGIN} className="inline-flex min-h-11 items-center px-2 font-medium text-brand-accent underline-offset-4 transition-colors hover:text-brand-cool hover:underline">
           Sign in
         </Link>
       </p>

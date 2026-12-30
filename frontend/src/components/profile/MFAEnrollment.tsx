@@ -108,9 +108,7 @@ export function MFAEnrollment({ isEnabled = false, onRefreshUser }: Props) {
   if (step === 'manage') {
     return (
       <div className="space-y-4 text-center">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-semantic-success/10">
-          <Shield className="h-7 w-7 text-semantic-success" />
-        </div>
+        <Shield className="mx-auto h-8 w-8 text-semantic-success" aria-hidden="true" />
         <h3 className="text-lg font-semibold text-text-primary">Two-factor authentication is active</h3>
         <p className="text-sm text-text-muted">
           Your account is protected with authenticator app codes.
@@ -144,11 +142,9 @@ export function MFAEnrollment({ isEnabled = false, onRefreshUser }: Props) {
   if (step === 'enroll' || !enrollmentData) {
     return (
       <div className="space-y-4 text-center">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-surface-2">
-          <KeyRound className="h-7 w-7 text-text-muted" />
-        </div>
+        <KeyRound className="mx-auto h-8 w-8 text-text-muted" aria-hidden="true" />
         <h3 className="text-lg font-semibold text-text-primary">Set up two-factor authentication</h3>
-        <p className="text-sm text-text-muted">
+        <p className="text-pretty text-sm text-text-muted">
           Add an extra layer of security to your account by enabling TOTP-based authentication.
         </p>
         {error && (

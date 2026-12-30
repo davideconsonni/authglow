@@ -23,12 +23,12 @@ export function DeliveriesPanel({ webhookId }: { webhookId: string }) {
   }
   return (
     <div className="border-t border-surface-2 px-5 py-3" data-testid="deliveries-panel">
-      <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-text-muted">
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-text-muted">
         Recent deliveries (newest → oldest, max 20)
       </p>
       <div className="space-y-1">
         {deliveries.map((d) => (
-          <div key={d.id} className="flex items-center gap-2 rounded-lg bg-surface-2/40 px-2.5 py-1.5 text-[11px]">
+          <div key={d.id} className="flex items-center gap-2 rounded-lg bg-surface-2/40 px-2.5 py-1.5 text-xs">
             {d.ok ? (
               <Check size={12} className="shrink-0 text-semantic-success" />
             ) : (

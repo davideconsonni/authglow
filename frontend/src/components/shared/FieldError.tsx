@@ -22,7 +22,7 @@ export function FieldError({ id, children, className }: FieldErrorProps) {
       id={id}
       role="alert"
       data-testid="field-error"
-      className={`mt-1 text-[11px] text-semantic-error ${className ?? ''}`}
+      className={`mt-1 text-xs text-semantic-error ${className ?? ''}`}
     >
       {children}
     </p>

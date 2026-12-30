@@ -66,9 +66,9 @@ export function ResetPasswordForm() {
     return (
       <div className="space-y-4 text-center">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-semantic-success/10">
-          <ShieldCheck className="h-7 w-7 text-semantic-success" />
+          <ShieldCheck className="h-7 w-7 text-semantic-success" aria-hidden="true" />
         </div>
-        <h3 className="text-lg font-semibold text-text-primary">Password reset successful</h3>
+        <h2 className="text-lg font-semibold text-text-primary">Password reset successful</h2>
         <p className="text-sm text-text-muted">
           Your password has been changed. You can now sign in with your new password.
         </p>
@@ -131,15 +131,16 @@ export function ResetPasswordForm() {
             autoComplete="new-password"
             placeholder="Enter new password"
             {...register('password')}
-            className="w-full rounded-xl border border-surface-2 bg-surface-1 px-4 py-3 pr-10 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none focus:ring-2 focus:ring-brand-accent/20 transition-colors"
+            className="w-full rounded-xl border border-border-control bg-surface-1 px-4 py-3 pr-12 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent transition-colors"
           />
           <button
             type="button"
             onClick={() => setShowPassword(!showPassword)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-secondary transition-colors"
+            className="absolute right-1 top-1/2 inline-flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded-lg text-text-secondary transition-colors hover:text-text-primary"
             aria-label={showPassword ? 'Hide password' : 'Show password'}
+            aria-pressed={showPassword}
           >
-            {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+            {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
           </button>
         </div>
         {errors.password && <FieldError id="reset-password-error">{errors.password.message}</FieldError>}
@@ -173,7 +174,7 @@ export function ResetPasswordForm() {
         Lost the code?{' '}
         <Link
           to={ROUTES.AUTH.FORGOT_PASSWORD}
-          className="font-medium text-brand-accent hover:text-brand-cool transition-colors"
+          className="inline-flex min-h-11 items-center px-2 font-medium text-brand-accent underline-offset-4 transition-colors hover:text-brand-cool hover:underline"
         >
           Request a new one
         </Link>

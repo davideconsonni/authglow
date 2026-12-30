@@ -127,7 +127,7 @@ export function RbacRolesTab() {
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-medium text-text-primary">{r.name}</span>
                       {r.is_system && (
-                        <span className="rounded-md bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium text-text-muted">
+                        <span className="rounded-md bg-surface-2 px-1.5 py-0.5 text-xs font-medium text-text-muted">
                           SYSTEM
                         </span>
                       )}
@@ -227,7 +227,7 @@ export function RbacRolesTab() {
                     <div className="flex flex-col">
                       <span className="text-xs text-text-primary">{p.name}</span>
                       {p.description && (
-                        <span className="text-[10px] text-text-muted">{p.description}</span>
+                        <span className="text-xs text-text-muted">{p.description}</span>
                       )}
                     </div>
                   </label>

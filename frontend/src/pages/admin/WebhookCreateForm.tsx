@@ -71,7 +71,7 @@ export function WebhookCreateForm({
           Allow insecure HTTP <span className="text-text-muted">(extreme cases only: internal receivers without TLS)</span>
         </label>
         {createInsecure && (
-          <p className="text-[11px] text-semantic-warning">
+          <p className="text-xs text-semantic-warning">
             Warning: events will be delivered in plaintext and the SSRF guard will be disabled for this endpoint.
           </p>
         )}
@@ -80,7 +80,7 @@ export function WebhookCreateForm({
         <p className="text-xs font-medium text-text-secondary">Events</p>
         <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
           {WEBHOOK_EVENT_TYPES.map((t) => (
-            <label key={t} className="flex cursor-pointer items-center gap-2 rounded-lg border border-surface-2 bg-surface-1 px-2.5 py-1.5 text-[11px] text-text-secondary hover:border-brand-accent/40">
+            <label key={t} className="flex cursor-pointer items-center gap-2 rounded-lg border border-surface-2 bg-surface-1 px-2.5 py-1.5 text-xs text-text-secondary hover:border-brand-accent/40">
               <input
                 type="checkbox"
                 checked={createEvents.includes(t)}

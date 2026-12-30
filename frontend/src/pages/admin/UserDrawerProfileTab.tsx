@@ -31,12 +31,12 @@ export function UserDrawerProfileTab({ model, user, userId, onUserUpdated }: Use
                       <p className="mt-3 text-sm font-semibold text-text-primary">{user.first_name} {user.last_name}</p>
                       <p className="text-xs text-text-muted">{user.email}</p>
                       <div className="mt-3 flex flex-wrap justify-center gap-1.5">
-                        <span className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium ${user.is_active ? 'bg-semantic-success/10 text-semantic-success' : 'bg-semantic-error/10 text-semantic-error'}`}>
+                        <span className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-xs font-medium ${user.is_active ? 'bg-semantic-success/10 text-semantic-success' : 'bg-semantic-error/10 text-semantic-error'}`}>
                           <span className={`h-1.5 w-1.5 rounded-full ${user.is_active ? 'bg-semantic-success' : 'bg-semantic-error'}`} />
                           {user.is_active ? 'Active' : 'Inactive'}
                         </span>
-                        {user.mfa_enabled && <span className="inline-flex rounded-lg bg-brand-wash px-2 py-0.5 text-[11px] font-medium text-brand-accent">MFA</span>}
-                        {isSuspended && <span className="inline-flex rounded-lg bg-semantic-warning/10 px-2 py-0.5 text-[11px] font-medium text-semantic-warning">Suspended</span>}
+                        {user.mfa_enabled && <span className="inline-flex rounded-lg bg-brand-wash px-2 py-0.5 text-xs font-medium text-brand-accent">MFA</span>}
+                        {isSuspended && <span className="inline-flex rounded-lg bg-semantic-warning/10 px-2 py-0.5 text-xs font-medium text-semantic-warning">Suspended</span>}
                       </div>
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-xs">
@@ -67,12 +67,12 @@ export function UserDrawerProfileTab({ model, user, userId, onUserUpdated }: Use
                       <h3 className="text-xs font-semibold text-text-muted uppercase tracking-wider">Scopes</h3>
                       <div className="flex flex-wrap gap-1.5 min-h-[28px]">
                         {edit.scopes.map(s => (
-                          <span key={s} className="inline-flex items-center gap-1 rounded-lg bg-surface-2 px-2 py-0.5 text-[11px] text-text-secondary">
+                          <span key={s} className="inline-flex items-center gap-1 rounded-lg bg-surface-2 px-2 py-0.5 text-xs text-text-secondary">
                             {s}
                             <IconButton variant="ghost" size="sm" onClick={() => removeScope(s)} aria-label={`Remove scope ${s}`} className="h-4 w-4 text-text-muted hover:bg-transparent hover:text-semantic-error"><X size={12} /></IconButton>
                           </span>
                         ))}
-                        {edit.scopes.length === 0 && <span className="text-[11px] text-text-muted italic">No scopes</span>}
+                        {edit.scopes.length === 0 && <span className="text-xs text-text-muted italic">No scopes</span>}
                       </div>
                       <div className="flex gap-2">
                         <input value={newScope} onChange={e => setNewScope(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addScope() } }} placeholder="Add scope..." className="flex-1 rounded-lg border border-surface-2 bg-surface-1 px-3 py-1.5 text-xs text-text-primary focus:border-brand-accent focus:outline-none" />

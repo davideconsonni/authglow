@@ -204,7 +204,7 @@ export function UserDrawer({ userId, onClose, onUserUpdated }: { userId: string;
                       {PASSWORD_RULES.map((rule) => {
                         const ok = rule.test(setPasswordForm.password)
                         return (
-                          <li key={rule.label} className={`flex items-center gap-1.5 text-[11px] ${ok ? 'text-semantic-success' : 'text-text-muted'}`}>
+                          <li key={rule.label} className={`flex items-center gap-1.5 text-xs ${ok ? 'text-semantic-success' : 'text-text-muted'}`}>
                             {ok ? <Check size={11} /> : <span className="inline-block h-1.5 w-1.5 rounded-full bg-text-muted" />}
                             <span>{rule.label}</span>
                           </li>

@@ -138,7 +138,7 @@ export function AdminDashboardPage() {
                       </p>
                       <p className="text-xs text-text-muted">{u.email}</p>
                     </div>
-                    <span className="shrink-0 text-[11px] text-text-muted">
+                    <span className="shrink-0 text-xs text-text-muted">
                       {formatRelativeTime(u.created_at)}
                     </span>
                   </div>
@@ -158,7 +158,7 @@ function StatBadge({ label, value, color, trend }: { label: string; value: numbe
       <div className="flex items-center justify-between">
         <p className={`text-base font-bold ${color.startsWith('text-') ? color : `text-${color}`}`}>{value}</p>
         {trend && (
-          <span className="flex items-center gap-0.5 text-[10px] font-medium text-semantic-success">
+          <span className="flex items-center gap-0.5 text-xs font-medium text-semantic-success">
             <TrendingUp size={10} />
             {trend}
           </span>

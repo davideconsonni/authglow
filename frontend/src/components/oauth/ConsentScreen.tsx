@@ -157,7 +157,7 @@ export function ConsentScreen({
 
           {redirectOrigin && (
             <div className="mt-4 rounded-xl border border-surface-2 bg-surface-2/50 p-3">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-text-muted">Redirect destination</p>
+              <p className="text-xs font-medium uppercase tracking-wider text-text-muted">Redirect destination</p>
               <p className="mt-1 break-all text-xs font-mono text-text-secondary">{redirectOrigin}</p>
             </div>
           )}
@@ -177,7 +177,7 @@ export function ConsentScreen({
           {/* Branding links */}
           {hasLinks && (
             <div className="mt-4 pt-4 border-t border-surface-2">
-              <p className="text-[11px] font-medium text-text-muted uppercase tracking-wider mb-2">Application details</p>
+              <p className="text-xs font-medium text-text-muted uppercase tracking-wider mb-2">Application details</p>
               <div className="flex flex-wrap gap-3">
                 {clientHomepageUri && (
                   <a href={clientHomepageUri} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-brand-accent hover:text-brand-alt transition-colors">

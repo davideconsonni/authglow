@@ -42,10 +42,10 @@ export function ToastContainer() {
             <span className="flex-1">{t.message}</span>
             <button
               onClick={() => removeToast(t.id)}
-              className="shrink-0 rounded-md p-0.5 opacity-60 hover:opacity-100 transition-opacity"
+              className="-m-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg opacity-70 transition-opacity hover:opacity-100"
               aria-label="Dismiss notification"
             >
-              <X size={14} aria-hidden="true" />
+              <X size={16} aria-hidden="true" />
             </button>
           </div>
         )

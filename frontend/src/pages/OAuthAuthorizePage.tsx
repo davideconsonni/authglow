@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, type FormEvent } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 import { api } from '../lib/api'
+import { formatAuthError } from '../lib/authErrors'
 import { ROUTES } from '../lib/constants'
 import { useAuth } from '../hooks/useAuth'
 import { useDemoMeta } from '../hooks/useDemoMeta'
@@ -237,8 +238,7 @@ export function OAuthAuthorizePage() {
         }
       } catch (err: unknown) {
         if (!cancelled) {
-          const msg = err instanceof Error ? err.message : ''
-          setError(msg || 'Authorization failed. Please try again.')
+          setError(formatAuthError(err, 'Authorization failed. Please try again.'))
         }
       }
     }
@@ -304,14 +304,7 @@ export function OAuthAuthorizePage() {
         return
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : ''
-      if (msg.toLowerCase().includes('invalid credentials')) {
-        setError('Invalid email or password.')
-      } else if (msg.toLowerCase().includes('locked')) {
-        setError('Account is temporarily locked. Try again later.')
-      } else {
-        setError(msg || 'Authorization failed. Please try again.')
-      }
+      setError(formatAuthError(err, 'Authorization failed. Please try again.'))
     } finally {
       setLoading(false)
     }
@@ -331,8 +324,8 @@ export function OAuthAuthorizePage() {
       <>
         <style>{NEUTRAL_CSS}</style>
         <div className="authglow-authorize">
-          <div className="login-spinner">
-            <Loader2 className="login-spin" />
+          <div className="login-spinner" role="status" aria-label="Loading sign-in">
+            <Loader2 className="login-spin" aria-hidden="true" />
           </div>
         </div>
       </>

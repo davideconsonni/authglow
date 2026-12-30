@@ -119,8 +119,8 @@ export function SecurityPage() {
         </div>
       </div>
 
-      <div className="rounded-2xl border border-surface-2 bg-surface-1 p-6">
-        <h2 className="text-sm font-semibold text-text-primary mb-4">Credentials</h2>
+      <div className="space-y-4">
+        <h2 className="text-sm font-semibold text-text-primary">Credentials</h2>
         <div className="flex flex-wrap gap-6">
           <div className="min-w-[300px] flex-1"><ChangePasswordForm /></div>
           <div className="min-w-[300px] flex-1"><ChangeEmailForm /></div>
