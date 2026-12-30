@@ -125,6 +125,29 @@ The Postgres repository implementations land in Wave 2–4 (PG-12…PG-23); unti
 the first entities are registered, selecting `REPOSITORY_BACKEND=postgres`
 fails fast at repository resolution with "backend is not registered".
 
+### Testing the PostgreSQL Backend (PG-11)
+
+- Unit tests never need a database. Integration tests (`tests/integration/`)
+  and the Postgres contract builder are gated on `AUTHGLOW_TEST_DATABASE_URL`;
+  when it is unset they are skipped.
+- Locally with podman (D4):
+  ```bash
+  podman run -d --rm --name authglow-pg \
+    -e POSTGRES_PASSWORD=localdev -e POSTGRES_DB=authglow_test \
+    -p 127.0.0.1:55432:5432 postgres:16
+  export AUTHGLOW_TEST_DATABASE_URL=postgresql://postgres:localdev@127.0.0.1:55432/authglow_test
+  cd backend && pytest tests/integration/test_postgres_migrations.py
+  ```
+  Each test creates and drops its own temporary database, so the suite is
+  safe under `pytest -n auto`.
+- CI (`.github/workflows/test.yml`) runs on pull requests and pushes to
+  `main`/`release` that touch `backend/**`, plus the daily cron and manual
+  dispatch. The `backend-tests` job provides a `postgres:16` service, applies
+  `alembic upgrade head` to it, and runs pytest with
+  `AUTHGLOW_TEST_DATABASE_URL` set so the integration tests execute. The
+  contract suite registers its `postgres` builder in PG-12, when the first
+  Postgres repositories exist.
+
 ## Cache Backends
 
 AuthGlow abstracts cache operations in `backend/authglow/core/cache.py` via the `CacheBackend` protocol:

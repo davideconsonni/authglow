@@ -110,7 +110,7 @@ To introduce a new storage backend (e.g., Postgres, MongoDB):
 2. **Implement repository classes**: create `authglow/repositories/<backend>/<entity>.py` implementing `<Entity>Repository` protocols.
 3. **Register the backend**: in `authglow/repositories/dependencies.py`, register the implementation mapping in `_REGISTRY` (and register its UoW builder in `repositories/uow.py`).
 4. **Zero changes** to `services/` or `api/` layers.
-5. **Verify with conformance tests**: add the backend fixture to `tests/contracts/conftest.py` (`_BACKEND_BUILDERS`).
+5. **Verify with conformance tests**: add the backend fixture to `tests/contracts/conftest.py` (`_BACKEND_BUILDERS`). Builders may be sync or async and can return a `cleanup` callback/awaitable on `ContractBackend` (e.g. to drop a temporary PostgreSQL database after each test); the fixture always calls `await backend.aclose()`.
 
 ### Repository backend selection
 
