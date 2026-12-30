@@ -6,7 +6,7 @@ ids: PG-NNN
 
 # Postgres Repository Backend — Piano di handoff multi-sessione (2026-12-19)
 
-> **Status**: Wave 0 chiusa; Wave 1 in corso — PG-08 chiuso, PG-09 prossimo.
+> **Status**: Wave 0 chiusa; Wave 1 in corso — PG-08 e PG-09 chiusi, PG-10 prossimo.
 > Ultima verifica piano: 2026-12-30.
 > **Origine**: PERF-010 (`perf-fix-plan.md`), audit del layer repository del 2026-12-19.
 > **Scope**: implementare `REPOSITORY_BACKEND=postgres` dietro i protocolli esistenti,
@@ -68,7 +68,9 @@ ids: PG-NNN
 
 - **Aggiornamento**: PG-08 chiuso il 2026-12-30 (commit `66142d7`); `repository_backend`
   ora accetta `file` e `postgres`, `DATABASE_URL` è validato (`SecretStr`, richiesto con
-  `postgres`). Le note sotto descrivono lo stato pre-PG-08.
+  `postgres`). PG-09 chiuso il 2026-12-30 (commit `a30fccf`): stack SQLAlchemy
+  async/asyncpg + Alembic, init/dispose nel lifespan, `/health/ready`. Le note sotto
+  descrivono lo stato pre-PG-08.
 - Layer repository invariato dal commit `92cb98d` (2026-12-19, "prepare repository layer
   for Postgres backend"): i commit successivi riguardano CI/factory, docs/OIDC, RBAC e
   release (v1.0.0/v1.0.1). Nessun task PG-08+ avviato (pre-PG-08).
@@ -354,7 +356,7 @@ ids: PG-NNN
   PG-11 prepara servizio CI + fixture DB + smoke, il builder `postgres` entra in
   `tests/contracts/conftest.py` con PG-12.
 
-### [ ] PG-09 — Stack DB: connessioni, sessioni, migrazioni
+### [x] PG-09 — Stack DB: connessioni, sessioni, migrazioni
 - **Depends**: D4.
 - **Files**: `backend/requirements.in`/`requirements.txt` (o `pyproject.toml`),
   nuovo `backend/authglow/repositories/postgres/` (engine/session/health),
@@ -367,6 +369,25 @@ ids: PG-NNN
 - **Verify**: test unit con engine/mock o container; `alembic upgrade head` dry-run in CI.
 - **Done when**: `REPOSITORY_BACKEND=postgres` con DB vuoto avvia e fallisce solo se
   mancano le migrazioni, in modo esplicito e senza stack trace opache.
+- **Fix** (commit `a30fccf`): dipendenze `sqlalchemy[asyncio]==2.1.10`,
+  `asyncpg==0.32.0`, `alembic==1.20.1` in `requirements.in`/`requirements.txt`.
+  Nuovo `repositories/postgres/`: `db.py` (engine/session lazy, `init_database`,
+  `shutdown_database`, `get_engine`/`get_session_factory`, `normalize_database_url`,
+  errori chiari `DatabaseUnavailableError`/`DatabaseNotMigratedError`),
+  `models.py` (`Base` per Alembic), `alembic.ini` + `migrations/env.py` async +
+  `migrations/versions/0001_baseline.py` (baseline vuota). `main.lifespan` inizializza
+  e dismette lo stack solo con `repository_backend=postgres`; nuova readiness
+  `GET /health/ready` (`SELECT 1` su Postgres, 503 se giù; `/health` resta liveness).
+  Fail-fast su schema mancante/fuori head con messaggio che indica `alembic upgrade
+  head` (nessun auto-upgrade). Step CI offline `alembic upgrade head --sql` in
+  `test.yml`. Test: `tests/unit/repositories/test_postgres_stack.py` (18, engine
+  fake + wiring lifespan/readiness), `tests/integration/test_postgres_migrations.py`
+  (5, env-gated `AUTHGLOW_TEST_DATABASE_URL`, database temporaneo per test, girano
+  anche con `pytest -n auto`; verificati contro podman `postgres:16`). Verifiche:
+  101 test mirati verdi, ruff/format/mypy su `repositories/postgres` puliti,
+  `check_docs.py` ok. Nota: con `REPOSITORY_BACKEND=postgres` l'app completa arriva
+  alla risoluzione repository solo dopo PG-12 (oggi fail-fast "backend is not
+  registered"); lo stack DB/init/healthcheck è completo e testato.
 
 ### [ ] PG-10 — Schema base e convenzioni
 - **Depends**: D3, D5.
@@ -495,3 +516,4 @@ ids: PG-NNN
 | 2026-12-30 | verifica piano | — | Piano verificato attuale (nessun codice Postgres dal 2026-12-19); aggiunte note stato 2026-12-30, ambiente locale podman, trigger CI; PG-11 aggiornato |
 | 2026-12-30 | decisioni D4/D5 | — | D4 confermata: SQLAlchemy async + asyncpg + Alembic, test locale podman, Postgres service in CI. D5 confermata: nessuna migrazione del pregresso, DB da zero; rimossi script migrazione dati da PG-10/PG-24 |
 | 2026-12-30 | PG-08 | PG-08 | `66142d7`: `repository_backend` accetta `postgres`; `DATABASE_URL` (SecretStr) obbligatorio e non esposto; errore "backend is not registered" in registry/UoW; docs aggiornate; 95 test mirati verdi |
+| 2026-12-30 | PG-09 | PG-09 | `a30fccf`: stack SQLAlchemy async/asyncpg, Alembic (baseline 0001), init/dispose nel lifespan con verifica schema head, `/health/ready`, dry-run SQL in CI; 18 unit + 5 integrazione (podman postgres:16) verdi |
