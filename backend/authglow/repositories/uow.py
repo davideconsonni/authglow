@@ -85,8 +85,9 @@ def build_unit_of_work(settings: Any) -> UnitOfWork:
         builder = _BUILDERS[backend]
     except KeyError:
         raise ValueError(
-            f"Unknown unit-of-work backend {backend!r}. "
-            f"Available backends: {sorted(_BUILDERS)}"
+            f"Unknown unit-of-work backend {backend!r}: backend is not registered. "
+            f"Available backends: {sorted(_BUILDERS)}. "
+            "Set REPOSITORY_BACKEND=file or register it with register_unit_of_work()."
         ) from None
     return builder(settings)
 

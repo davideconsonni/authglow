@@ -748,3 +748,65 @@ class TestVapt038BcryptRoundsValidation:
         with pytest.raises(Exception) as excinfo:
             self._valid_settings(bcrypt_rounds=17)
         assert "between 4 and 16" in str(excinfo.value)
+
+
+class TestRepositoryBackendConfig:
+    """PG-08: repository_backend selector and DATABASE_URL validation."""
+
+    def test_defaults_to_file_without_database_url(self, tmp_path):
+        settings = _make_settings_with(tmp_path, secret_key="k" * 64, app_env="development")
+        assert settings.repository_backend == "file"
+        assert settings.database_url is None
+
+    def test_accepts_postgres_when_database_url_is_set(self, tmp_path):
+        dsn = "postgresql://authglow:s3cr3t-pass@localhost:5432/authglow"
+        settings = _make_settings_with(
+            tmp_path,
+            secret_key="k" * 64,
+            app_env="development",
+            repository_backend="postgres",
+            database_url=dsn,
+        )
+        assert settings.repository_backend == "postgres"
+        assert settings.database_url is not None
+        assert settings.database_url.get_secret_value() == dsn
+
+    def test_postgres_requires_database_url(self, tmp_path):
+        with pytest.raises(ValueError, match="DATABASE_URL"):
+            _make_settings_with(
+                tmp_path,
+                secret_key="k" * 64,
+                app_env="development",
+                repository_backend="postgres",
+            )
+
+    def test_postgres_rejects_blank_database_url(self, tmp_path):
+        with pytest.raises(ValueError, match="DATABASE_URL"):
+            _make_settings_with(
+                tmp_path,
+                secret_key="k" * 64,
+                app_env="development",
+                repository_backend="postgres",
+                database_url="   ",
+            )
+
+    def test_invalid_repository_backend_rejected(self, tmp_path):
+        with pytest.raises(ValueError):
+            _make_settings_with(
+                tmp_path,
+                secret_key="k" * 64,
+                app_env="development",
+                repository_backend="mysql",
+            )
+
+    def test_database_url_is_not_leaked_in_repr_or_json(self, tmp_path):
+        password = "super-secret-db-password"
+        settings = _make_settings_with(
+            tmp_path,
+            secret_key="k" * 64,
+            app_env="development",
+            repository_backend="postgres",
+            database_url=f"postgresql://authglow:{password}@localhost:5432/authglow",
+        )
+        assert password not in repr(settings)
+        assert password not in settings.model_dump_json()

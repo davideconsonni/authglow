@@ -180,14 +180,53 @@ class Settings(BaseSettings):
     # Storage Settings
     storage_backend: str = "file"
     storage_path: str = "./data/users"
-    repository_backend: Literal["file"] = Field(
+    repository_backend: Literal["file", "postgres"] = Field(
         default="file",
         description=(
             "Repository backend selector (entity storage). "
             "'file' uses repositories/file/ via fsspec. "
+            "'postgres' selects the SQLAlchemy/asyncpg backend (requires "
+            "DATABASE_URL and an explicitly migrated schema; run "
+            "'alembic upgrade head' before startup). "
             "Distinct from storage_backend (fsspec file/s3/gcs/abfs). "
             "Set via the REPOSITORY_BACKEND environment variable."
         ),
+    )
+    database_url: Optional[SecretStr] = Field(
+        default=None,
+        description=(
+            "PostgreSQL connection URL (postgresql://user:password@host:5432/dbname). "
+            "Required when repository_backend='postgres'; never logged."
+        ),
+    )
+    database_pool_size: int = Field(
+        default=10,
+        ge=1,
+        le=200,
+        description=(
+            "SQLAlchemy async connection pool size per process (REPOSITORY_BACKEND=postgres)."
+        ),
+    )
+    database_max_overflow: int = Field(
+        default=20,
+        ge=0,
+        le=400,
+        description=(
+            "Additional temporary SQLAlchemy connections above database_pool_size "
+            "before requests queue for a connection."
+        ),
+    )
+    database_pool_timeout: float = Field(
+        default=30.0,
+        gt=0,
+        le=300,
+        description="Seconds a request waits for a free PostgreSQL connection.",
+    )
+    database_pool_recycle_seconds: int = Field(
+        default=1800,
+        ge=60,
+        le=86400,
+        description="Age (seconds) after which pooled PostgreSQL connections are recycled.",
     )
 
     # Cloud provider credentials (optional)
@@ -593,6 +632,18 @@ class Settings(BaseSettings):
                 "DEBUG must be 'false' when app_env is 'production'. "
                 "Debug mode enables auto-reload and may leak tracebacks "
                 "via HTTP responses."
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _validate_database_url_for_repository_backend(self) -> "Settings":
+        """PG-08: REPOSITORY_BACKEND=postgres requires DATABASE_URL."""
+        if self.repository_backend == "postgres" and (
+            self.database_url is None or not self.database_url.get_secret_value().strip()
+        ):
+            raise ValueError(
+                "DATABASE_URL is required when REPOSITORY_BACKEND='postgres'. "
+                "Set DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DBNAME."
             )
         return self
 

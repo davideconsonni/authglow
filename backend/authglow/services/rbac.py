@@ -20,12 +20,14 @@ Business logic that aggregates across repositories
 ``update_role``) stays in the service.
 """
 
+from contextlib import suppress
 from typing import List, Optional, Set
 
 from authglow.core.concurrency import named_lock
 from authglow.core.config import get_settings
 from authglow.core.datetime import utcnow
 from authglow.models.rbac import ADMIN_ROLE_NAME, Permission, Role, UserRole
+from authglow.repositories.exceptions import EntityAlreadyExistsError
 from authglow.repositories.protocols import (
     PermissionRepository,
     RoleRepository,
@@ -340,7 +342,10 @@ class RBACService:
         for perm in default_permissions:
             existing = await self.get_permission_by_name(perm.name)
             if not existing:
-                await self.create_permission(perm)
+                # Multi-worker/replica startup race: another process may
+                # seed the same default permission concurrently.
+                with suppress(EntityAlreadyExistsError):
+                    await self.create_permission(perm)
 
         administrator_role = await self.get_role_by_name(ADMIN_ROLE_NAME)
         if not administrator_role:
@@ -350,7 +355,10 @@ class RBACService:
                 permissions=[p.name for p in default_permissions],
                 is_system=True,
             )
-            await self.create_role(administrator_role)
+            # Multi-worker/replica startup race; the winner created the role
+            # with the same default permission set.
+            with suppress(EntityAlreadyExistsError):
+                await self.create_role(administrator_role)
         else:
             # Backfill: an Administrator seeded before a vocabulary
             # change keeps working — merge any missing default

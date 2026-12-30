@@ -40,6 +40,7 @@ class TestAdminSettingsEndpointStructure:
         assert len(fields) > 0
         keys = {f["key"] for f in fields}
         assert "secret_key" not in keys  # excluded
+        assert "database_url" not in keys  # connection secret, excluded
         assert "app_name" in keys
         assert all(f["category"] in _CATEGORY_ORDER for f in fields)
 

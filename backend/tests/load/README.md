@@ -7,9 +7,13 @@ pytest tests — they need a running instance — and unlike the micro-
 benchmarks in `tests/performance/`, they measure end-to-end throughput
 and latency percentiles under concurrency.
 
+Published results, before/after database optimization numbers and capacity
+guidance live in
+[`docs/product/reference/performance.md`](../../../docs/product/reference/performance.md).
+
 | File | Role |
 |---|---|
-| `run_baseline.py` | Driver: boots a disposable uvicorn on file storage, seeds admin + N users through the public APIs, runs locust headless, writes CSVs + `summary.md` |
+| `run_baseline.py` | Driver: boots a disposable uvicorn on file or Postgres storage, seeds admin + N users through the public APIs, runs locust headless, writes CSVs + `summary.md` |
 | `locustfile.py` | Scenario: `LoginUser` (full authorize→token ceremony) + `RefreshUser` (rotation chain per session), weights 1:3 |
 | `authflow.py` | Plain-`requests` implementation of the browser flow, shared by driver and scenario |
 | `requirements-load.txt` | Locust pin, installed in the backend venv, kept out of the app lockfile |
@@ -31,8 +35,22 @@ Useful flags: `--spawn-rate`, `--seed-users` (pool size, default = 2× users:
 every virtual user gets its own account and respawned ones still have spare
 emails to land on),
 `--bcrypt-rounds` (e.g. `4` to measure the crypto-free envelope),
-`--port`, `--workers` (PERF-004 experiments), `--base-url` / `--skip-seed`
-(see below).
+`--port`, `--workers` (PERF-004 experiments), `--instances` (number of
+separate single-port uvicorn processes sharing the same data dir, PostgreSQL and
+keyring; Locust spreads virtual users evenly across them), `--base-url` /
+`--skip-seed` (see below).
+
+To run the same baseline on the PostgreSQL repository backend, point the
+driver at an **empty disposable database**; it renders the schema with
+`alembic upgrade head`, disables rate limits in the DB and boots uvicorn with
+`REPOSITORY_BACKEND=postgres`:
+
+```bash
+.venv/Scripts/python tests/load/run_baseline.py \
+  --repository-backend postgres \
+  --database-url postgresql://postgres:localdev@127.0.0.1:55432/authglow_load \
+  --users 30 --duration 60s
+```
 
 ## Against a staging instance
 
@@ -76,3 +94,8 @@ the released version being compared, note the machine: single dev laptop,
 one uvicorn worker, file storage, bcrypt 12). Items to re-measure after
 each merge: PERF-001 (CAS locks), PERF-002 (index cache), PERF-003 (CPU
 pool), PERF-004 (`--workers 4` becomes meaningful).
+
+For process-scaling experiments use `--workers 4` inside one instance or
+`--instances 4` for four separate uvicorn processes (both need a fresh empty
+database per run). The current PostgreSQL matrix is recorded in the
+performance reference linked above.

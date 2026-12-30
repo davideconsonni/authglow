@@ -29,6 +29,8 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, TypeVar
 from fastapi import Depends, params
 
 from authglow.core.config import Settings, get_settings
+from authglow.repositories.postgres.uow import PostgresUnitOfWork
+from authglow.repositories.uow import register_unit_of_work
 
 if TYPE_CHECKING:
     from authglow.repositories.protocols import (
@@ -92,6 +94,18 @@ def _file_factory(module: str, class_name: str) -> _Factory:
     return _make
 
 
+def _postgres_factory(module: str, class_name: str) -> _Factory:
+    """Build a lazy factory for a Postgres repository class."""
+
+    def _make(settings: Any = None) -> Any:
+        mod = importlib.import_module(module)
+        cls = getattr(mod, class_name)
+        return cls(settings=settings)
+
+    _make.__name__ = f"postgres_{class_name}"
+    return _make
+
+
 def register_backend(name: str, mapping: _BackendMap) -> None:
     """Register (or replace) a named repository backend.
 
@@ -133,8 +147,9 @@ def _resolve(entity: str, settings: Any = None, _expect: "type[_T] | None" = Non
         mapping = _REGISTRY[backend]
     except KeyError:
         raise ValueError(
-            f"Unknown repository_backend={backend!r} for entity {entity!r}. "
-            f"Available backends: {sorted(_REGISTRY)}"
+            f"Unknown repository_backend={backend!r} for entity {entity!r}: "
+            f"backend is not registered. Available backends: {sorted(_REGISTRY)}. "
+            "Set REPOSITORY_BACKEND=file or register the backend at startup."
         ) from None
     try:
         factory = mapping[entity]
@@ -248,7 +263,127 @@ _FILE_BACKEND: _BackendMap = {
     ),
 }
 
+_POSTGRES_BACKEND: _BackendMap = {
+    "user": _postgres_factory("authglow.repositories.postgres.user", "PostgresUserRepository"),
+    "email_index": _postgres_factory(
+        "authglow.repositories.postgres.email_index", "PostgresEmailIndexRepository"
+    ),
+    "federated_identity": _postgres_factory(
+        "authglow.repositories.postgres.federated_identity",
+        "PostgresFederatedIdentityRepository",
+    ),
+    "permission": _postgres_factory(
+        "authglow.repositories.postgres.rbac", "PostgresPermissionRepository"
+    ),
+    "role": _postgres_factory("authglow.repositories.postgres.rbac", "PostgresRoleRepository"),
+    "user_role": _postgres_factory(
+        "authglow.repositories.postgres.rbac", "PostgresUserRoleRepository"
+    ),
+    "user_preferences": _postgres_factory(
+        "authglow.repositories.postgres.user_preferences",
+        "PostgresUserPreferencesRepository",
+    ),
+    "federation_provider": _postgres_factory(
+        "authglow.repositories.postgres.federation",
+        "PostgresFederationProviderRepository",
+    ),
+    "claim_policy": _postgres_factory(
+        "authglow.repositories.postgres.claim_policy",
+        "PostgresClientClaimPolicyRepository",
+    ),
+    "api_key_claim_policy": _postgres_factory(
+        "authglow.repositories.postgres.api_key_claim_policy",
+        "PostgresAPIKeyClaimPolicyRepository",
+    ),
+    "rate_limit_config": _postgres_factory(
+        "authglow.repositories.postgres.rate_limit_config",
+        "PostgresRateLimitConfigRepository",
+    ),
+    "settings_override": _postgres_factory(
+        "authglow.repositories.postgres.settings_override",
+        "PostgresSettingsOverrideRepository",
+    ),
+    "oauth2_client": _postgres_factory(
+        "authglow.repositories.postgres.oauth", "PostgresOAuth2ClientRepository"
+    ),
+    "oauth2_consent": _postgres_factory(
+        "authglow.repositories.postgres.oauth", "PostgresOAuth2ConsentRepository"
+    ),
+    "device_authorization": _postgres_factory(
+        "authglow.repositories.postgres.oauth",
+        "PostgresDeviceAuthorizationRepository",
+    ),
+    "pushed_authorization_request": _postgres_factory(
+        "authglow.repositories.postgres.oauth",
+        "PostgresPushedAuthorizationRequestRepository",
+    ),
+    "authorization_code": _postgres_factory(
+        "authglow.repositories.postgres.oauth_tokens",
+        "PostgresAuthorizationCodeRepository",
+    ),
+    "refresh_token": _postgres_factory(
+        "authglow.repositories.postgres.oauth_tokens",
+        "PostgresRefreshTokenRepository",
+    ),
+    "session": _postgres_factory(
+        "authglow.repositories.postgres.session", "PostgresSessionRepository"
+    ),
+    "backup_code": _postgres_factory(
+        "authglow.repositories.postgres.mfa", "PostgresBackupCodeRepository"
+    ),
+    "backup_code_attempt": _postgres_factory(
+        "authglow.repositories.postgres.mfa", "PostgresBackupCodeAttemptRepository"
+    ),
+    "trusted_device": _postgres_factory(
+        "authglow.repositories.postgres.mfa", "PostgresTrustedDeviceRepository"
+    ),
+    "passkey": _postgres_factory(
+        "authglow.repositories.postgres.session", "PostgresPasskeyRepository"
+    ),
+    "webauthn_challenge": _postgres_factory(
+        "authglow.repositories.postgres.session", "PostgresWebAuthnChallengeRepository"
+    ),
+    "api_key": _postgres_factory(
+        "authglow.repositories.postgres.api_key", "PostgresAPIKeyRepository"
+    ),
+    "email_verification": _postgres_factory(
+        "authglow.repositories.postgres.tokens", "PostgresEmailVerificationRepository"
+    ),
+    "phone_verification": _postgres_factory(
+        "authglow.repositories.postgres.tokens", "PostgresPhoneVerificationRepository"
+    ),
+    "password_reset": _postgres_factory(
+        "authglow.repositories.postgres.tokens", "PostgresPasswordResetRepository"
+    ),
+    "csrf_token": _postgres_factory(
+        "authglow.repositories.postgres.tokens", "PostgresCSRFTokenRepository"
+    ),
+    "token_blacklist": _postgres_factory(
+        "authglow.repositories.postgres.token_blacklist",
+        "PostgresTokenBlacklistRepository",
+    ),
+    "login_history": _postgres_factory(
+        "authglow.repositories.postgres.audit", "PostgresLoginHistoryRepository"
+    ),
+    "admin_action": _postgres_factory(
+        "authglow.repositories.postgres.audit", "PostgresAdminActionRepository"
+    ),
+    "security_event": _postgres_factory(
+        "authglow.repositories.postgres.audit", "PostgresSecurityEventRepository"
+    ),
+    "webhook": _postgres_factory(
+        "authglow.repositories.postgres.webhook", "PostgresWebhookRepository"
+    ),
+    "webhook_delivery": _postgres_factory(
+        "authglow.repositories.postgres.webhook", "PostgresWebhookDeliveryRepository"
+    ),
+}
+
 register_backend("file", _FILE_BACKEND)
+register_backend("postgres", _POSTGRES_BACKEND)
+
+# Postgres Unit of Work: one shared AsyncSession per @transactional flow.
+register_unit_of_work("postgres", lambda settings: PostgresUnitOfWork(settings))
 
 
 def get_token_blacklist_repository(

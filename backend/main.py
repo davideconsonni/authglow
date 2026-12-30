@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager, suppress
 import structlog
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from slowapi.middleware import SlowAPIMiddleware
 
@@ -120,6 +120,24 @@ async def lifespan(app: FastAPI):
     asyncio.get_running_loop().set_default_executor(
         ThreadPoolExecutor(max_workers=_DEFAULT_EXECUTOR_WORKERS),
     )
+    # PostgreSQL repository backend stack (PG-09): lazy engine creation and
+    # explicit schema-head verification. Migrations are never applied here;
+    # a missing/stale schema fails fast with DatabaseNotMigratedError.
+    postgres_initialized = False
+    if settings.repository_backend == "postgres":
+        from authglow.repositories.postgres.db import init_database
+
+        if settings.database_url is None:
+            raise RuntimeError("DATABASE_URL is required when REPOSITORY_BACKEND='postgres'")
+        await init_database(
+            settings.database_url.get_secret_value(),
+            pool_size=settings.database_pool_size,
+            max_overflow=settings.database_max_overflow,
+            pool_timeout=settings.database_pool_timeout,
+            pool_recycle=settings.database_pool_recycle_seconds,
+        )
+        postgres_initialized = True
+
     # Ensure the JWT keyring exists / auto-rotate it before serving any
     # request (PG-01: explicit startup bootstrap, independent of the
     # configured repository backend).
@@ -227,6 +245,11 @@ async def lifespan(app: FastAPI):
         with suppress(asyncio.CancelledError):
             await blacklist_sweeper_task
 
+    if postgres_initialized:
+        from authglow.repositories.postgres.db import shutdown_database
+
+        await shutdown_database()
+
 
 app = FastAPI(
     title=settings.app_name,
@@ -317,6 +340,22 @@ def root():
 @app.get("/health")
 async def health_check():
     return {"status": "healthy"}
+
+
+@app.get("/health/ready")
+async def readiness_check():
+    """Readiness probe: checks the Postgres connection when that backend is selected."""
+    if settings.repository_backend == "postgres":
+        from authglow.repositories.postgres.db import get_database
+
+        try:
+            await get_database().healthcheck()
+        except Exception:
+            return JSONResponse(
+                status_code=503,
+                content={"status": "not_ready", "database": "unavailable"},
+            )
+    return {"status": "ready"}
 
 
 # ---------------------------------------------------------------------------
