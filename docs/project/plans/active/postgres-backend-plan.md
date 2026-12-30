@@ -541,11 +541,18 @@ ids: PG-NNN
   PAR `mark_used` atomico) registrati in `_POSTGRES_BACKEND`. Contract
   OAuth2Client/PAR + 3 test integrazione (client/consent/device) verdi su postgres.
 
-### [ ] PG-17 — AuthorizationCode e RefreshToken
+### [x] PG-17 — AuthorizationCode e RefreshToken
 - **Depends**: PG-02.
 - **Change**: `mark_used` atomico (`UPDATE ... WHERE used = false RETURNING ...`);
   refresh rotation con lock/row version o transazione, `revoke_user_tokens` in SQL,
   cleanup; nessuna dipendenza dagli indici file esposti dal protocollo.
+- **Fix** (commit `3da2597`): migrazione `0007_pg17_tables` (`authorization_codes`,
+  `refresh_tokens`) + `postgres/oauth_tokens.py`; `mark_used` atomico con
+  `used=false AND expires_at>now()`, `include_used`, auto-delete scaduti, JTI;
+  refresh token con `token_lookup` unique, indici `user_id`/`client_id`/`expires_at`/
+  active, `list_active`/`list_all` in SQL, `revoke_user_tokens` in un UPDATE con
+  conteggio dei soli nuovi revocati, cleanup scaduti. Contract OAuth refresh/auth
+  code verdi su postgres + 2 test integrazione (`tests/integration/test_postgres_tokens.py`).
 
 ### [ ] PG-18 — Session, MFA, Passkey
 - **Change**: sessioni MFA/consent con scadenza e auto-delete su lettura; backup codes
@@ -618,3 +625,4 @@ ids: PG-NNN
 | 2026-12-30 | PG-14 | PG-14 | `cec5a18`: repository Postgres preferences/federation_provider/claim_policy/api_key_claim_policy + migrazione 0004; 3 test integrazione; contract identity/access su postgres 36 pass/4 skip |
 | 2026-12-30 | PG-15 | PG-15 | `c03f71f`: repository Postgres settings_override/rate_limit_config singleton JSONB + migrazione 0005; contract platform verdi su postgres |
 | 2026-12-30 | PG-16 | PG-16 | `bc116fe`: repository Postgres oauth2_client/oauth2_consent/device_authorization/PAR + migrazione 0006; contract client/PAR + 3 test integrazione verdi |
+| 2026-12-30 | PG-17 | PG-17 | `3da2597`: repository Postgres authorization_code/refresh_token + migrazione 0007; mark_used atomico, revoke_user_tokens SQL, cleanup; contract + 2 test integrazione verdi |
