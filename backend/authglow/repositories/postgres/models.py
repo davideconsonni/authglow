@@ -271,3 +271,25 @@ api_key_claim_policies_table = Table(
     Column("created_at", UtcDateTime, nullable=False, server_default=func.now()),
     Column("updated_at", UtcDateTime, nullable=False, server_default=func.now()),
 )
+
+
+# ---------------------------------------------------------------------------
+# Admin runtime config singletons (PG-15)
+# ---------------------------------------------------------------------------
+
+rate_limit_config_table = Table(
+    "rate_limit_config",
+    Base.metadata,
+    Column("id", Integer, primary_key=True),
+    Column("enabled", Boolean, nullable=False, server_default=text("true")),
+    Column("overrides", JsonDocument, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("updated_at", UtcDateTime, nullable=False, server_default=func.now()),
+)
+
+settings_overrides_table = Table(
+    "settings_overrides",
+    Base.metadata,
+    Column("id", Integer, primary_key=True),
+    Column("overrides", JsonDocument, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("updated_at", UtcDateTime, nullable=False, server_default=func.now()),
+)

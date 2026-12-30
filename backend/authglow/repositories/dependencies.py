@@ -295,6 +295,14 @@ _POSTGRES_BACKEND: _BackendMap = {
         "authglow.repositories.postgres.api_key_claim_policy",
         "PostgresAPIKeyClaimPolicyRepository",
     ),
+    "rate_limit_config": _postgres_factory(
+        "authglow.repositories.postgres.rate_limit_config",
+        "PostgresRateLimitConfigRepository",
+    ),
+    "settings_override": _postgres_factory(
+        "authglow.repositories.postgres.settings_override",
+        "PostgresSettingsOverrideRepository",
+    ),
 }
 
 register_backend("file", _FILE_BACKEND)

@@ -142,6 +142,16 @@ unique constraint in the same migration that creates the table:
   UTC timestamps. One row per owner; `save` upserts/overwrites the prior
   policy; `delete` returns whether a row existed.
 
+### PG-15 — Admin runtime config singletons (`0005_pg15_tables`)
+
+- **`rate_limit_config`**: singleton row `id = 1` with `enabled`, JSONB
+  `overrides` (`{}`), UTC `updated_at`; `save` upserts the row (full replace),
+  `load` returns `None` when absent.
+- **`settings_overrides`**: singleton row `id = 1` with JSONB `overrides`
+  (`{}`) and UTC `updated_at`; `save` upserts the mapping (full replace),
+  `load` returns `None` when absent. Both are single-row JSONB documents so
+  every worker's periodic refresh sees the latest admin change with one read.
+
 ## Migrations
 
 - Alembic config: `backend/alembic.ini`, async env `backend/migrations/env.py`
