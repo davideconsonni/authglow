@@ -6,7 +6,7 @@ ids: PG-NNN
 
 # Postgres Repository Backend — Piano di handoff multi-sessione (2026-12-19)
 
-> **Status**: Wave 0–2 chiuse; Wave 3 in corso — PG-16…PG-19 chiusi, PG-20 prossimo.
+> **Status**: Wave 0–2 chiuse; Wave 3 in corso — PG-16…PG-20 chiusi, PG-21 prossimo.
 > Ultima verifica piano: 2026-12-30.
 > **Origine**: PERF-010 (`perf-fix-plan.md`), audit del layer repository del 2026-12-19.
 > **Scope**: implementare `REPOSITORY_BACKEND=postgres` dietro i protocolli esistenti,
@@ -572,10 +572,15 @@ ids: PG-NNN
   rotazione con update in place). `api_key_claim_policy` già da PG-14. Contract
   APIKey verdi su postgres; registry test aggiornato.
 
-### [ ] PG-20 — Verification/Reset/CSRF
+### [x] PG-20 — Verification/Reset/CSRF
 - **Change**: email/phone verification, password reset con primary+code lookup sulla
   stessa riga (niente mirror), CSRF con cleanup; CAS su update dove richiesto dal
   contratto (`ConcurrentWriteError` o update atomico documentato).
+- **Fix** (commit `6d34fc2`): migrazione `0010_pg20_tables` (`email_verifications`,
+  `phone_verifications`, `password_resets` con `code_lookup` unico sulla stessa
+  riga, `csrf_tokens` epoch float) + `postgres/tokens.py`; cleanup/grace period,
+  filtri active, stats aggregate, cleanup CSRF. Contract credentials verdi su
+  postgres (salvo token_blacklist, PG-21).
 
 ### [ ] PG-21 — TokenBlacklist DB
 - **Depends**: PG-04.
@@ -637,3 +642,4 @@ ids: PG-NNN
 | 2026-12-30 | PG-17 | PG-17 | `3da2597`: repository Postgres authorization_code/refresh_token + migrazione 0007; mark_used atomico, revoke_user_tokens SQL, cleanup; contract + 2 test integrazione verdi |
 | 2026-12-30 | PG-18 | PG-18 | `ef12525`: repository Postgres session/MFA/passkey + migrazione 0008; contract credentials verdi su postgres + test integrazione passkey/challenge |
 | 2026-12-30 | PG-19 | PG-19 | `b6d19ff`: repository Postgres api_key + migrazione 0009; lookup prefisso nativo, cleanup, rotazione; contract APIKey verdi su postgres |
+| 2026-12-30 | PG-20 | PG-20 | `6d34fc2`: repository Postgres email/phone verification, password reset (code_lookup stessa riga), CSRF + migrazione 0010; contract verdi su postgres |
