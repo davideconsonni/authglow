@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react'
 import { KeyRound, Fingerprint, Server } from 'lucide-react'
 import { ThemeSwitcher } from '../shared/ThemeSwitcher'
+import { BrandLogo } from '../brand/BrandLogo'
+import { BrandWordmark } from '../brand/BrandWordmark'
 
 interface AuthLayoutProps {
   children: ReactNode
   title: string
-  description?: string
+  description?: ReactNode
 }
 
 const TRUST_POINTS = [
@@ -25,7 +27,7 @@ export function AuthLayout({ children, title, description }: AuthLayoutProps) {
         aria-label="About AuthGlow"
         className="auth-hero hidden w-1/2 flex-col justify-between border-r border-surface-2 bg-bg-secondary p-12 relative overflow-hidden md:flex lg:p-16"
       >
-        <p className="relative z-10 text-2xl font-bold text-brand-accent">AuthGlow</p>
+        <BrandLogo className="relative z-10 h-16 w-auto self-start text-text-primary lg:h-20 xl:h-24" />
 
         <div className="relative z-10 space-y-8">
           <div className="space-y-3">
@@ -33,7 +35,7 @@ export function AuthLayout({ children, title, description }: AuthLayoutProps) {
               One secure sign-in for your apps.
             </p>
             <p className="max-w-md text-pretty leading-relaxed text-text-secondary">
-              This sign-in is provided by a self-hosted AuthGlow instance. After we verify it is
+              This sign-in is provided by a self-hosted <BrandWordmark /> instance. After we verify it is
               you, you will return to your application.
             </p>
           </div>
@@ -50,12 +52,14 @@ export function AuthLayout({ children, title, description }: AuthLayoutProps) {
           </ul>
         </div>
 
-        <p className="relative z-10 text-xs text-text-secondary">Protected by AuthGlow</p>
+        <p className="relative z-10 text-xs text-text-secondary">
+          Protected by <BrandWordmark />
+        </p>
       </aside>
 
       <main className="flex w-full flex-col items-center justify-center p-8 md:w-1/2">
         <div className="w-full max-w-md space-y-6">
-          <p className="text-2xl font-bold text-brand-accent md:hidden">AuthGlow</p>
+          <BrandLogo className="h-14 w-auto text-text-primary md:hidden" />
 
           <div className="space-y-2">
             <h1 className="text-2xl font-bold text-text-primary md:text-3xl">{title}</h1>
@@ -67,7 +71,7 @@ export function AuthLayout({ children, title, description }: AuthLayoutProps) {
           {children}
 
           <p className="text-center text-xs text-text-secondary">
-            Self-hosted with AuthGlow. Need help signing in? Contact your administrator.
+            Self-hosted with <BrandWordmark />. Need help signing in? Contact your administrator.
           </p>
         </div>
       </main>

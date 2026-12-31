@@ -6,6 +6,7 @@ import { ROUTES } from '../../lib/constants'
 import { formatAuthError } from '../../lib/authErrors'
 import { generateOAuthNonce, generateOAuthState, generatePkceChallenge, generatePkceVerifier, PLAYGROUND_TRANSACTION_KEY } from '../../lib/oauthCrypto'
 import { Banner } from '../../components/shared/Banner'
+import { BrandWordmark } from '../../components/brand/BrandWordmark'
 import { useDemoMeta } from '../../hooks/useDemoMeta'
 
 export function LoginForm() {
@@ -77,7 +78,7 @@ export function LoginForm() {
         </Banner>
       )}
       <p className="text-sm text-text-secondary">
-        Step 1 of 2 — We&apos;ll take you to AuthGlow&apos;s secure sign-in step, then return you
+        Step 1 of 2 — We&apos;ll take you to <BrandWordmark />&apos;s secure sign-in step, then return you
         to your app.
       </p>
       <button

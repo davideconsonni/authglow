@@ -6,6 +6,7 @@ import { ThemeSwitcher } from '../components/shared/ThemeSwitcher'
 import { DemoCredentialsCard } from '../components/shared/DemoCredentialsCard'
 import { FederationLoginButtons } from '../components/auth/FederationLoginButtons'
 import { PasskeyLoginButton } from '../components/auth/PasskeyLoginButton'
+import { BrandWordmark } from '../components/brand/BrandWordmark'
 import { brandingStyle } from '../lib/clientBranding'
 import { ROUTES } from '../lib/constants'
 import { NEUTRAL_CSS } from './oauthAuthorizeStyles'
@@ -95,7 +96,7 @@ export function AuthorizeLoginCard({
             )}
           </div>
 
-          <h1 className="login-title">Sign in to AuthGlow</h1>
+          <h1 className="login-title">Sign in to <BrandWordmark /></h1>
           <p className="login-subtitle">
             <span className="login-app-name">{displayName}</span> wants to access your account.
           </p>

@@ -10,6 +10,7 @@ import { useMemo, useState } from 'react'
 import { Loader2, LogOut } from 'lucide-react'
 import { generateOAuthState } from '../../../lib/oauthCrypto'
 import { usePlaygroundStore } from '../../../stores/playgroundStore'
+import { BrandWordmark } from '../../brand/BrandWordmark'
 import { FlowStepper } from '../FlowStepper'
 
 const STEPS = [
@@ -109,7 +110,7 @@ export function RpInitiatedLogoutFlow() {
           <div className="rounded-xl border border-semantic-warning/30 bg-semantic-warning/5 p-3">
             <p className="text-xs text-semantic-warning flex items-start gap-2">
               <LogOut size={14} className="mt-0.5 shrink-0" />
-              This ends your AuthGlow SSO session — you will need to sign in again afterwards.
+              This ends your <BrandWordmark /> SSO session — you will need to sign in again afterwards.
             </p>
           </div>
           <div className="flex gap-2">

@@ -4,6 +4,7 @@ import { api } from '../../lib/api'
 import { useApiQuery } from '../../hooks/useApi'
 import { queryKeys } from '../../lib/queryKeys'
 import { PageHeader } from '../../components/layout/PageHeader'
+import { BrandWordmark } from '../../components/brand/BrandWordmark'
 import { ConfirmDialog } from '../../components/shared/ConfirmDialog'
 import { Banner } from '../../components/shared/Banner'
 import { ScopePicker } from '../../components/shared/ScopePicker'
@@ -370,7 +371,7 @@ export function AdminFederationPage() {
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-text-muted">
-                    Claims Mapping (IdP claim → AuthGlow field)
+                    Claims Mapping (IdP claim → <BrandWordmark /> field)
                   </label>
                   <textarea
                     rows={6}
@@ -385,8 +386,8 @@ export function AdminFederationPage() {
                     className="w-full rounded-lg border border-surface-2 bg-surface-1 px-3 py-1.5 text-xs text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none font-mono"
                   />
                   <p className="mt-1 text-xs text-text-muted">
-                    Map each external IdP claim name (left key) to an AuthGlow user field (right value).
-                    Valid AuthGlow fields: <code className="rounded bg-surface-2 px-1">external_id</code>,
+                    Map each external IdP claim name (left key) to an <BrandWordmark /> user field (right value).
+                    Valid <BrandWordmark /> fields: <code className="rounded bg-surface-2 px-1">external_id</code>,
                     <code className="rounded bg-surface-2 px-1">email</code>,
                     <code className="rounded bg-surface-2 px-1">name</code>,
                     <code className="rounded bg-surface-2 px-1">given_name</code>,

@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { MailCheck, AlertCircle, Loader2, RefreshCw, KeyRound } from 'lucide-react'
 import { SealStamp } from '../../components/shared/SealStamp'
 import { ThemeSwitcher } from '../../components/shared/ThemeSwitcher'
+import { BrandWordmark } from '../../components/brand/BrandWordmark'
 import { ApiError, api } from '../../lib/api'
 import { ROUTES } from '../../lib/constants'
 import { Banner } from '../../components/shared/Banner'
@@ -95,7 +96,9 @@ export function EmailVerifiedPage() {
         <ThemeSwitcher size="sm" />
       </div>
       <div className="w-full max-w-md space-y-6 text-center">
-        <h1 className="text-2xl font-bold gradient-text">AuthGlow</h1>
+        <h1 className="text-2xl font-bold text-text-primary">
+          <BrandWordmark />
+        </h1>
 
         {status === 'loading' && (
           <div className="space-y-4">

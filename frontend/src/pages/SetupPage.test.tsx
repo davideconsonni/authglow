@@ -29,7 +29,7 @@ describe('SetupPage', () => {
   it('shows the wizard when setup is needed', async () => {
     render(<SetupPage />)
     expect(await screen.findByTestId('setup-wizard')).toBeInTheDocument()
-    expect(screen.getByText('Welcome to AuthGlow')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Welcome to AuthGlow' })).toBeInTheDocument()
   })
 
   it('shows the completed screen when setup is done', async () => {

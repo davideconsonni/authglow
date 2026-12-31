@@ -4,6 +4,8 @@ import { api } from '../lib/api'
 import { ROUTES } from '../lib/constants'
 import { SetupWizard } from '../components/setup/SetupWizard'
 import { ThemeSwitcher } from '../components/shared/ThemeSwitcher'
+import { BrandLogo } from '../components/brand/BrandLogo'
+import { BrandWordmark } from '../components/brand/BrandWordmark'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 
 export function SetupPage() {
@@ -41,7 +43,7 @@ export function SetupPage() {
             <ShieldCheck className="h-7 w-7" />
           </div>
           <h2 className="text-xl font-semibold text-text-primary">Setup already completed</h2>
-          <p className="text-sm text-text-muted">Your AuthGlow instance is ready.</p>
+          <p className="text-sm text-text-muted">Your <BrandWordmark /> instance is ready.</p>
           <a
             href={ROUTES.AUTH.LOGIN}
             className="inline-flex items-center justify-center rounded-xl bg-gradient-cta px-6 py-2.5 text-sm font-semibold text-white shadow-glow-accent transition-all hover:scale-[1.02] active:scale-[0.98]"
@@ -60,10 +62,8 @@ export function SetupPage() {
       </div>
       <div className="w-full max-w-lg space-y-8">
         <div className="text-center">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-wash ring-1 ring-brand-accent/20 shadow-glow-accent">
-            <ShieldCheck className="h-8 w-8 text-brand-accent" />
-          </div>
-          <h1 className="mt-4 text-2xl font-bold text-text-primary">Welcome to AuthGlow</h1>
+          <BrandLogo decorative className="mx-auto h-14 w-auto text-text-primary" />
+          <h1 className="mt-4 text-2xl font-bold text-text-primary">Welcome to <BrandWordmark /></h1>
           <p className="mt-2 text-sm text-text-muted">
             Create your administrator account to get started.
           </p>
