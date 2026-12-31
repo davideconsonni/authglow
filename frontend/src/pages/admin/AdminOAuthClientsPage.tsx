@@ -17,6 +17,7 @@ import { PageHeader } from '../../components/layout/PageHeader'
 import { CopyButton } from '../../components/shared/CopyButton'
 import { ConsentScreen } from '../../components/oauth/ConsentScreen'
 import { TokenClaimsTab } from '../../components/admin/TokenClaimsTab'
+import { BrandWordmark } from '../../components/brand/BrandWordmark'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 import { notify } from '../../stores/toastStore'
 import { OAuthClientForm } from './OAuthClientForm'
@@ -64,7 +65,7 @@ export function AdminOAuthClientsPage() {
     <div className="space-y-6">
       <PageHeader
         title="OAuth Clients"
-        description="Applications that authenticate users through AuthGlow."
+        description={<>Applications that authenticate users through <BrandWordmark />.</>}
         actions={
           <Button icon={<Plus size={16} />} onClick={() => setFormState({ mode: 'create' })} data-testid="create-oauth-client-btn">
             Create Client

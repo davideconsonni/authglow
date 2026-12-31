@@ -1,6 +1,10 @@
-# AuthGlow
+<p align="center">
+  <img src="frontend/src/assets/authglow-logo.svg" alt="AuthGlow" width="264" height="64">
+</p>
 
-Self-hosted login, OAuth 2.0 / OpenID Connect, and user management for your apps. No database to manage - data lives in files.
+<p align="center">
+  Self-hosted login, OAuth 2.0 / OpenID Connect, and user management for your apps. No database to manage - data lives in files.
+</p>
 
 <p align="center">
   <img alt="Python" src="https://img.shields.io/badge/python-3.13+-blue.svg">

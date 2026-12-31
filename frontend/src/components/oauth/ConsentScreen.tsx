@@ -3,6 +3,7 @@ import { Shield, Globe, Mail, User, Lock, Key, ExternalLink, Loader2, type Lucid
 import { api } from '../../lib/api'
 import { ThemeSwitcher } from '../shared/ThemeSwitcher'
 import { brandingStyle } from '../../lib/clientBranding'
+import { BrandLogo } from '../brand/BrandLogo'
 
 const SCOPE_ICONS: Record<string, LucideIcon> = {
   'openid': Key,
@@ -234,6 +235,10 @@ export function ConsentScreen({
             </button>
           </div>
         )}
+
+        <p className="mt-6 flex items-center justify-center gap-1.5 text-xs text-text-muted">
+          Powered by <BrandLogo decorative className="h-5 w-auto text-text-primary" />
+        </p>
       </div>
     </div>
   )
