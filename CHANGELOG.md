@@ -6,7 +6,7 @@
 - PostgreSQL performance and capacity reference (`docs/product/reference/performance.md`) with measured login/refresh baselines, before/after optimization results and multi-instance throughput; the load harness now supports separate instances via `run_baseline.py --instances N`.
 
 ### Changed
-- Frontend brand identity refreshed with the new AuthGlow shield logo and the two-tone Auth/Glow wordmark across sidebar, auth layouts, setup, email-verification, consent, device-verification, admin, and playground screens; new shield favicon with a theme-aware interior (white in light mode, dark in dark mode).
+- Frontend brand identity refreshed with the new AuthGlow shield logo and the two-tone Auth/Glow wordmark across sidebar, auth layouts, setup, email-verification, consent, device-verification, admin, and playground screens; new shield favicon with a theme-aware interior (white in light mode, dark in dark mode); README header now uses the logo.
 - Dependencies refreshed to latest: backend `requirements.txt` (FastAPI 0.170.6, uvicorn 0.58, cryptography 51, webauthn 3.1, pyotp 2.12.5; `starlette<1.8.0` and `wrapt<1.17` caps kept), checktool (`httpx` 0.29, `cryptography` 51, `pyotp` 2.12.5), load-test `locust` 2.49, and frontend 23 packages (`typescript` stays at 6.0.3 for the `typescript-eslint` peer range `<6.1.0`).
 - PostgreSQL OAuth2 client usage tracking coalesces `last_used_at` writes to at most once per 60 s per client; the SQLAlchemy connection pool is configurable (`DATABASE_POOL_SIZE`, `DATABASE_MAX_OVERFLOW`, `DATABASE_POOL_TIMEOUT`, `DATABASE_POOL_RECYCLE_SECONDS`). Multi-worker startup tolerates concurrent first-party client and RBAC default seeding.
 
