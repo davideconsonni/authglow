@@ -74,7 +74,7 @@ describe('OAuthAuthorizePage — parameter handling', () => {
 
   it('allows the federated shortcut without client params', async () => {
     renderPage('/oauth2/authorize?fed=1')
-    expect(await screen.findByText('Sign in to AuthGlow')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Sign in to AuthGlow' })).toBeInTheDocument()
   })
 
   it('rejects an unsupported response_type', async () => {
@@ -113,7 +113,7 @@ describe('OAuthAuthorizePage — login', () => {
       url === '/api/oauth2/authorize' ? { redirect_url: 'https://app/cb?code=x' } : {},
     )
     renderPage(`/oauth2/authorize?${BASE}`)
-    await screen.findByText('Sign in to AuthGlow')
+    await screen.findByRole('heading', { name: 'Sign in to AuthGlow' })
     fillCredentials()
     fireEvent.click(screen.getByText('Sign in and continue'))
     await waitFor(() => expect(window.location.href).toBe('https://app/cb?code=x'))
@@ -126,7 +126,7 @@ describe('OAuthAuthorizePage — login', () => {
       url === '/api/oauth2/authorize' ? CONSENT_DATA : {},
     )
     renderPage(`/oauth2/authorize?${BASE}`)
-    await screen.findByText('Sign in to AuthGlow')
+    await screen.findByRole('heading', { name: 'Sign in to AuthGlow' })
     fillCredentials()
     fireEvent.click(screen.getByText('Sign in and continue'))
     expect(await screen.findByTestId('consent-screen')).toHaveTextContent('My App|SESSION-1')
@@ -137,7 +137,7 @@ describe('OAuthAuthorizePage — login', () => {
       url === '/api/oauth2/authorize' ? { mfa_required: 'totp', session_token: 'sess' } : {},
     )
     renderPage(`/oauth2/authorize?${BASE}`)
-    await screen.findByText('Sign in to AuthGlow')
+    await screen.findByRole('heading', { name: 'Sign in to AuthGlow' })
     fillCredentials()
     fireEvent.click(screen.getByText('Sign in and continue'))
     await waitFor(() =>
@@ -150,7 +150,7 @@ describe('OAuthAuthorizePage — login', () => {
       url === '/api/oauth2/authorize' ? { password_expired: true } : {},
     )
     renderPage(`/oauth2/authorize?${BASE}`)
-    await screen.findByText('Sign in to AuthGlow')
+    await screen.findByRole('heading', { name: 'Sign in to AuthGlow' })
     fillCredentials()
     fireEvent.click(screen.getByText('Sign in and continue'))
     await waitFor(() =>
@@ -166,7 +166,7 @@ describe('OAuthAuthorizePage — login', () => {
       return {}
     })
     renderPage(`/oauth2/authorize?${BASE}`)
-    await screen.findByText('Sign in to AuthGlow')
+    await screen.findByRole('heading', { name: 'Sign in to AuthGlow' })
     fillCredentials()
     fireEvent.click(screen.getByText('Sign in and continue'))
     expect(await screen.findByText('Invalid email or password.')).toBeInTheDocument()
@@ -178,7 +178,7 @@ describe('OAuthAuthorizePage — login', () => {
       return {}
     })
     renderPage(`/oauth2/authorize?${BASE}`)
-    await screen.findByText('Sign in to AuthGlow')
+    await screen.findByRole('heading', { name: 'Sign in to AuthGlow' })
     fillCredentials()
     fireEvent.click(screen.getByText('Sign in and continue'))
     expect(
@@ -192,7 +192,7 @@ describe('OAuthAuthorizePage — login', () => {
       return {}
     })
     renderPage(`/oauth2/authorize?${BASE}`)
-    await screen.findByText('Sign in to AuthGlow')
+    await screen.findByRole('heading', { name: 'Sign in to AuthGlow' })
     fillCredentials()
     fireEvent.click(screen.getByText('Sign in and continue'))
     expect(await screen.findByText('Authorization failed. Please try again.')).toBeInTheDocument()
@@ -209,7 +209,7 @@ describe('OAuthAuthorizePage — demo mode', () => {
       demo_user_password: 'demo-pass',
     }
     renderPage(`/oauth2/authorize?${BASE}`)
-    await screen.findByText('Sign in to AuthGlow')
+    await screen.findByRole('heading', { name: 'Sign in to AuthGlow' })
     expect(screen.getByText('Demo notice')).toBeInTheDocument()
     const box = await screen.findByTestId('demo-credentials')
     fireEvent.click(box)

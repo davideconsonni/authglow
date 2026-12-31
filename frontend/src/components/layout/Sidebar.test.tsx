@@ -80,7 +80,7 @@ describe('Sidebar — collapse', () => {
     fireEvent.click(screen.getByLabelText('Collapse sidebar'))
     // Collapsed hides the text labels (desktop and mobile alike).
     expect(screen.queryAllByText('Dashboard')).toHaveLength(0)
-    expect(screen.getAllByText('AG').length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('img', { name: 'AuthGlow' }).length).toBeGreaterThan(0)
     expect(screen.getByLabelText('Expand sidebar')).toBeInTheDocument()
     fireEvent.click(screen.getByLabelText('Expand sidebar'))
     expect(screen.getAllByText('Dashboard')).toHaveLength(2)

@@ -25,6 +25,7 @@ import {
 import { ROUTES } from '../../lib/constants'
 import { cn } from '../../lib/utils'
 import { useAuth } from '../../hooks/useAuth'
+import { BrandLogo } from '../brand/BrandLogo'
 
 interface NavSection {
   label: string
@@ -224,7 +225,10 @@ export function Sidebar() {
       )}
     >
       <div className={cn('flex h-16 items-center justify-between px-4 border-b border-surface-2', collapsed && !isMobile && 'px-3')}>
-        <span className="text-lg font-bold gradient-text">{collapsed && !isMobile ? 'AG' : 'AuthGlow'}</span>
+        <BrandLogo
+          variant={collapsed && !isMobile ? 'mark' : 'full'}
+          className={cn('text-text-primary', collapsed && !isMobile ? 'h-10 w-10' : 'h-10 w-auto')}
+        />
         {!isMobile && (
           <button
             onClick={() => setCollapsed(!collapsed)}

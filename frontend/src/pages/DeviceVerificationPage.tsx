@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Loader2, XCircle, Smartphone } from 'lucide-react'
 import { SealStamp } from '../components/shared/SealStamp'
+import { BrandLogo } from '../components/brand/BrandLogo'
 import { api } from '../lib/api'
 import { useAuth } from '../hooks/useAuth'
 import { ROUTES } from '../lib/constants'
@@ -158,6 +159,7 @@ export function DeviceVerificationPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-bg-primary p-8">
       <div className="w-full max-w-md space-y-6">
+        <BrandLogo decorative className="mx-auto h-10 w-auto text-text-primary" />
         <div className="text-center space-y-3">
           <div className="icon-chip mx-auto flex h-14 w-14 items-center justify-center rounded-2xl">
             <Smartphone className="h-7 w-7" />
