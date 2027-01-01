@@ -431,8 +431,44 @@ class FactoryLoop:
         if result.returncode != 0:
             raise LoopError(f"Commit failed:\n{result.stdout}{result.stderr}")
 
+    def _sync_with_base_before_push(self) -> None:
+        """Fetch and merge the latest base branch so the push is never stale."""
+        fetch = self._git("fetch", "origin", self.base_ref)
+        if fetch.returncode != 0:
+            print(
+                f"warning: could not fetch origin/{self.base_ref} before push: "
+                f"{_short(fetch.stderr)}",
+                flush=True,
+            )
+            return
+        ancestor = self._git("merge-base", "--is-ancestor", f"origin/{self.base_ref}", "HEAD")
+        if ancestor.returncode == 0:
+            return
+        merge = self._git("merge", "--no-edit", f"origin/{self.base_ref}")
+        if merge.returncode == 0:
+            print(f"Merged latest origin/{self.base_ref} before push.", flush=True)
+            return
+        if self._merge_in_progress():
+            self._git("merge", "--abort")
+        with contextlib.suppress(LoopError):
+            self._push_branch()
+        raise LoopError(
+            f"Could not merge latest origin/{self.base_ref} before push:\n"
+            f"{merge.stdout}{merge.stderr}"
+        )
+
+    def _push_after_sync(self) -> None:
+        self._sync_with_base_before_push()
+        self._push_branch()
+
     def _merge_main(self) -> str:
         """Merge origin/<base> into the branch; returns 'clean' or 'conflict'."""
+        fetch = self._git("fetch", "origin", self.base_ref)
+        if fetch.returncode != 0:
+            print(
+                f"warning: could not fetch origin/{self.base_ref}: {_short(fetch.stderr)}",
+                flush=True,
+            )
         ancestor = self._git("merge-base", "--is-ancestor", f"origin/{self.base_ref}", "HEAD")
         if ancestor.returncode == 0:
             return "clean"
@@ -785,7 +821,7 @@ class FactoryLoop:
 
     def _handle_needs_info(self) -> int:
         self._abort_merge()
-        self._push_branch()
+        self._push_after_sync()
         print(
             "Agent requested more information; stopping without opening a PR. "
             f"Questions: {self.needs_info_file}"
@@ -848,7 +884,7 @@ class FactoryLoop:
         if self._commits_ahead() == 0:
             return self._fail(f"OpenCode produced no commits for issue #{self.issue_number}"), None
         self._assert_protected_untouched()
-        self._push_branch()
+        self._push_after_sync()
         # The first agent attempt runs the authoritative full gate directly:
         # a delta from main would just be the whole change set anyway. Delta is
         # reserved for repair rounds (incremental: prior failures + new diff).
@@ -896,7 +932,7 @@ class FactoryLoop:
             if self._commits_ahead() == 0:
                 return self._fail("Repair attempt produced no commits.", failure)
             self._assert_protected_untouched()
-            self._push_branch()
+            self._push_after_sync()
             outcome = self._evaluate_gates(
                 self.attempt_no,
                 delta_from=prev_head,

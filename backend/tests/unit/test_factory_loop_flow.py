@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 from scripts import factory_loop
@@ -183,3 +184,23 @@ def test_repair_loop_handles_acceptance_only_change(tmp_path: Path) -> None:
     code = loop._repair_loop(_failure(loop, "result"), "implement")
     assert code == 0
     assert calls == ["repair"]
+
+
+def test_push_after_sync_merges_latest_base_before_pushing(tmp_path: Path) -> None:
+    loop = _loop(tmp_path)
+    events: list[tuple[str, ...]] = []
+
+    def fake_git(*args: str, check: bool = False) -> subprocess.CompletedProcess[str]:
+        events.append(args)
+        returncode = 1 if args[0] == "merge-base" else 0
+        return subprocess.CompletedProcess(list(args), returncode, "", "")
+
+    loop._git = fake_git  # type: ignore[method-assign]
+    loop._merge_in_progress = lambda: False  # type: ignore[method-assign]
+    loop._push_branch = lambda: events.append(("push",))  # type: ignore[method-assign]
+
+    loop._push_after_sync()
+
+    assert ("fetch", "origin", loop.base_ref) in events
+    assert ("merge", "--no-edit", f"origin/{loop.base_ref}") in events
+    assert events[-1] == ("push",)
