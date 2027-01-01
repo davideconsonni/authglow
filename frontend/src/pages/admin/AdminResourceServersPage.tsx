@@ -16,10 +16,12 @@ import { notify } from '../../stores/toastStore'
 import { canonicalizeResourceUri } from '../../lib/resourceUri'
 import type {
   ClientAccessPolicy,
+  IntrospectionClientCandidate,
   ResourceServer,
   ResourceServerClientGrant,
   ResourceServerClientGrantCreatePayload,
   ResourceServerCreatePayload,
+  ResourceServerIntrospectionClientResponse,
   ResourceServerKind,
   ResourceServerScope,
 } from '../../types/resourceServer'
@@ -80,6 +82,8 @@ export function AdminResourceServersPage() {
   const [grantsServer, setGrantsServer] = useState<ResourceServer | null>(null)
   const [pageError, setPageError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [introspectionSecret, setIntrospectionSecret] =
+    useState<ResourceServerIntrospectionClientResponse | null>(null)
 
   const openCreate = () => {
     setPageError(null)
@@ -149,11 +153,30 @@ export function AdminResourceServersPage() {
         </Banner>
       )}
 
+      {introspectionSecret && (
+        <Banner
+          variant="success"
+          data-testid="introspection-secret-banner"
+          onDismiss={() => setIntrospectionSecret(null)}
+        >
+          Dedicated introspection client{' '}
+          <code className="font-mono">{introspectionSecret.client_id}</code> created. Copy the
+          secret now — it is shown once:{' '}
+          <code className="font-mono" data-testid="introspection-client-secret">
+            {introspectionSecret.client_secret}
+          </code>
+        </Banner>
+      )}
+
       {formState && (
         <ResourceServerForm
           key={formState.server?.resource_server_id ?? 'create'}
           server={formState.mode === 'edit' ? formState.server : undefined}
           onClose={() => setFormState(null)}
+          onIntrospectionSecret={setIntrospectionSecret}
+          onRefresh={async () => {
+            await refetch()
+          }}
           onSaved={async () => {
             setFormState(null)
             await refetch()
@@ -684,9 +707,17 @@ interface ResourceServerFormProps {
   server?: ResourceServer
   onClose: () => void
   onSaved: () => Promise<void> | void
+  onIntrospectionSecret?: (response: ResourceServerIntrospectionClientResponse) => void
+  onRefresh?: () => Promise<void> | void
 }
 
-export function ResourceServerForm({ server, onClose, onSaved }: ResourceServerFormProps) {
+export function ResourceServerForm({
+  server,
+  onClose,
+  onSaved,
+  onIntrospectionSecret,
+  onRefresh,
+}: ResourceServerFormProps) {
   const isEdit = !!server
   const [name, setName] = useState(server?.name ?? '')
   const [resourceUri, setResourceUri] = useState(server?.resource_uri ?? '')
@@ -705,11 +736,60 @@ export function ResourceServerForm({ server, onClose, onSaved }: ResourceServerF
   const [lifetime, setLifetime] = useState(
     server?.access_token_lifetime != null ? String(server.access_token_lifetime) : '',
   )
-  const [introspectionClientId, setIntrospectionClientId] = useState(
-    server?.introspection_client_id ?? '',
-  )
+  const [linkedClientId, setLinkedClientId] = useState(server?.introspection_client_id ?? '')
+  const [selectedClientId, setSelectedClientId] = useState(server?.introspection_client_id ?? '')
+  const [introspectionClientName, setIntrospectionClientName] = useState('')
+  const [introspectionBusy, setIntrospectionBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const { data: candidateData } = useApiQuery<IntrospectionClientCandidate[]>(
+    queryKeys.resourceServers.introspectionClientCandidates,
+    '/api/resource-servers/introspection-clients',
+  )
+  const candidates = Array.isArray(candidateData) ? candidateData : []
+
+  const handleLinkExisting = async () => {
+    if (!server || !selectedClientId) return
+    setIntrospectionBusy(true)
+    setError(null)
+    try {
+      const response = await api.post<ResourceServerIntrospectionClientResponse>(
+        `/api/resource-servers/${encodeURIComponent(server.resource_server_id)}/introspection-client`,
+        { client_id: selectedClientId },
+      )
+      setLinkedClientId(response.introspection_client_id)
+      setSelectedClientId(response.introspection_client_id)
+      notify.success('Introspection client linked.')
+      await onRefresh?.()
+    } catch (caught: unknown) {
+      const message = formatResourceServerError(caught)
+      setError(message)
+      notify.error(message)
+    } finally {
+      setIntrospectionBusy(false)
+    }
+  }
+
+  const handleUnlink = async () => {
+    if (!server) return
+    setIntrospectionBusy(true)
+    setError(null)
+    try {
+      await api.delete(
+        `/api/resource-servers/${encodeURIComponent(server.resource_server_id)}/introspection-client`,
+      )
+      setLinkedClientId('')
+      setSelectedClientId('')
+      notify.success('Introspection client unlinked — introspection disabled (JWKS-only mode).')
+      await onRefresh?.()
+    } catch (caught: unknown) {
+      const message = formatResourceServerError(caught)
+      setError(message)
+      notify.error(message)
+    } finally {
+      setIntrospectionBusy(false)
+    }
+  }
 
   const uriPreview = useMemo(() => {
     if (isEdit) {
@@ -736,7 +816,7 @@ export function ResourceServerForm({ server, onClose, onSaved }: ResourceServerF
   const removeScope = (index: number) =>
     setScopes((current) => current.filter((_, i) => i !== index))
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (createDedicated = false) => {
     setError(null)
     if (!name.trim()) {
       setError('Name is required.')
@@ -776,7 +856,11 @@ export function ResourceServerForm({ server, onClose, onSaved }: ResourceServerF
       kind,
       client_access_policy: policy,
       allowed_scopes: allowedScopes,
-      introspection_client_id: introspectionClientId.trim() || null,
+      introspection_client_id: isEdit
+        ? linkedClientId || null
+        : createDedicated
+          ? null
+          : selectedClientId || null,
       logo_uri: logoUri.trim() || null,
       documentation_uri: documentationUri.trim() || null,
       policy_uri: policyUri.trim() || null,
@@ -789,10 +873,18 @@ export function ResourceServerForm({ server, onClose, onSaved }: ResourceServerF
     try {
       if (isEdit && server) {
         await api.put(`/api/resource-servers/${encodeURIComponent(server.resource_server_id)}`, payload)
-        notify.success('Resource Server updated.')
+        if (createDedicated) {
+          await createDedicatedClient(server.resource_server_id)
+        } else {
+          notify.success('Resource Server updated.')
+        }
       } else {
-        await api.post('/api/resource-servers', payload)
-        notify.success('Resource Server created.')
+        const created = await api.post<ResourceServer>('/api/resource-servers', payload)
+        if (createDedicated && created?.resource_server_id) {
+          await createDedicatedClient(created.resource_server_id)
+        } else {
+          notify.success('Resource Server created.')
+        }
       }
       await onSaved()
     } catch (err: unknown) {
@@ -802,6 +894,20 @@ export function ResourceServerForm({ server, onClose, onSaved }: ResourceServerF
     } finally {
       setSaving(false)
     }
+  }
+
+  const createDedicatedClient = async (resourceServerId: string) => {
+    const response = await api.post<ResourceServerIntrospectionClientResponse>(
+      `/api/resource-servers/${encodeURIComponent(resourceServerId)}/introspection-client`,
+      {
+        create_dedicated: true,
+        client_name: introspectionClientName.trim() || undefined,
+      },
+    )
+    setLinkedClientId(response.introspection_client_id)
+    setSelectedClientId(response.introspection_client_id)
+    onIntrospectionSecret?.(response)
+    notify.success('Dedicated introspection client created — copy the secret now.')
   }
 
   return (
@@ -1059,17 +1165,116 @@ export function ResourceServerForm({ server, onClose, onSaved }: ResourceServerF
                 Optional 300–86400 seconds. Overrides the 15-minute default for bound tokens.
               </p>
             </div>
-            <div>
-              <label htmlFor="rs-introspection" className="mb-1 block text-xs font-medium text-text-muted">
-                Introspection client ID
-              </label>
-              <Input
-                id="rs-introspection"
-                value={introspectionClientId}
-                onChange={(event) => setIntrospectionClientId(event.target.value)}
-                placeholder="Optional confidential client"
-                data-testid="resource-server-introspection-client"
-              />
+            <div className="space-y-3 md:col-span-2" data-testid="introspection-client-section">
+              <div>
+                <h4 className="text-sm font-semibold text-text-primary">
+                  Introspection client (RFC 7662)
+                </h4>
+                <p className="mt-1 text-xs text-text-muted" data-testid="introspection-client-help">
+                  Bound introspection requires a linked active confidential client. With no linked
+                  client, introspection is disabled for this resource (JWKS-only mode).
+                </p>
+              </div>
+
+              {isEdit && linkedClientId && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-surface-2 bg-surface-2/40 p-3">
+                  <span className="text-xs text-text-secondary">
+                    Linked client:{' '}
+                    <code className="font-mono text-text-primary" data-testid="linked-introspection-client">
+                      {linkedClientId}
+                    </code>
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleUnlink}
+                    disabled={introspectionBusy}
+                    data-testid="unlink-introspection-client"
+                    className="text-semantic-error hover:bg-semantic-error/10"
+                  >
+                    Unlink
+                  </Button>
+                </div>
+              )}
+
+              <div>
+                <label
+                  htmlFor="rs-introspection-select"
+                  className="mb-1 block text-xs font-medium text-text-muted"
+                >
+                  Existing active confidential client
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <select
+                    id="rs-introspection-select"
+                    value={selectedClientId}
+                    onChange={(event) => setSelectedClientId(event.target.value)}
+                    data-testid="resource-server-introspection-client-select"
+                    className="min-w-0 flex-1 rounded-xl border border-border-control bg-surface-1 px-4 py-2.5 text-sm text-text-primary focus:border-brand-accent focus:outline-none"
+                  >
+                    <option value="">No linked client (JWKS-only mode)</option>
+                    {candidates.map((candidate) => (
+                      <option key={candidate.client_id} value={candidate.client_id}>
+                        {candidate.client_name} ({candidate.client_id})
+                      </option>
+                    ))}
+                    {linkedClientId &&
+                      !candidates.some((candidate) => candidate.client_id === linkedClientId) && (
+                        <option value={linkedClientId}>{linkedClientId}</option>
+                      )}
+                  </select>
+                  {isEdit && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={handleLinkExisting}
+                      loading={introspectionBusy}
+                      disabled={!selectedClientId || selectedClientId === linkedClientId}
+                      data-testid="link-introspection-client"
+                    >
+                      Link selected client
+                    </Button>
+                  )}
+                </div>
+                {(!isEdit ? !selectedClientId : !linkedClientId) && (
+                  <p className="mt-1 text-xs text-text-muted" data-testid="jwks-only-note">
+                    No linked client — this resource is in JWKS-only mode; RFC 7662 introspection
+                    returns inactive for its bound tokens.
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="rs-introspection-create-name"
+                  className="mb-1 block text-xs font-medium text-text-muted"
+                >
+                  Or create a dedicated confidential client
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <Input
+                    id="rs-introspection-create-name"
+                    value={introspectionClientName}
+                    onChange={(event) => setIntrospectionClientName(event.target.value)}
+                    placeholder="Example MCP Introspection"
+                    data-testid="introspection-client-name-input"
+                    className="min-w-0 flex-1"
+                  />
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => handleSubmit(true)}
+                    loading={saving}
+                    data-testid="create-dedicated-introspection-client"
+                  >
+                    Create dedicated client
+                  </Button>
+                </div>
+                <p className="mt-1 text-xs text-text-muted">
+                  Creates a confidential client linked 1:1 to this Resource Server. The client
+                  secret is shown once after creation.
+                </p>
+              </div>
             </div>
           </div>
         )}
@@ -1080,7 +1285,7 @@ export function ResourceServerForm({ server, onClose, onSaved }: ResourceServerF
           Cancel
         </Button>
         <Button
-          onClick={handleSubmit}
+          onClick={() => handleSubmit()}
           loading={saving}
           data-testid="save-resource-server"
           icon={<ShieldCheck size={16} />}

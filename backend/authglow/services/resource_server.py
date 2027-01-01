@@ -13,6 +13,7 @@ from authglow.core.resource_uri import (
     canonicalize_resource_uri,
 )
 from authglow.core.scopes import validate_resource_scope_name
+from authglow.models.oauth_client import OAuth2Client
 from authglow.models.resource_server import (
     ResourceServer,
     ResourceServerClientGrant,
@@ -118,9 +119,14 @@ class ResourceServerService:
     async def preview_resource_uri(self, raw: str) -> str:
         return self.canonicalize_resource_uri(raw)
 
-    async def _validate_introspection_client(self, client_id: Optional[str]) -> None:
+    async def _validate_introspection_client(
+        self,
+        client_id: Optional[str],
+        *,
+        exclude_resource_server_id: Optional[str] = None,
+    ) -> OAuth2Client:
         if client_id is None:
-            return
+            raise ResourceServerValidationError("introspection_client_id is required")
         client = await self._clients.get_by_id(client_id)
         if client is None:
             raise ResourceServerValidationError(
@@ -130,6 +136,30 @@ class ResourceServerService:
             raise ResourceServerValidationError("introspection client must be active")
         if not getattr(client, "is_confidential", False):
             raise ResourceServerValidationError("introspection client must be confidential")
+        # One-to-one link: the same OAuth client cannot be the introspection
+        # client of two Resource Servers (spec §2.1).
+        servers = await self._servers.list(limit=10_000, offset=0)
+        for server in servers:
+            if (
+                getattr(server, "introspection_client_id", None) == client_id
+                and server.resource_server_id != exclude_resource_server_id
+            ):
+                raise ResourceServerValidationError(
+                    "introspection client is already linked to another Resource Server"
+                )
+        return client
+
+    async def _validate_optional_introspection_client(
+        self,
+        client_id: Optional[str],
+        *,
+        exclude_resource_server_id: Optional[str] = None,
+    ) -> None:
+        if client_id is None:
+            return
+        await self._validate_introspection_client(
+            client_id, exclude_resource_server_id=exclude_resource_server_id
+        )
 
     @staticmethod
     def _validate_scopes_list(scopes: List[ResourceServerScope]) -> List[ResourceServerScope]:
@@ -160,7 +190,7 @@ class ResourceServerService:
             )
         canonical_uri = self.canonicalize_resource_uri(data.resource_uri)
         scopes = self._validate_scopes_list(list(data.allowed_scopes or []))
-        await self._validate_introspection_client(data.introspection_client_id)
+        await self._validate_optional_introspection_client(data.introspection_client_id)
         await self.namespace.validate_resource_server_uri(canonical_uri)
 
         now = utcnow()
@@ -268,7 +298,10 @@ class ResourceServerService:
             updates["allowed_scopes"] = self._validate_scopes_list(scopes)
 
         if "introspection_client_id" in updates:
-            await self._validate_introspection_client(updates["introspection_client_id"])
+            await self._validate_optional_introspection_client(
+                updates["introspection_client_id"],
+                exclude_resource_server_id=server.resource_server_id,
+            )
 
         for field, value in updates.items():
             if value is None and field in (
@@ -365,6 +398,91 @@ class ResourceServerService:
 
     async def list_resource_uris(self) -> List[Any]:
         return await self._servers.list_resource_uris()
+
+    # ------------------------------------------------------------------
+    # Introspection client (link / create dedicated / unlink)
+    # ------------------------------------------------------------------
+
+    async def list_introspection_client_candidates(self) -> List[OAuth2Client]:
+        """Return active confidential clients eligible for introspection linking."""
+        clients = await self._clients.list(limit=10_000, offset=0, active_only=True)
+        return [client for client in clients if getattr(client, "is_confidential", False)]
+
+    async def link_introspection_client(
+        self,
+        resource_server_id: str,
+        client_id: str,
+        *,
+        actor_id: Optional[str] = None,
+    ) -> Tuple[ResourceServer, OAuth2Client]:
+        server = await self._servers.get_by_id(resource_server_id)
+        if server is None:
+            raise ResourceServerNotFoundError(resource_server_id)
+        client = await self._validate_introspection_client(
+            client_id, exclude_resource_server_id=server.resource_server_id
+        )
+        server.introspection_client_id = client_id
+        server.updated_at = utcnow()
+        server.updated_by = actor_id
+        await self._servers.update(server)
+        return server, client
+
+    async def unlink_introspection_client(
+        self,
+        resource_server_id: str,
+        *,
+        actor_id: Optional[str] = None,
+    ) -> ResourceServer:
+        server = await self._servers.get_by_id(resource_server_id)
+        if server is None:
+            raise ResourceServerNotFoundError(resource_server_id)
+        server.introspection_client_id = None
+        server.updated_at = utcnow()
+        server.updated_by = actor_id
+        await self._servers.update(server)
+        return server
+
+    @transactional
+    async def create_dedicated_introspection_client(
+        self,
+        resource_server_id: str,
+        *,
+        client_name: Optional[str] = None,
+        actor_id: Optional[str] = None,
+    ) -> Tuple[ResourceServer, OAuth2Client, str]:
+        """Create a 1:1 confidential client and link it as introspection client.
+
+        Returns ``(server, client, plaintext_secret)``; the plaintext secret is
+        only ever returned once and the stored copy is bcrypt-hashed.
+        """
+        from authglow.services.oauth_client import OAuth2ClientStorage
+
+        server = await self._servers.get_by_id(resource_server_id)
+        if server is None:
+            raise ResourceServerNotFoundError(resource_server_id)
+        storage = OAuth2ClientStorage(repository=self._clients, settings=self.settings)
+        plaintext_secret = storage.generate_client_secret()
+        resolved_name = (client_name or f"{server.name} Introspection").strip()
+        if not resolved_name:
+            resolved_name = f"{server.name} Introspection"
+        client = OAuth2Client(
+            client_name=resolved_name[:100],
+            client_secret=plaintext_secret,
+            redirect_uris=[],
+            allowed_scopes=[],
+            grant_types=[],
+            is_confidential=True,
+            require_pkce=True,
+            require_consent=False,
+            token_endpoint_auth_method="client_secret_basic",
+            created_by=actor_id,
+        )
+        await storage.create_client(client, plaintext_secret)
+        server.introspection_client_id = client.client_id
+        server.updated_at = utcnow()
+        server.updated_by = actor_id
+        await self._servers.update(server)
+        return server, client, plaintext_secret
 
     # ------------------------------------------------------------------
     # Client grants

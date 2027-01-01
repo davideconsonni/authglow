@@ -1069,6 +1069,197 @@ class TestBoundAuthorizationCodeFlow:
         assert client_disabled.status_code == 400, client_disabled.text
         assert client_disabled.json()["error"] == "invalid_grant"
 
+    def test_bound_refresh_consent_scope_grant_flag_user_and_offline_matrix(
+        self, bound_app, test_settings, storage, jwt_service
+    ):
+        server = _create_resource_server(test_settings, client_access_policy="any_client")
+        service = ResourceServerService(settings=test_settings)
+        oauth_client = _create_client(test_settings)
+        user = _make_user(test_settings, storage)
+        res, verifier, _s = _authorize(
+            bound_app,
+            test_settings,
+            oauth_client_id=oauth_client.client_id,
+            email=user.email,
+        )
+        code = _code_from_redirect(_approve(bound_app, res.json()["session_token"]))
+        tok = _token(
+            bound_app,
+            client_id=oauth_client.client_id,
+            code=code,
+            verifier=verifier,
+            resource=RESOURCE_URI,
+        )
+        assert tok.status_code == 200, tok.text
+        access_token = tok.json()["access_token"]
+        refresh_token = tok.json()["refresh_token"]
+
+        def refresh(token_value: str):
+            return bound_app.post(
+                "/oauth2/token",
+                data={
+                    "grant_type": "refresh_token",
+                    "client_id": oauth_client.client_id,
+                    "refresh_token": token_value,
+                    "resource": RESOURCE_URI,
+                },
+            )
+
+        # Consent reduced to fewer scopes -> invalid_grant, no rotation.
+        consent_service = OAuth2ConsentService(settings=test_settings)
+        consents = asyncio.run(consent_service.list_user_consents(user.id))
+        bound_consent = next(
+            c for c in consents if c.resource_server_id == server.resource_server_id
+        )
+        original_scopes = list(bound_consent.scopes)
+        bound_consent.scopes = ["files:read"]
+        asyncio.run(consent_service.repository.update(bound_consent))
+        reduced = refresh(refresh_token)
+        assert reduced.status_code == 400, reduced.text
+        assert reduced.json()["error"] == "invalid_grant"
+        bound_consent.scopes = original_scopes
+        asyncio.run(consent_service.repository.update(bound_consent))
+        # The same refresh token is still unconsumed and rotates now.
+        ok = refresh(refresh_token)
+        assert ok.status_code == 200, ok.text
+        refresh_token = ok.json()["refresh_token"]
+
+        # Scope removed from Resource Server -> invalid_grant; restore -> rotates.
+        asyncio.run(
+            service.update_server(
+                server.resource_server_id,
+                {"allowed_scopes": [{"name": "files:read", "description": "Read files"}]},
+                actor_id="admin-1",
+            )
+        )
+        removed = refresh(refresh_token)
+        assert removed.status_code == 400, removed.text
+        assert removed.json()["error"] == "invalid_grant"
+        asyncio.run(
+            service.update_server(
+                server.resource_server_id,
+                {
+                    "allowed_scopes": [
+                        {"name": "mcp:tools", "description": "Call MCP tools"},
+                        {"name": "files:read", "description": "Read files"},
+                    ]
+                },
+                actor_id="admin-1",
+            )
+        )
+        ok = refresh(refresh_token)
+        assert ok.status_code == 200, ok.text
+        refresh_token = ok.json()["refresh_token"]
+
+        # Active grant with allow_user_delegation=false -> invalid_grant;
+        # restore -> rotates.
+        asyncio.run(
+            service.create_or_update_grant(
+                server.resource_server_id,
+                ResourceServerClientGrantCreate(
+                    client_id=oauth_client.client_id,
+                    scopes=["mcp:tools"],
+                    allow_user_delegation=False,
+                    allow_client_credentials=True,
+                ),
+                actor_id="admin-1",
+            )
+        )
+        flag_off = refresh(refresh_token)
+        assert flag_off.status_code == 400, flag_off.text
+        assert flag_off.json()["error"] == "invalid_grant"
+        asyncio.run(
+            service.create_or_update_grant(
+                server.resource_server_id,
+                ResourceServerClientGrantCreate(
+                    client_id=oauth_client.client_id,
+                    scopes=["mcp:tools"],
+                    allow_user_delegation=True,
+                    allow_client_credentials=True,
+                ),
+                actor_id="admin-1",
+            )
+        )
+        ok = refresh(refresh_token)
+        assert ok.status_code == 200, ok.text
+        refresh_token = ok.json()["refresh_token"]
+
+        # Disabled user -> invalid_grant; re-enable -> rotates.
+        user.is_active = False
+        asyncio.run(storage.update_user(user))
+        disabled_user = refresh(refresh_token)
+        assert disabled_user.status_code == 400, disabled_user.text
+        assert disabled_user.json()["error"] == "invalid_grant"
+        user.is_active = True
+        asyncio.run(storage.update_user(user))
+        ok = refresh(refresh_token)
+        assert ok.status_code == 200, ok.text
+        access_token = ok.json()["access_token"]
+        refresh_token = ok.json()["refresh_token"]
+
+        # Offline/signature-only verifier still accepts the unexpired bound
+        # JWT after live-policy events (no grant_id cascade v1).
+        offline_payload = jwt_service._decode_token(access_token)
+        assert offline_payload is not None
+        assert offline_payload["aud"] == RESOURCE_URI
+        assert pyjwt.get_unverified_header(access_token)["typ"] == "at+jwt"
+
+        # Revoking the refresh token blocks future refresh (no rotation) while
+        # the already-issued access token stays valid offline until exp.
+        from authglow.services.refresh_token import RefreshTokenService
+
+        assert asyncio.run(
+            RefreshTokenService().revoke_token(refresh_token, reason="test revoke")
+        )
+        revoked = refresh(refresh_token)
+        assert revoked.status_code == 400, revoked.text
+        assert revoked.json()["error"] == "invalid_grant"
+        assert jwt_service._decode_token(access_token) is not None
+
+    def test_bound_refresh_deleted_resource_tombstone_is_invalid_grant(
+        self, bound_app, test_settings, storage
+    ):
+        server = _create_resource_server(test_settings)
+        oauth_client = _create_client(test_settings)
+        user = _make_user(test_settings, storage)
+        res, verifier, _s = _authorize(
+            bound_app,
+            test_settings,
+            oauth_client_id=oauth_client.client_id,
+            email=user.email,
+        )
+        code = _code_from_redirect(_approve(bound_app, res.json()["session_token"]))
+        tok = _token(
+            bound_app,
+            client_id=oauth_client.client_id,
+            code=code,
+            verifier=verifier,
+            resource=RESOURCE_URI,
+        )
+        assert tok.status_code == 200, tok.text
+        refresh_token = tok.json()["refresh_token"]
+
+        consent_service = OAuth2ConsentService(settings=test_settings)
+        for consent in asyncio.run(consent_service.list_user_consents(user.id)):
+            if consent.resource_server_id == server.resource_server_id:
+                asyncio.run(consent_service.revoke_consent(consent.consent_id))
+        asyncio.run(
+            ResourceServerService(settings=test_settings).delete_server(
+                server.resource_server_id, actor_id="admin-1"
+            )
+        )
+        refreshed = bound_app.post(
+            "/oauth2/token",
+            data={
+                "grant_type": "refresh_token",
+                "client_id": oauth_client.client_id,
+                "refresh_token": refresh_token,
+                "resource": RESOURCE_URI,
+            },
+        )
+        assert refreshed.status_code == 400, refreshed.text
+        assert refreshed.json()["error"] == "invalid_grant"
+
     def test_bound_client_credentials_dpop_disabled_and_legacy_claims(
         self, bound_app, test_settings, storage
     ):

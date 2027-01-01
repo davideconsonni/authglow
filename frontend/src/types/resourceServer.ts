@@ -66,3 +66,22 @@ export interface ResourceServerClientGrant {
   updated_at: string
   created_by?: string | null
 }
+
+export interface IntrospectionClientCandidate {
+  client_id: string
+  client_name: string
+}
+
+export interface ResourceServerIntrospectionClientLinkPayload {
+  client_id?: string
+  create_dedicated?: boolean
+  client_name?: string
+}
+
+export interface ResourceServerIntrospectionClientResponse {
+  resource_server_id: string
+  introspection_client_id: string
+  client_id: string
+  client_name: string
+  client_secret?: string | null
+}
