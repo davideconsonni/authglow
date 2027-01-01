@@ -129,6 +129,13 @@ class SettingsOverrideService:
                 raise InvalidSettingUpdateError(f"Unknown setting: {key}")
             if value is None:
                 raise InvalidSettingUpdateError(f"Setting {key} cannot be null")
+            if key == "issuer":
+                if not isinstance(value, str):
+                    raise InvalidSettingUpdateError("Setting issuer expects a string")
+                try:
+                    value = Settings.validate_issuer(value)
+                except ValueError as exc:
+                    raise InvalidSettingUpdateError(str(exc)) from exc
             current = getattr(self.settings, key)
             current_type = _scalar_type_name(current)
             if current_type == "other":

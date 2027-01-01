@@ -99,6 +99,10 @@ class OpenIDConfiguration(BaseModel):
     # mitigation — an informal FAPI 2.0 prerequisite.
     authorization_response_iss_parameter_supported: bool = True
 
+    # MCP authorization spec §3.1: advertise CIMD support only when the
+    # opt-in feature is enabled (false/absent otherwise).
+    client_id_metadata_document_supported: bool = False
+
     # Additional endpoints
     device_authorization_endpoint: Optional[str] = None
     revocation_endpoint: Optional[str] = None

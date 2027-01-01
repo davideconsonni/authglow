@@ -810,3 +810,84 @@ class TestRepositoryBackendConfig:
         )
         assert password not in repr(settings)
         assert password not in settings.model_dump_json()
+
+
+class TestIssuerValidation:
+    """Spec §3.1/§13.10: issuer is canonical absolute HTTP(S), HTTPS outside localhost."""
+
+    def test_accepts_https_without_path(self, tmp_path):
+        settings = _make_settings_with(
+            tmp_path,
+            secret_key="k" * 64,
+            app_env="development",
+            issuer="https://auth.example.com",
+        )
+        assert settings.issuer == "https://auth.example.com"
+
+    def test_preserves_single_and_multi_segment_path_prefix(self, tmp_path):
+        for issuer in (
+            "https://auth.example.com/tenant",
+            "https://auth.example.com/a/b/c",
+        ):
+            settings = _make_settings_with(
+                tmp_path,
+                secret_key="k" * 64,
+                app_env="development",
+                issuer=issuer,
+            )
+            assert settings.issuer == issuer
+
+    def test_accepts_localhost_http_and_normalizes_canonical_form(self, tmp_path):
+        settings = _make_settings_with(
+            tmp_path,
+            secret_key="k" * 64,
+            app_env="development",
+            issuer="HTTP://LOCALHOST:8000",
+        )
+        assert settings.issuer == "http://localhost:8000"
+
+        settings_default_port = _make_settings_with(
+            tmp_path,
+            secret_key="k" * 64,
+            app_env="development",
+            issuer="https://auth.example.com:443/tenant",
+        )
+        assert settings_default_port.issuer == "https://auth.example.com/tenant"
+
+    def test_rejects_non_https_outside_localhost(self, tmp_path):
+        for issuer in (
+            "http://auth.example.com",
+            "http://10.0.0.5:8000/tenant",
+            "ftp://auth.example.com",
+            "auth.example.com",
+            "/tenant",
+        ):
+            with pytest.raises(ValueError):
+                _make_settings_with(
+                    tmp_path,
+                    secret_key="k" * 64,
+                    app_env="development",
+                    issuer=issuer,
+                )
+
+    def test_rejects_query_fragment_userinfo_and_trailing_slash(self, tmp_path):
+        for issuer in (
+            "https://auth.example.com?foo=bar",
+            "https://auth.example.com/tenant?x=1",
+            "https://auth.example.com#frag",
+            "https://auth.example.com/tenant#frag",
+            "https://user:pass@auth.example.com/tenant",
+            "https://auth.example.com/",
+            "https://auth.example.com/tenant/",
+            "https://auth.example.com//tenant",
+            " https://auth.example.com",
+            "https://auth.example.com/tenant ",
+            "https://auth.example.com/ten\\nant",
+        ):
+            with pytest.raises(ValueError):
+                _make_settings_with(
+                    tmp_path,
+                    secret_key="k" * 64,
+                    app_env="development",
+                    issuer=issuer,
+                )

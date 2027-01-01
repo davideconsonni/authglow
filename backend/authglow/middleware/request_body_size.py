@@ -18,6 +18,10 @@ class MaxBodySizeMiddleware(SettingsAwareMiddleware):
 
         settings = self._get_settings()
         max_bytes = settings.max_request_body_size_mb * 1024 * 1024
+        if self._is_dcr_path(scope):
+            dcr_limit = int(getattr(settings, "dcr_max_request_bytes", 0) or 0)
+            if dcr_limit > 0:
+                max_bytes = min(max_bytes, dcr_limit)
 
         content_length = self._get_content_length(scope)
         if content_length is not None and content_length > max_bytes:
@@ -59,6 +63,20 @@ class MaxBodySizeMiddleware(SettingsAwareMiddleware):
             return {"type": "http.request", "body": chunk, "more_body": more}
 
         await self.app(scope, _replay_receive, send)
+
+    @staticmethod
+    def _is_dcr_path(scope) -> bool:
+        raw_path = scope.get("path", "") or ""
+        root_path = (scope.get("root_path", "") or "").rstrip("/")
+        route_path = raw_path
+        if root_path and raw_path.startswith(root_path):
+            route_path = raw_path[len(root_path) :] or "/"
+        for candidate in (route_path, raw_path):
+            if candidate == "/oauth2/register" or candidate.startswith("/oauth2/register/"):
+                return True
+            if candidate.endswith("/oauth2/register") or "/oauth2/register/" in candidate:
+                return True
+        return False
 
     @staticmethod
     def _get_content_length(scope) -> Optional[int]:
