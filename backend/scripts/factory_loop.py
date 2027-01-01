@@ -14,6 +14,7 @@ the loop stops and asks for human review instead of trusting the gate.
 from __future__ import annotations
 
 import argparse
+import base64
 import contextlib
 import json
 import os
@@ -23,7 +24,7 @@ import sys
 import threading
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, List, Optional, Sequence
+from typing import Any, List, Optional, Sequence, Union
 
 try:
     from scripts import codegraph_warmup
@@ -39,6 +40,115 @@ PROTECTED_PATHS = (
     "backend/scripts/factory_result_check.py",
     "backend/scripts/verify.py",
 )
+
+AGENT_ENV_PASSTHROUGH = "FACTORY_AGENT_ENV_ALLOWLIST"
+GIT_TOKEN_ENV = "FACTORY_GIT_TOKEN"
+GIT_HOST_ENV = "FACTORY_GIT_HOST"
+AGENT_ENV_SAFE = frozenset(
+    {
+        "PATH",
+        "HOME",
+        "USERPROFILE",
+        "HOMEDRIVE",
+        "HOMEPATH",
+        "SYSTEMROOT",
+        "WINDIR",
+        "COMSPEC",
+        "PATHEXT",
+        "TMP",
+        "TEMP",
+        "TMPDIR",
+        "LANG",
+        "LC_ALL",
+        "LC_CTYPE",
+        "SHELL",
+        "TERM",
+        "XDG_CONFIG_HOME",
+        "XDG_DATA_HOME",
+        "XDG_CACHE_HOME",
+        "XDG_STATE_HOME",
+        "APPDATA",
+        "LOCALAPPDATA",
+        "PROGRAMDATA",
+        "PROGRAMFILES",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+        "NODE_EXTRA_CA_CERTS",
+    }
+)
+AGENT_ENV_RUNTIME_AUTH = frozenset({"OPENCODE_API_KEY"})
+_AGENT_ENV_DENIED_PREFIXES = (
+    "GH_",
+    "GITHUB_",
+    "ACTIONS_",
+    "FACTORY_",
+    "GIT_CONFIG",
+    "GIT_ASKPASS",
+    "GIT_SSH_COMMAND",
+)
+_AGENT_ENV_DENIED_FRAGMENTS = (
+    "TOKEN",
+    "SECRET",
+    "PASSWORD",
+    "PRIVATE_KEY",
+    "API_KEY",
+    "CREDENTIAL",
+)
+
+
+def _agent_env_name_forbidden(name: str) -> bool:
+    upper = name.upper()
+    if upper in AGENT_ENV_RUNTIME_AUTH:
+        return False
+    if upper.startswith(_AGENT_ENV_DENIED_PREFIXES):
+        return True
+    return any(fragment in upper for fragment in _AGENT_ENV_DENIED_FRAGMENTS)
+
+
+def _extra_env_names(source: dict[str, str]) -> set[str]:
+    extra: set[str] = set()
+    for raw in source.get(AGENT_ENV_PASSTHROUGH, "").split(","):
+        name = raw.strip()
+        if not name or _agent_env_name_forbidden(name):
+            continue
+        extra.add(name)
+    return extra
+
+
+def _sanitized_env(source: dict[str, str], *, include_runtime_auth: bool) -> dict[str, str]:
+    allowed = set(AGENT_ENV_SAFE) | _extra_env_names(source)
+    if include_runtime_auth:
+        allowed |= AGENT_ENV_RUNTIME_AUTH
+    return {name: source[name] for name in sorted(allowed) if name in source}
+
+
+def build_agent_env(environ: Optional[dict[str, str]] = None) -> dict[str, str]:
+    source = dict(os.environ if environ is None else environ)
+    return _sanitized_env(source, include_runtime_auth=True)
+
+
+def build_command_env(environ: Optional[dict[str, str]] = None) -> dict[str, str]:
+    source = dict(os.environ if environ is None else environ)
+    return _sanitized_env(source, include_runtime_auth=False)
+
+
+def git_auth_env(environ: Optional[dict[str, str]] = None) -> dict[str, str]:
+    """Return a git subprocess env with a non-persistent auth header from env."""
+    env = dict(os.environ if environ is None else environ)
+    token = env.get(GIT_TOKEN_ENV)
+    if not token:
+        return env
+    host = (env.get(GIT_HOST_ENV) or "github.com").strip() or "github.com"
+    basic = base64.b64encode(f"x-access-token:{token}".encode()).decode("ascii")
+    try:
+        count = int(env.get("GIT_CONFIG_COUNT", "0") or "0")
+    except ValueError:
+        count = 0
+    env[f"GIT_CONFIG_KEY_{count}"] = f"http.https://{host}/.extraheader"
+    env[f"GIT_CONFIG_VALUE_{count}"] = f"AUTHORIZATION: basic {basic}"
+    env["GIT_CONFIG_COUNT"] = str(count + 1)
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    return env
 
 
 class LoopError(RuntimeError):
@@ -220,7 +330,7 @@ class FactoryLoop:
         resume_needs_info: bool = False,
         initial_timeout: int = 1500,
         repair_timeout: int = 900,
-        opencode_bin: Optional[str] = None,
+        opencode_bin: Optional[Union[str, Sequence[str]]] = None,
         codegraph_warmup: Optional[bool] = None,
     ) -> None:
         self.repo_root = repo_root.resolve()
@@ -232,7 +342,11 @@ class FactoryLoop:
         self.resume_needs_info = resume_needs_info
         self.initial_timeout = initial_timeout
         self.repair_timeout = repair_timeout
-        self.opencode_bin = opencode_bin or shutil.which("opencode") or "opencode"
+        raw_bin: Union[str, Sequence[str], None] = opencode_bin
+        if isinstance(raw_bin, (list, tuple)):
+            self.opencode_bin: List[str] = [str(part) for part in raw_bin]
+        else:
+            self.opencode_bin = [raw_bin or shutil.which("opencode") or "opencode"]
         self.attempts_dir = self.factory_dir / "attempts"
         self.latest_digest = self.factory_dir / "verify-failure.md"
         self.latest_failed_nodes = self.factory_dir / "failed-nodes.txt"
@@ -259,7 +373,7 @@ class FactoryLoop:
     # ------------------------------------------------------------------ git
 
     def _git(self, *args: str, check: bool = False) -> subprocess.CompletedProcess[str]:
-        return _run(["git", *args], self.repo_root, check=check)
+        return _run(["git", *args], self.repo_root, check=check, env=git_auth_env())
 
     def _head(self) -> str:
         return self._git("rev-parse", "HEAD", check=True).stdout.strip()
@@ -295,7 +409,12 @@ class FactoryLoop:
         if not title:
             return
         try:
-            result = _run([binary, "explore", title], self.repo_root, timeout=90)
+            result = _run(
+                [binary, "explore", title],
+                self.repo_root,
+                timeout=90,
+                env=build_command_env(),
+            )
         except subprocess.TimeoutExpired:
             print("[codegraph] preload timed out; continuing without excerpt.", flush=True)
             return
@@ -329,7 +448,7 @@ class FactoryLoop:
             events_path = attempt_dir / "events.jsonl"
             log_path = attempt_dir / "opencode.log"
             cmd = [
-                self.opencode_bin,
+                *self.opencode_bin,
                 "run",
                 "--standalone",
                 "--archived",
@@ -353,6 +472,7 @@ class FactoryLoop:
                         stdout=events_handle,
                         stderr=log_handle,
                         timeout=180,
+                        env=build_agent_env(),
                     )
                     status = proc.returncode
                 except subprocess.TimeoutExpired:
@@ -379,7 +499,12 @@ class FactoryLoop:
             print("[codegraph] CLI not found; skipping index sync.", flush=True)
             return
         try:
-            result = _run([binary, "sync", str(self.repo_root)], self.repo_root, timeout=180)
+            result = _run(
+                [binary, "sync", str(self.repo_root)],
+                self.repo_root,
+                timeout=180,
+                env=build_command_env(),
+            )
         except subprocess.TimeoutExpired:
             print("[codegraph] sync timed out; continuing without refresh.", flush=True)
             return
@@ -610,7 +735,7 @@ class FactoryLoop:
         self._warmup_codegraph()
 
         cmd: List[str] = [
-            self.opencode_bin,
+            *self.opencode_bin,
             "run",
             "--standalone",
             "--auto",
@@ -648,6 +773,7 @@ class FactoryLoop:
                 encoding="utf-8",
                 errors="replace",
                 bufsize=1,
+                env=build_agent_env(),
             )
 
             def _pump() -> None:
@@ -722,7 +848,7 @@ class FactoryLoop:
             "--base-ref",
             self.base_ref,
         ]
-        proc = _run(command, self.repo_root, timeout=120)
+        proc = _run(command, self.repo_root, timeout=120, env=build_command_env())
         output = (proc.stdout or "") + (proc.stderr or "")
         print(f"\n=== Factory result check ===\n{output}", flush=True)
         text = " ".join(str(part) for part in command)
@@ -793,7 +919,7 @@ class FactoryLoop:
             else:
                 cmd += ["--base", f"origin/{self.base_ref}"]
             print(f"\n=== Gate: {phase} (attempt {attempt_no}) ===", flush=True)
-            proc = _run(cmd, self.repo_root, timeout=2400)
+            proc = _run(cmd, self.repo_root, timeout=2400, env=build_command_env())
             if proc.stdout:
                 print(proc.stdout, end="" if proc.stdout.endswith("\n") else "\n", flush=True)
             if proc.stderr:
