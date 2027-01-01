@@ -137,8 +137,10 @@ assertions to make the gate pass.
 migrations applied. `.github/workflows/factory.yml` provides the same
 Postgres service and runs `factory_loop.py`, which:
 
-1. installs the pinned CodeGraph CLI, builds the `.codegraph/` index on the
-   branch (and syncs it before every agent attempt) and exposes
+1. installs the pinned CodeGraph CLI plus TypeScript/basedpyright language
+   servers (`typescript@6.0.3`, `typescript-language-server@6.1.0`,
+   `basedpyright@1.40.3`) for accurate symbol resolution, builds the
+   `.codegraph/` index on the branch (and syncs it before every agent attempt) and exposes
    CodeGraph via project `opencode.json` (`mcp.servers.codegraph`,
    `codemode: false`, tools exposed as `codegraph_codegraph_explore` /
    `codegraph_codegraph_node`), loaded by `check_codegraph_mcp.py` and
