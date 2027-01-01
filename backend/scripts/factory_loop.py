@@ -20,6 +20,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, List, Optional, Sequence
@@ -99,6 +100,60 @@ def _find_session_id(value: Any) -> Optional[str]:
             if found:
                 return found
     return None
+
+
+def _short(text: object, limit: int = 300) -> str:
+    value = str(text or "").replace("\r", " ").replace("\n", " ").strip()
+    return value if len(value) <= limit else value[: limit - 1] + "…"
+
+
+def _part_summary(part: object) -> tuple[str, str]:
+    """Best-effort (tool name, short detail) extraction from an event part."""
+    if not isinstance(part, dict):
+        return "", ""
+    state = part.get("state") if isinstance(part.get("state"), dict) else {}
+    payload = state.get("input") or part.get("input") or {}
+    if not isinstance(payload, dict):
+        payload = {}
+    name = (
+        part.get("tool")
+        or part.get("name")
+        or part.get("tool_name")
+        or (state.get("title") if isinstance(state, dict) else None)
+        or "tool"
+    )
+    detail = (
+        payload.get("command")
+        or payload.get("cmd")
+        or payload.get("filePath")
+        or payload.get("file_path")
+        or payload.get("path")
+        or payload.get("pattern")
+        or payload.get("query")
+        or part.get("title")
+        or state.get("title")
+        or ""
+    )
+    return _short(name, 80), _short(detail, 300)
+
+
+def format_event_for_log(event: dict[str, object]) -> str:
+    """Render one OpenCode JSON event as a readable live-log line."""
+    event_type = event.get("type")
+    part = event.get("part") if isinstance(event.get("part"), dict) else {}
+    if event_type == "text":
+        text = part.get("text") if isinstance(part, dict) else None
+        if isinstance(text, str) and text.strip():
+            lines = [line for line in text.strip().splitlines() if line.strip()]
+            return "\n".join(f"[agent] {line}" for line in lines)
+        return ""
+    if event_type in ("tool_use", "tool"):
+        name, detail = _part_summary(part)
+        suffix = f": {detail}" if detail else ""
+        return f"[tool] {name}{suffix}"
+    if event_type == "error":
+        return f"[error] {_short(event.get('error') or part or event, 500)}"
+    return ""
 
 
 def parse_events(events_path: Path) -> tuple[List[str], Optional[str], str]:
@@ -292,14 +347,15 @@ class FactoryLoop:
         return self.needs_info_file.exists() and self.needs_info_file.stat().st_size > 0
 
     def _prompt_for(self, kind: str, digest_path: Optional[Path]) -> str:
-        gate = (
-            "Before finishing: commit your changes and run "
-            "`python backend/scripts/verify.py --mode affected --base "
-            f"origin/{self.base_ref}` (the same gate the workflow runs). If it is "
-            "red, fix the cause and re-run until green. Do not modify the gate "
-            "scripts (backend/scripts/verify.py, affected_tests.py, check_docs.py, "
-            "factory_result_check.py, factory_loop.py). Do not push, open a pull "
-            "request, or switch branches."
+        completion = (
+            "Work as an unattended agent: do not ask for confirmation. During "
+            "development run targeted tests for the files you touched (see "
+            "TESTING.md); never run the full repository suite — the workflow runs "
+            "the authoritative gate and will send you the failing checks if needed. "
+            "Before finishing, commit your changes and update the plan/acceptance "
+            "files. Do not modify the gate scripts (backend/scripts/verify.py, "
+            "affected_tests.py, check_docs.py, factory_result_check.py, "
+            "factory_loop.py). Do not push, open a pull request, or switch branches."
         )
         base = (
             f"Implement GitHub issue #{self.issue_number} in this repository. Read "
@@ -310,7 +366,7 @@ class FactoryLoop:
             f"{self.acceptance_file} as instructed by the factory agent prompt. "
         )
         if kind == "implement":
-            return base + gate
+            return base + completion
         if kind == "continue":
             return (
                 f"Continue GitHub issue #{self.issue_number}. The issue comments "
@@ -320,15 +376,15 @@ class FactoryLoop:
                 f"{self.base_ref}..HEAD` and the diff, then continue from the existing "
                 "work instead of restarting from scratch. Read the attached issue "
                 "file, follow AGENTS.md and TESTING.md, update the plan/acceptance "
-                f"file as needed. {gate}"
+                f"file as needed. {completion}"
             )
         if kind == "conflict":
             return (
                 f"Merging origin/{self.base_ref} into the factory branch for issue "
                 f"#{self.issue_number} produced conflicts. Resolve all conflicts, "
                 "preserving both the intent of the branch and the changes from "
-                f"origin/{self.base_ref}; remove every conflict marker, then run "
-                f"`python backend/scripts/verify.py --mode full` and commit the merge. "
+                f"origin/{self.base_ref}; remove every conflict marker, then commit "
+                "the merge. Run targeted tests only; the workflow runs the gate. "
                 "Do not push. Do not modify the gate scripts "
                 "(backend/scripts/affected_tests.py, check_docs.py, "
                 "factory_result_check.py, factory_loop.py, verify.py)."
@@ -345,9 +401,10 @@ class FactoryLoop:
                 "repository. Do not delete or weaken legitimate assertions or tests; "
                 "update expectations only when the issue intentionally changes the "
                 "behavior. If the failure is clearly environmental/flaky, re-run the "
-                "failing check rather than changing code just to silence it. "
+                "failing check rather than changing code just to silence it. Run only "
+                "the targeted failing tests, not the full suite. "
                 f"Keep the issue acceptance criteria in {self.acceptance_file} "
-                f"accurate and README/TESTING policy intact. {gate}"
+                f"accurate and README/TESTING policy intact. {completion}"
             )
         raise LoopError(f"Unknown agent prompt kind: {kind}")
 
@@ -392,18 +449,42 @@ class FactoryLoop:
             events_path.open("w", encoding="utf-8") as events_handle,
             stderr_path.open("w", encoding="utf-8") as stderr_handle,
         ):
+            proc = subprocess.Popen(
+                cmd,
+                cwd=self.repo_root,
+                stdout=subprocess.PIPE,
+                stderr=stderr_handle,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                bufsize=1,
+            )
+
+            def _pump() -> None:
+                if proc.stdout is None:
+                    return
+                for line in proc.stdout:
+                    events_handle.write(line)
+                    events_handle.flush()
+                    try:
+                        event = json.loads(line)
+                    except json.JSONDecodeError:
+                        rendered = f"[opencode] {_short(line, 500)}"
+                    else:
+                        rendered = format_event_for_log(event) if isinstance(event, dict) else ""
+                    if rendered:
+                        print(rendered, flush=True)
+
+            reader = threading.Thread(target=_pump, daemon=True)
+            reader.start()
             try:
-                proc = subprocess.run(
-                    cmd,
-                    cwd=self.repo_root,
-                    stdout=events_handle,
-                    stderr=stderr_handle,
-                    timeout=timeout,
-                )
-                status = proc.returncode
+                status = proc.wait(timeout=timeout)
             except subprocess.TimeoutExpired:
                 timed_out = True
+                proc.kill()
+                proc.wait()
                 status = -1
+            reader.join(timeout=10)
         if stderr_path.exists() and stderr_path.stat().st_size:
             print(stderr_path.read_text(encoding="utf-8", errors="replace"))
         errors, found_session, summary = parse_events(events_path)
@@ -583,7 +664,6 @@ class FactoryLoop:
 
     def _run_initial_agent(self, kind: str) -> tuple[int, Optional[GateOutcome]]:
         self.attempt_no += 1
-        prev_head = self._head()
         result = self._invoke_agent(kind, self.attempt_no)
         if not result.ok:
             detail = "; ".join(result.errors) or "opencode exited non-zero"
@@ -610,14 +690,10 @@ class FactoryLoop:
             return self._fail(f"OpenCode produced no commits for issue #{self.issue_number}"), None
         self._assert_protected_untouched()
         self._push_branch()
-        if kind == "conflict":
-            outcome = self._evaluate_gates(
-                self.attempt_no, delta_from=None, previous_failed_nodes=None
-            )
-        else:
-            outcome = self._evaluate_gates(
-                self.attempt_no, delta_from=prev_head, previous_failed_nodes=None
-            )
+        # The first agent attempt runs the authoritative full gate directly:
+        # a delta from main would just be the whole change set anyway. Delta is
+        # reserved for repair rounds (incremental: prior failures + new diff).
+        outcome = self._evaluate_gates(self.attempt_no, delta_from=None, previous_failed_nodes=None)
         return 0, outcome
 
     def _node_ids_for_previous(self, outcome: GateOutcome) -> Optional[Path]:
