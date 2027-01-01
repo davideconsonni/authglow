@@ -130,10 +130,17 @@ def _part_summary(part: object) -> tuple[str, str]:
         or payload.get("path")
         or payload.get("pattern")
         or payload.get("query")
+        or payload.get("code")
+        or payload.get("script")
+        or payload.get("args")
+        or part.get("command")
+        or part.get("code")
         or part.get("title")
         or state.get("title")
         or ""
     )
+    if not detail and payload:
+        detail = json.dumps(payload, ensure_ascii=False)
     return _short(name, 80), _short(detail, 300)
 
 
@@ -373,7 +380,8 @@ class FactoryLoop:
             "Work as an unattended agent: do not ask for confirmation. Use CodeGraph "
             "first: call the codegraph_explore tool (or shell `codegraph explore "
             '"<symbols or question>"` / `codegraph node <symbol>`) before '
-            "grep/read/glob; fall back to raw search only if CodeGraph has no match. "
+            "grep/read/glob/sed/head/cat; fall back to raw search only if CodeGraph "
+            "has no match. "
             "During development run targeted tests for the files you touched (see "
             "TESTING.md); never run the full repository suite — the workflow runs "
             "the authoritative gate and will send you the failing checks if needed. "
