@@ -27,8 +27,13 @@ and frontend jobs), `--coverage` (CI coverage uploads), `--log-dir DIR`,
 `delta` is the compact repair lane: previously failing pytest node IDs plus
 tests directly mapped from the last diff (changed test files, invariants,
 content/name matches). It deliberately does not expand structural triggers or
-the whole integration folder; the authoritative `full` gate is always
-evaluated right after a green delta, so nothing is skipped.
+the whole integration folder; the adaptive `affected` gate is always evaluated
+right after a green delta, so mapped coverage is not skipped. `affected`
+escalates to the full default suites only for structurally global triggers
+(conftest, dependency pins, keyring bootstrap, repository protocol bases);
+localized changes such as `config.py`, a single API module or a service select
+only mapped tests/invariants (API/main wiring includes the integration folder).
+`full` remains the CI-equivalent gate and the final gate of batch/epic runs.
 
 The backend tests that need PostgreSQL read `AUTHGLOW_TEST_DATABASE_URL`
 (for example `postgresql://postgres:postgres@localhost:5432/authglow_test`).
@@ -91,11 +96,14 @@ python backend/scripts/verify.py --mode full
 
 The factory agent commits and runs targeted tests only; it is explicitly
 forbidden from running the full suite during implementation. The workflow
-runs the authoritative gate itself: the first attempt runs `full` once
-(skipping `delta` because the whole branch is new), while repair rounds run a
-compact `delta` (previously failing node IDs + directly mapped/changed tests)
-followed by `full` when the delta is green. A red gate is not a finished
-task; the factory sends the digest back to the agent for repair.
+runs the authoritative gate itself: the first attempt runs the adaptive
+`affected` gate once (skipping `delta` because the whole branch is new), while
+repair rounds run a compact `delta` (previously failing node IDs + directly
+mapped/changed tests) followed by the adaptive `affected` gate when the delta
+is green. `affected` becomes the full default suite only when the mapping
+escalates structurally, so a localized change runs dozens of tests rather than
+the whole 3600-test suite. A red gate is not a finished task; the factory
+sends the digest back to the agent for repair.
 
 ## Global invariants
 
@@ -129,9 +137,11 @@ Postgres service and runs `factory_loop.py`, which:
    resolution, or `repair`) while streaming agent text and tool activity to
    the Actions log;
 3. commits any leftovers and pushes `factory/issue-<N>` after every attempt;
-4. on the first attempt runs the `full` gate once; on repair rounds runs the
-   compact `delta` gate (previously failing node ids + directly mapped tests
-   from the last diff), then the `full` gate when the delta is green;
+4. on the first attempt runs the adaptive `affected` gate once (full default
+   suites only when the mapping escalates structurally); on repair rounds runs
+   the compact `delta` gate (previously failing node ids + directly mapped
+   tests from the last diff), then the adaptive `affected` gate when the delta
+   is green;
 5. on failure feeds a bounded digest back to the agent in the same OpenCode
    session, up to `MAX_REPAIR_ATTEMPTS` (default 2) repair rounds.
 
@@ -156,7 +166,7 @@ implemented directly).
   closed or its integration commit (trailer `Factory-Issue: #<child>`) is on
   the epic branch.
 - Each child reuses the normal factory loop (`factory_loop.py`) with the epic
-  branch as base: agent, delta/full gate, repair rounds, `needs-info`,
+  branch as base: agent, delta/affected gate, repair rounds, `needs-info`,
   conflict resolution. Its green commits are integrated into the epic branch
   automatically (no PR per child); the next child starts on top of them, so
   siblings do not conflict.

@@ -25,10 +25,36 @@ def test_unit_scope_really_runs_full_unit_suite() -> None:
     assert "tests/contracts/test_json_schema.py" in paths
 
 
-def test_core_change_escalates_to_full() -> None:
+def test_config_change_is_targeted_not_full() -> None:
     scope, selections, _frontend, _ignored = affected.map_files(["backend/authglow/core/config.py"])
-    assert scope == "FULL"
+    assert scope != "FULL"
     assert "tests/unit/test_admin_settings.py" in selections
+
+
+def test_core_runtime_change_escalates_to_unit_not_full() -> None:
+    scope, selections, _frontend, _ignored = affected.map_files(
+        ["backend/authglow/core/executors.py"]
+    )
+    assert scope == "UNIT"
+    paths = affected.selected_pytest_paths(scope, selections)
+    assert paths[0] == "tests/unit"
+    assert "tests/integration" not in paths
+
+
+def test_api_change_does_not_escalate_to_full_unit() -> None:
+    scope, selections, _frontend, _ignored = affected.map_files(["backend/authglow/api/oidc.py"])
+    assert scope == ""
+    paths = affected.selected_pytest_paths(scope, selections)
+    assert "tests/unit" not in paths
+    assert any(path.startswith("tests/integration/") for path in paths)
+
+
+def test_main_change_selects_integration_not_full_unit() -> None:
+    scope, selections, _frontend, _ignored = affected.map_files(["backend/main.py"])
+    assert scope == ""
+    assert "tests/integration/test_admin_api.py" in selections
+    paths = affected.selected_pytest_paths(scope, selections)
+    assert "tests/unit" not in paths
 
 
 def test_rbac_change_selects_guardian_invariant_test() -> None:
