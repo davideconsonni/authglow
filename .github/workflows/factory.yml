@@ -248,6 +248,18 @@ jobs:
             git checkout -b "${BRANCH}" "origin/${BASE_REF}"
             echo "Created fresh branch ${BRANCH} from origin/${BASE_REF}."
           fi
+          # Pre-merge the latest base into a resumed branch before any factory script
+          # runs, so a resume never executes stale orchestrator code from an old branch.
+          if [ "${BRANCH_EXISTS}" = "true" ] \
+            && ! git merge-base --is-ancestor "origin/${BASE_REF}" HEAD; then
+            if git merge --no-edit -m "chore(factory): sync ${BASE_REF} into ${BRANCH}" "origin/${BASE_REF}"; then
+              git push origin "HEAD:refs/heads/${BRANCH}" \
+                || echo "warning: pre-merge push failed; the factory loop will push later."
+            else
+              git merge --abort || true
+              echo "Pre-merge with origin/${BASE_REF} conflicted; the factory loop will resolve it."
+            fi
+          fi
           mkdir -p /tmp/factory
           gh issue view "$ISSUE_NUMBER" --json number,title,body,labels,comments \
             --jq '"# Issue #\(.number): \(.title)\n\n\(.body // "")\n\n## Labels\n" + ([.labels[].name] | join(", ")) + "\n\n## Comments\n" + ([.comments[] | "- " + (.body // "")] | join("\n"))' \
