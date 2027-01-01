@@ -192,6 +192,33 @@ def _child_state(
     return "ready"
 
 
+def projected_order(
+    graph: Graph,
+    integrated: Iterable[int],
+    *,
+    resumable: Iterable[int] = (),
+    resume_needs_info: Iterable[int] = (),
+) -> tuple[List[int], Action]:
+    """Simulate the greedy ``plan_next`` loop without executing any child."""
+    resumable_set = set(resumable)
+    predicted: List[int] = []
+    simulated: Set[int] = set(integrated)
+    action = Action("done")
+    for _ in range(len(graph.order) + 1):
+        action = plan_next(
+            graph,
+            simulated,
+            resumable=resumable_set,
+            resume_needs_info=resume_needs_info,
+        )
+        if action.kind in ("start", "resume") and action.issue is not None:
+            predicted.append(action.issue)
+            simulated.add(action.issue)
+            continue
+        break
+    return predicted, action
+
+
 def build_batch_plan(
     graph: Graph,
     integrated: Iterable[int],
@@ -202,22 +229,12 @@ def build_batch_plan(
     """Render the batch map (child states, blockers, projected order) as Markdown."""
     integrated_set = set(integrated)
     resumable_set = set(resumable)
-    predicted: List[int] = []
-    simulated: Set[int] = set(integrated_set)
-    terminal: Optional[Action] = None
-    for _ in range(len(graph.order) + 1):
-        action = plan_next(
-            graph,
-            simulated,
-            resumable=resumable_set,
-            resume_needs_info=resume_needs_info,
-        )
-        terminal = action
-        if action.kind in ("start", "resume") and action.issue is not None:
-            predicted.append(action.issue)
-            simulated.add(action.issue)
-            continue
-        break
+    predicted, terminal = projected_order(
+        graph,
+        integrated_set,
+        resumable=resumable_set,
+        resume_needs_info=resume_needs_info,
+    )
     position = {number: index for index, number in enumerate(predicted, start=1)}
 
     lines = [
@@ -240,16 +257,15 @@ def build_batch_plan(
         lines.append("Planned order: " + " → ".join(f"#{number}" for number in predicted))
     else:
         lines.append("Planned order: — (nothing runnable)")
-    if terminal is not None:
-        if terminal.kind == "wait" and terminal.waiting_blockers:
-            lines.append(
-                "Waiting on external open blockers: "
-                + ", ".join(f"#{number}" for number in terminal.waiting_blockers)
-            )
-        elif terminal.kind == "cycle" and terminal.cycle_nodes:
-            lines.append(
-                "Dependency cycle: " + ", ".join(f"#{number}" for number in terminal.cycle_nodes)
-            )
+    if terminal.kind == "wait" and terminal.waiting_blockers:
+        lines.append(
+            "Waiting on external open blockers: "
+            + ", ".join(f"#{number}" for number in terminal.waiting_blockers)
+        )
+    elif terminal.kind == "cycle" and terminal.cycle_nodes:
+        lines.append(
+            "Dependency cycle: " + ", ".join(f"#{number}" for number in terminal.cycle_nodes)
+        )
     return "\n".join(lines)
 
 
@@ -546,14 +562,26 @@ class BatchRunner:
         """Publish the epic branch so origin/<epic> exists for child gates."""
         self._push_epic()
 
-    def _integrated_from_epic(self) -> Set[int]:
-        log = self._git_ok("log", "--format=%B", "HEAD")
+    def _integrated_from_epic(self, ref: str = "HEAD") -> Set[int]:
+        log = self._git_ok("log", "--format=%B", ref)
         return parse_integrated(log)
+
+    def _epic_ref(self) -> Optional[str]:
+        for candidate in (f"origin/{self.epic_branch}", self.epic_branch):
+            probe = self._git("rev-parse", "--verify", "--quiet", candidate)
+            if probe.returncode == 0:
+                return candidate
+        return None
+
+    def _child_branch(self, child: int) -> str:
+        # Sibling of the epic branch: git cannot store both
+        # refs/heads/<epic> and refs/heads/<epic>/issue-<child>.
+        return f"{self.epic_branch}-issue-{child}"
 
     def _remote_child_branches(self) -> Set[int]:
         result = self._git("ls-remote", "--heads", "origin")
         numbers: Set[int] = set()
-        prefix = f"refs/heads/{self.epic_branch}/issue-"
+        prefix = f"refs/heads/{self.epic_branch}-issue-"
         for line in result.stdout.splitlines():
             parts = line.split()
             if len(parts) != 2:
@@ -620,7 +648,7 @@ class BatchRunner:
         if "factory-failed" in node.labels or "needs-info" in node.labels:
             self.gh.edit_labels(child, remove=["factory-failed", "needs-info"])
 
-        child_branch = f"{self.epic_branch}/issue-{child}"
+        child_branch = self._child_branch(child)
         remote_children = self._remote_child_branches()
         if child in remote_children:
             fetch = self._git(
@@ -774,6 +802,183 @@ class BatchRunner:
         (self.factory_dir / "agent-summary.md").write_text(summary_text + "\n", encoding="utf-8")
         return self._finish(False, 0)
 
+    def _pause_child_failure(self, child: int) -> int:
+        failure = self.factory_dir / "children" / str(child) / "failure-summary.md"
+        detail = failure.read_text(encoding="utf-8", errors="replace") if failure.exists() else ""
+        self._failure_summary(f"Factory batch stopped on child #{child}.\n\n{detail[:4000]}")
+        self.gh.comment(
+            self.root,
+            f"Factory batch in pausa: fallito il sotto-ticket #{child} "
+            f"(dettagli in #{child}). Risolvi o riprova il figlio, poi "
+            f"riapplica `factory` su questa spec.",
+        )
+        self.gh.edit_labels(self.root, remove=["factory"])
+        return self._finish(True, 1)
+
+    # ----------------------------------------------------------- workflow modes
+
+    def plan(self) -> int:
+        """Publish the batch map and emit ``tickets`` for the job matrix."""
+        try:
+            self.graph = fetch_graph(self.root, self.gh)
+            if not self.graph.order:
+                self._set_output("tickets", "[]")
+                return self._pause_parent(
+                    f"Factory batch: la issue #{self.root} non ha sub-issue da processare."
+                )
+            ref = self._epic_ref()
+            self.integrated = self._integrated_from_epic(ref) if ref else set()
+            resumable, needs_info_resume = self._resume_sets()
+            self._publish_plan(
+                build_batch_plan(
+                    self.graph,
+                    self.integrated,
+                    resumable=resumable,
+                    resume_needs_info=needs_info_resume,
+                )
+            )
+            tickets, terminal = projected_order(
+                self.graph,
+                self.integrated,
+                resumable=resumable,
+                resume_needs_info=needs_info_resume,
+            )
+            # String items keep the reusable-workflow input (`type: string`) simple.
+            self._set_output("tickets", json.dumps([str(number) for number in tickets]))
+            if terminal.kind == "cycle":
+                nodes_text = ", ".join(f"#{number}" for number in terminal.cycle_nodes)
+                return self._fail(f"Factory batch: ciclo di dipendenze rilevato tra {nodes_text}.")
+            if terminal.kind == "wait":
+                waiting = ", ".join(f"#{number}" for number in terminal.waiting_blockers)
+                suffix = waiting or "blocker aperti"
+                return self._pause_parent(
+                    f"Factory batch: in attesa dei blocker aperti ({suffix})."
+                )
+            self._set_output("blocked", "false")
+            print(f"Factory batch tickets: {json.dumps(tickets)}", flush=True)
+            return 0
+        except BatchError as exc:
+            self._set_output("tickets", "[]")
+            return self._fail(str(exc))
+
+    def decide_child(self, child: int) -> int:
+        """Emit ``run=true`` only when ``child`` is the next planned action."""
+        try:
+            self.graph = fetch_graph(self.root, self.gh)
+            self.integrated = self._integrated_from_epic()
+            resumable, needs_info_resume = self._resume_sets()
+            action = plan_next(
+                self.graph,
+                self.integrated,
+                resumable=resumable,
+                resume_needs_info=needs_info_resume,
+            )
+            run = action.kind in ("start", "resume") and action.issue == child
+            if not run:
+                next_text = (
+                    f"#{action.issue} ({action.kind})" if action.issue is not None else action.kind
+                )
+                print(
+                    f"Factory child #{child}: skipped; next planned action is {next_text}.",
+                    flush=True,
+                )
+            self._set_output("run", "true" if run else "false")
+            return 0
+        except BatchError as exc:
+            print(f"::error::{exc}", file=sys.stderr)
+            self._set_output("run", "false")
+            return 1
+
+    def run_child(self, child: int) -> int:
+        """Run one planned child and integrate it into the epic branch."""
+        try:
+            self.graph = fetch_graph(self.root, self.gh)
+            self._merge_origin_main()
+            self.integrated = self._integrated_from_epic()
+            resumable, needs_info_resume = self._resume_sets()
+            action = plan_next(
+                self.graph,
+                self.integrated,
+                resumable=resumable,
+                resume_needs_info=needs_info_resume,
+            )
+            if action.kind not in ("start", "resume") or action.issue != child:
+                print(
+                    f"Factory child #{child}: not the next planned action; skipping.",
+                    flush=True,
+                )
+                self._set_output("blocked", "false")
+                return 0
+            print(
+                f"\n=== Batch child #{child} ({action.kind}, "
+                f"resume_needs_info={action.resume_needs_info}) ===",
+                flush=True,
+            )
+            outcome = self._run_child(child, resume_needs_info=action.resume_needs_info)
+            if outcome == "needs-info":
+                return self._pause_parent(
+                    f"Factory batch: il sotto-ticket #{child} richiede chiarimenti "
+                    f"(vedi #{child}). Rispondi lì e riapplica `factory` a questa spec.",
+                    label="needs-info",
+                )
+            if outcome == "failed":
+                return self._pause_child_failure(child)
+            self._set_output("blocked", "false")
+            return 0
+        except BatchError as exc:
+            return self._fail(str(exc))
+
+    def finish(self) -> int:
+        """Validate the plan is done, run the final full gate and prepare the PR."""
+        try:
+            self.graph = fetch_graph(self.root, self.gh)
+            if not self.graph.order:
+                return self._pause_parent(
+                    f"Factory batch: la issue #{self.root} non ha sub-issue da processare."
+                )
+            self._merge_origin_main()
+            self.integrated = self._integrated_from_epic()
+            resumable, needs_info_resume = self._resume_sets()
+            action = plan_next(
+                self.graph,
+                self.integrated,
+                resumable=resumable,
+                resume_needs_info=needs_info_resume,
+            )
+            if action.kind != "done":
+                return self._incomplete_batch(action)
+            self.child_summaries = [
+                f"- #{number} {self.graph.nodes[number].title}: "
+                f"integrated into `{self.epic_branch}`"
+                for number in self.graph.order
+                if number in self.integrated
+            ]
+            prepare_issue_context(self.root, self.factory_dir, self.gh)
+            return self._finish_batch()
+        except BatchError as exc:
+            return self._fail(str(exc))
+
+    def _incomplete_batch(self, action: Action) -> int:
+        self._set_output("blocked", "true")
+        if action.kind == "cycle":
+            nodes_text = ", ".join(f"#{number}" for number in action.cycle_nodes)
+            return self._fail(f"Factory batch: ciclo di dipendenze rilevato tra {nodes_text}.")
+        if action.kind == "wait":
+            waiting = ", ".join(f"#{number}" for number in action.waiting_blockers)
+            message = f"Factory batch: in attesa dei blocker aperti ({waiting or 'aperti'})."
+        elif action.issue is not None:
+            message = (
+                f"Factory batch in pausa: il piano non e' completo "
+                f"(prossimo passo: #{action.issue}, {action.kind})."
+            )
+        else:
+            message = "Factory batch in pausa: il piano non e' completo."
+        labels = _labels_from_payload(self.gh.issue(self.root))
+        if "factory" in labels:
+            return self._pause_parent(message)
+        print(f"{message} Riapplicare `factory` sulla spec per riprendere.", flush=True)
+        return 0
+
     # -------------------------------------------------------------------- run
 
     def run(self) -> int:
@@ -840,26 +1045,7 @@ class BatchRunner:
                         label="needs-info",
                     )
                 if outcome == "failed":
-                    detail = (
-                        (
-                            self.factory_dir / "children" / str(child) / "failure-summary.md"
-                        ).read_text(encoding="utf-8", errors="replace")
-                        if (
-                            self.factory_dir / "children" / str(child) / "failure-summary.md"
-                        ).exists()
-                        else ""
-                    )
-                    self._failure_summary(
-                        f"Factory batch stopped on child #{child}.\n\n{detail[:4000]}"
-                    )
-                    self.gh.comment(
-                        self.root,
-                        f"Factory batch in pausa: fallito il sotto-ticket #{child} "
-                        f"(dettagli in #{child}). Risolvi o riprova il figlio, poi "
-                        f"riapplica `factory` su questa spec.",
-                    )
-                    self.gh.edit_labels(self.root, remove=["factory"])
-                    return self._finish(True, 1)
+                    return self._pause_child_failure(child)
                 # Outcome "ok" continues the loop with the next child.
         except BatchError as exc:
             return self._fail(str(exc))
@@ -897,6 +1083,27 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         type=int,
         default=int(os.environ.get("FACTORY_REPAIR_TIMEOUT_SECONDS", "900")),
     )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--plan", action="store_true", help="publish the batch plan only")
+    mode.add_argument(
+        "--decide-child",
+        type=int,
+        default=None,
+        metavar="N",
+        help="output run=true only when child N is the next planned action",
+    )
+    mode.add_argument(
+        "--child",
+        type=int,
+        default=None,
+        metavar="N",
+        help="run exactly one planned child and integrate it into the epic branch",
+    )
+    mode.add_argument(
+        "--finish",
+        action="store_true",
+        help="verify the plan is done, run the final full gate and prepare the PR",
+    )
     args = parser.parse_args(argv)
     runner = BatchRunner(
         repo_root=args.repo_root,
@@ -909,6 +1116,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         initial_timeout=args.initial_timeout,
         repair_timeout=args.repair_timeout,
     )
+    if args.plan:
+        return runner.plan()
+    if args.decide_child is not None:
+        return runner.decide_child(args.decide_child)
+    if args.child is not None:
+        return runner.run_child(args.child)
+    if args.finish:
+        return runner.finish()
     return runner.run()
 
 

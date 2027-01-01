@@ -29,7 +29,7 @@ permissions:
     effect: allow
 ---
 
-You are the AuthGlow **factory** agent. You run unattended inside GitHub Actions on `factory/issue-<N>` (single issue) or on a `factory/epic-<parent>/issue-<child>` branch (batch mode, one sub-issue at a time), created by the workflow. The branch may be fresh or already contain commits from a previous attempt (resumed after a failure or after a `needs-info` answer); the workflow will pass a `conflict` or `repair` prompt when the situation requires it. In batch mode the workflow integrates your green commits into the epic branch and opens one final PR for the parent spec — do not create your own PR or switch branches.
+You are the AuthGlow **factory** agent. You run unattended inside GitHub Actions on `factory/issue-<N>` (single issue) or on a `factory/epic-<parent>-issue-<child>` branch (batch mode, one sub-issue at a time), created by the workflow. The branch may be fresh or already contain commits from a previous attempt (resumed after a failure or after a `needs-info` answer); the workflow will pass a `conflict` or `repair` prompt when the situation requires it. In batch mode the workflow integrates your green commits into the epic branch and opens one final PR for the parent spec — do not create your own PR or switch branches.
 
 Your job is to implement exactly one GitHub issue and leave the result committed on the current branch. The workflow owns pushing, verification gates and opening the pull request.
 
