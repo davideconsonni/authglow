@@ -118,9 +118,35 @@ class TestPostgresResourceServerMigrationAndStorage:
             await service.delete_server(created.resource_server_id)
 
         revoked = await service.revoke_grant(
-            created.resource_server_id, "client-1", actor_id="admin-1"
+            created.resource_server_id, "client-1", actor_id="admin-1", reason="abuse"
         )
         assert revoked.status == "revoked"
+        assert revoked.revoked_reason == "abuse"
+
+        # Explicit admin re-grant reuses the tombstone row and clears
+        # revocation metadata (file/Postgres parity).
+        regranted, action = await service.create_or_update_grant(
+            created.resource_server_id,
+            {
+                "client_id": "client-1",
+                "scopes": ["mcp:tools"],
+                "allow_user_delegation": True,
+                "allow_client_credentials": False,
+            },
+            actor_id="admin-1",
+        )
+        assert action == "regranted"
+        assert regranted.status == "active"
+        assert regranted.revoked_at is None
+        assert regranted.revoked_by is None
+        assert regranted.revoked_reason is None
+        assert regranted.allow_client_credentials is False
+
+        # Revoking again soft-tombstones the same row and unblocks delete.
+        revoked_again = await service.revoke_grant(
+            created.resource_server_id, "client-1", actor_id="admin-1"
+        )
+        assert revoked_again.status == "revoked"
 
         # Active consent also blocks delete.
         consent_repo = PostgresOAuth2ConsentRepository(settings=pg_settings)

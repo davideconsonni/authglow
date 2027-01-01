@@ -324,6 +324,11 @@ class TokenIntrospectedMetadata(OAuth2BaseMetadata):
     token_id: str
     active: bool
     token_type: Optional[str] = None
+    # Resource-bound introspection context (spec §3.8/§4.4).
+    resource_server_id: Optional[str] = None
+    resource_uri: Optional[str] = None
+    token_client_id: Optional[str] = None
+    denial_reason: Optional[str] = None
 
 
 class ConsentMetadata(OAuth2BaseMetadata):

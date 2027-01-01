@@ -43,6 +43,7 @@ export const queryKeys = {
   },
   resourceServers: {
     list: ['admin-resource-servers'],
+    grants: (resourceServerId: string) => ['resource-server-grants', resourceServerId],
   },
   claimPolicies: {
     preview: (kind: string, subjectId: string) => ['claim-policy-preview', kind, subjectId],

@@ -26,6 +26,10 @@ from authglow.models.user import User
 from authglow.services.audit import AuditService
 from authglow.services.auth.token_blacklist import token_blacklist
 from authglow.services.jwt import JWTService
+from authglow.services.oauth.bound_introspection import (
+    evaluate_bound_token_introspection,
+)
+from authglow.services.oauth.resource_binding import is_bound_value
 from authglow.services.oauth2 import OAuth2Service
 from authglow.services.refresh_token import RefreshTokenService
 
@@ -47,6 +51,20 @@ def _audience_allowed(token_aud: Optional[str], caller_client_id: str, settings:
     return token_aud == caller_client_id or (
         token_aud is None and caller_client_id == settings.oauth2_client_id
     )
+
+
+def _token_owner_allowed(token_data, caller_client_id: str, settings: Settings) -> bool:
+    """Ownership rule for access-token revocation / legacy introspection.
+
+    A token carrying the authoritative ``client_id`` claim (resource-bound
+    tokens and newly minted ``client_credentials`` tokens) belongs to that
+    client. Legacy access tokens without the claim keep the ``aud``-based
+    ownership rule unchanged.
+    """
+    client_id = getattr(token_data, "client_id", None)
+    if isinstance(client_id, str) and client_id:
+        return client_id == caller_client_id
+    return _audience_allowed(getattr(token_data, "aud", None), caller_client_id, settings)
 
 
 @router.post("/oauth2/revoke")
@@ -143,7 +161,7 @@ async def revoke_token(
             #     first-party client may revoke them.
             # Disallowed combinations are silently ignored and the
             # endpoint still answers 200 per RFC 7009 §2.2.
-            if not _audience_allowed(token_data.aud, resolved_client_id, settings):
+            if not _token_owner_allowed(token_data, resolved_client_id, settings):
                 return JSONResponse(status_code=200, content={})
             # Actually revoke: add jti to in-process blacklist
             await token_blacklist().revoke(token_data.jti, token_data.exp.timestamp())
@@ -218,6 +236,30 @@ async def introspect_token(
     if token_type_hint == "refresh_token" or not token_type_hint:
         rt = await refresh_token_service.get_refresh_token(token)
         if rt:
+            # Resource-bound refresh tokens are never "active" via bound
+            # introspection (spec §3.8): the Resource Server caller asks
+            # about access tokens; refresh is a legacy-owner concept.
+            if is_bound_value(getattr(rt, "resource_server_id", None)) or is_bound_value(
+                getattr(rt, "resource_uri", None)
+            ):
+                await audit_service.log_event(
+                    event_type=AuditEventType.TOKEN_INTROSPECTED,
+                    user_id=rt.user_id,
+                    email=None,
+                    client_id=resolved_client_id,
+                    ip_address=request.client.host if request.client else None,
+                    metadata=TokenIntrospectedMetadata(
+                        client_id=resolved_client_id,
+                        token_id=getattr(rt, "token_id", "unknown"),
+                        active=False,
+                        token_type="refresh_token",
+                        resource_server_id=getattr(rt, "resource_server_id", None),
+                        resource_uri=getattr(rt, "resource_uri", None),
+                        token_client_id=getattr(rt, "client_id", None),
+                        denial_reason="bound_refresh_token",
+                    ),
+                )
+                return {"active": False}
             # Ownership check (mirrors revoke_token): a client may
             # only introspect refresh tokens issued to itself.
             # RFC 7662 §2.2: an unauthorized introspection is answered
@@ -267,6 +309,34 @@ async def introspect_token(
     if token_type_hint == "access_token" or not token_type_hint:
         token_data = await jwt_service.decode_token(token)
         if token_data:
+            # Resource-bound tokens evaluate the full §3.8 live-authorized
+            # predicate (all-or-nothing, linked introspection client).
+            bound_outcome = await evaluate_bound_token_introspection(
+                settings,
+                token_data,
+                caller_client_id=resolved_client_id,
+                user_storage=user_storage,
+            )
+            if bound_outcome is not None:
+                await audit_service.log_event(
+                    event_type=AuditEventType.TOKEN_INTROSPECTED,
+                    user_id=token_data.sub,
+                    email=token_data.email,
+                    client_id=resolved_client_id,
+                    ip_address=request.client.host if request.client else None,
+                    metadata=TokenIntrospectedMetadata(
+                        client_id=resolved_client_id,
+                        token_id=token_data.jti or "unknown",
+                        active=bound_outcome.active,
+                        token_type="access_token",
+                        resource_server_id=bound_outcome.resource_server_id,
+                        resource_uri=bound_outcome.resource_uri,
+                        token_client_id=bound_outcome.token_client_id,
+                        denial_reason=bound_outcome.reason,
+                    ),
+                )
+                return bound_outcome.response
+
             # RFC 7662 §2.2: the introspection response MUST NOT leak why a
             # token is inactive. The same audience binding as the
             # revocation endpoint is enforced silently: aud-bearing

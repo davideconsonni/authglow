@@ -46,6 +46,7 @@ from authglow.services.oauth.client_auth import (
 from authglow.services.oauth.resource_binding import (
     BoundResourceDecision,
     ResourceBindingError,
+    bound_consent_valid,
     canonicalize_resource_values,
     evaluate_bound_transaction,
     is_bound_value,
@@ -168,7 +169,7 @@ async def _validate_bound_code_request(
 
     requested_scopes = auth_code.scope.split() if auth_code.scope else []
     try:
-        return await evaluate_bound_transaction(
+        decision = await evaluate_bound_transaction(
             ctx.settings,
             stored_resource_server_id=rsid,
             stored_resource_uri=ruri,
@@ -180,6 +181,20 @@ async def _validate_bound_code_request(
         )
     except ResourceBindingError as exc:
         raise _binding_error(exc) from exc
+    resource_scopes, _control = split_bound_scopes(decision.allowed_scopes)
+    if not await bound_consent_valid(
+        ctx.settings,
+        user_id=auth_code.user_id,
+        client_id=auth_code.client_id,
+        resource_server_id=decision.resource_server_id,
+        required_scopes=resource_scopes,
+    ):
+        raise OAuth2Error(
+            INVALID_TARGET,
+            "Consent is no longer valid for this resource",
+            status_code=400,
+        )
+    return decision
 
 
 async def _redeem_code(ctx: TokenContext, req: TokenRequest) -> _Redemption:

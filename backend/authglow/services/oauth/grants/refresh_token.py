@@ -63,15 +63,42 @@ async def handle_refresh_token(
             status_code=400,
         )
 
-    oauth_client = await authenticate_client(
-        oauth2_service,
-        resolved_client_id=resolved_client_id,
-        resolved_client_secret=resolved_client_secret,
-        client_assertion_type=req.client_assertion_type,
-        client_assertion=req.client_assertion,
-        basic_client_secret=req.basic_client_secret,
-        form_client_secret=req.client_secret,
-    )
+    try:
+        oauth_client = await authenticate_client(
+            oauth2_service,
+            resolved_client_id=resolved_client_id,
+            resolved_client_secret=resolved_client_secret,
+            client_assertion_type=req.client_assertion_type,
+            client_assertion=req.client_assertion,
+            basic_client_secret=req.basic_client_secret,
+            form_client_secret=req.client_secret,
+        )
+    except OAuth2Error as exc:
+        if exc.error == INVALID_CLIENT:
+            # Bound refresh live-policy failures (disabled/deleted client)
+            # map to invalid_grant without consuming the token (spec §3.8).
+            probe = getattr(ctx.refresh_token_service, "get_refresh_token", None)
+            if probe is not None:
+                try:
+                    candidate = probe(refresh_token)
+                    if inspect.isawaitable(candidate):
+                        candidate = await candidate
+                except Exception:
+                    candidate = None
+                if (
+                    candidate is not None
+                    and getattr(candidate, "client_id", None) == resolved_client_id
+                    and (
+                        is_bound_value(getattr(candidate, "resource_server_id", None))
+                        or is_bound_value(getattr(candidate, "resource_uri", None))
+                    )
+                ):
+                    raise OAuth2Error(
+                        INVALID_GRANT,
+                        "Invalid or inactive client for this refresh token",
+                        status_code=400,
+                    ) from exc
+        raise
     if not oauth_client:
         raise OAuth2Error(INVALID_CLIENT, "Invalid client credentials", status_code=401)
 
