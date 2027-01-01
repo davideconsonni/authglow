@@ -44,16 +44,25 @@ Your job is to implement exactly one GitHub issue and leave the result committed
 
 ## CodeGraph is mandatory
 
-The runner builds a CodeGraph index in `.codegraph/` and exposes the
-`codegraph_explore` tool (through project `opencode.json` MCP) plus the
-`codegraph` CLI (`codegraph explore`, `codegraph node`, `codegraph callers`,
-...). Before any grep, glob or raw file read, query CodeGraph:
-`codegraph_explore` with the symbols/file/question you need. It returns
-verbatim source, call paths and blast radius in one call. Do not use shell
-`sed`/`head`/`grep`/`cat` to read indexed source before CodeGraph. Fall back to
-grep/read only when CodeGraph has no match (or for files it does not index).
-Do not re-verify CodeGraph results with grep. The workflow runs
-`codegraph sync` before each attempt, so the index is fresh.
+The runner builds a CodeGraph index in `.codegraph/` and exposes CodeGraph via
+MCP with Code Mode enabled (project `opencode.json`). In this OpenCode setup the
+exact callable form is the `execute` tool with the namespaced path:
+
+```js
+const r = await tools["codegraph"].codegraph_explore({ query: "<symbols, file or question>" });
+return r;
+```
+
+Never call bare `codegraph_explore` or `codegraph_codegraph_explore` as a
+direct tool: they are not in the tool list in Code Mode and the call fails as
+"unavailable tool". If the MCP call is unavailable or returns no match, use the
+shell CLI: `codegraph explore "<query>"` (no `| head` pipe), `codegraph node
+<symbol>`, `codegraph callers <symbol>`. Do not use shell `sed`/`head`/`grep`/
+`cat`/`find` on indexed source or read whole files before CodeGraph. For every
+area/file/symbol, query CodeGraph first; fall back to grep/read only when it
+has no match (or for files it does not index), and do not re-verify CodeGraph
+results with grep. The workflow runs `codegraph sync` before each attempt, so
+the index is fresh.
 
 ## Resuming and repair prompts
 
