@@ -29,6 +29,8 @@ export interface PlaygroundState {
   authCode: string
   redirectUri: string
   scopes: string
+  /** Selected Resource Server URI ('' = legacy mode, no `resource`). */
+  resource: string
   state: string
   nonce: string
   apiKey: string
@@ -45,6 +47,7 @@ export interface PlaygroundState {
   setAuthCode: (code: string) => void
   setRedirectUri: (uri: string) => void
   setScopes: (scopes: string) => void
+  setResource: (resource: string) => void
   setState: (state: string) => void
   setNonce: (nonce: string) => void
   setApiKey: (key: string) => void
@@ -65,6 +68,7 @@ export const usePlaygroundStore = create<PlaygroundState>((set) => ({
   authCode: '',
   redirectUri: '',
   scopes: 'openid profile email offline_access',
+  resource: '',
   state: generateOAuthState(),
   nonce: generateOAuthNonce(),
   apiKey: '',
@@ -81,6 +85,7 @@ export const usePlaygroundStore = create<PlaygroundState>((set) => ({
   setAuthCode: (code) => set({ authCode: code }),
   setRedirectUri: (uri) => set({ redirectUri: uri }),
   setScopes: (scopes) => set({ scopes }),
+  setResource: (resource) => set({ resource }),
   setState: (state) => set({ state }),
   setNonce: (nonce) => set({ nonce }),
   setApiKey: (key) => set({ apiKey: key }),
@@ -105,6 +110,7 @@ export const usePlaygroundStore = create<PlaygroundState>((set) => ({
       nonce: generateOAuthNonce(),
       authCode: '',
       redirectUri: '',
+      resource: '',
       apiKey: '',
       responseData: null,
     }),

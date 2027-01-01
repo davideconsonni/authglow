@@ -8,7 +8,7 @@ docs/
 │   ├── getting-started/   # Zero-to-signed-in setup guides
 │   ├── reference/         # Complete feature and endpoint catalog (features.md, FAPI.md)
 │   ├── flows/             # OAuth2/OIDC protocol flows (PKCE, DPoP, Device Auth, etc.)
-│   └── guides/            # Integrator guides (CIE, Google Federation, SMS/Phone)
+│   └── guides/            # Integrator guides (CIE, Google Federation, SMS/Phone, MCP authorization)
 │
 ├── project/          # 2. Operations & Project Tracking
 │   ├── plans/             # Engineering roadmaps & work items (active/ and archive/)
@@ -31,6 +31,7 @@ docs/
 | **I want to run the Docker images** | `docs/product/` | [`product/getting-started/docker.md`](product/getting-started/docker.md) |
 | **I want to deploy, scale, or publish images** | `docs/internals/` | [`internals/architecture/deployment.md`](internals/architecture/deployment.md) |
 | **I want to implement or review an OAuth2/OIDC flow** | `docs/product/` | [`product/flows/README.md`](product/flows/README.md) |
+| **I want to protect an MCP server with AuthGlow** | `docs/product/` | [`product/guides/mcp/README.md`](product/guides/mcp/README.md) |
 | **I want to check supported standards & features** | `docs/product/` | [`product/reference/features.md`](product/reference/features.md) |
 | **I need performance numbers or capacity planning** | `docs/product/` | [`product/reference/performance.md`](product/reference/performance.md) |
 | **I am an AI agent / Developer extending AuthGlow** | `docs/internals/` | [`../ARCHITECTURE.md`](../ARCHITECTURE.md) and [`internals/architecture/`](internals/architecture/) |

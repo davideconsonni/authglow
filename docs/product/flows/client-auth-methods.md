@@ -15,9 +15,13 @@ revocation/introspection/DCR endpoints).
 
 ## Supported methods
 
+Anonymous DCR registers **public clients only** (`none`); shared-secret methods
+are available for admin-created/confidential clients. See
+[`dcr.md`](dcr.md) for DCR/CIMD details.
+
 | Method | Alg | Description | Notes |
 |--------|-----|-------------|-------|
-| `client_secret_basic` | — | HTTP Basic. | Legacy default. |
+| `client_secret_basic` | — | HTTP Basic. | Legacy default for administrator-created clients. |
 | `client_secret_post` | — | Secret in the form body. | |
 | `client_secret_jwt` | HS256 | `client_assertion` JWT signed with a symmetric key. | Key **server-minted** per client, shown once, never persisted in cleartext. |
 | `private_key_jwt` | RS256 | `client_assertion` JWT signed with a private key. | Public JWK registered at DCR (`public_jwk`). |

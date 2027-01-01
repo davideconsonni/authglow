@@ -40,6 +40,21 @@ sequenceDiagram
 
 ## How we support it
 
+### Opt-in resource binding (MCP / RFC 8707)
+
+`POST /oauth2/device/authorize` accepts repeated `resource` form values. When
+present, the value is canonicalized, must be one distinct active Resource
+Server (`invalid_target` otherwise), and the binding is persisted on the device
+authorization. The user verification page displays the resource only for bound
+transactions. Token polling must present the matching canonical `resource`;
+mismatch/missing on a bound device code or a `resource` on a legacy device code
+→ `invalid_target` without consuming the code. A bound device request from a
+`dpop_bound=true` client or carrying a `DPoP` proof header is rejected with
+`invalid_request`; no device authorization is stored. Consent and access tokens
+follow the bound rules (`aud` canonical resource URI, `typ=at+jwt`, resource
+scopes, Bearer/no `cnf`, 15-minute default or Resource Server lifetime). Legacy
+device requests without `resource` keep the existing behavior.
+
 ### Device → server (init)
 
 ```
@@ -137,8 +152,9 @@ refresh token.
 | Approval | **Custom**: requires an authenticated user session on `/api/oauth2/device/*` (first-party AuthGlow API, not part of RFC 8628); SPA page at `/oauth2/device/verify`. |
 | `verification_uri` | Built from `FRONTEND_BASE_URL` + `/oauth2/device/verify`. |
 | `verification_uri_complete` | Issued (`?user_code=...`, UX optimization). |
-| Scopes | Default `read`; validated against the client's allowed scopes. |
-| Refresh token | Only issued when the granted scopes include `offline_access`. |
+| Scopes | Default `read`; validated against the client's allowed scopes. Bound mode processes resource scopes separately (RS allowed ∩ grant/policy ∩ consent; no OIDC/reserved scopes; no `offline_access` in bound access-token scope). |
+| Resource binding | Opt-in `resource` at device authorize, persisted on the device authorization, matching `resource` required at token polling (`invalid_target` otherwise); bound `dpop_bound` client → `invalid_request`; binding preserved on issued access/refresh tokens. |
+| Refresh token | Only issued when the granted scopes include `offline_access`; bound refresh preserves resource binding and runs live policy checks before rotation. |
 
 ---
 

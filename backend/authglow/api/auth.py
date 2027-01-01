@@ -48,7 +48,13 @@ router.add_api_route(
 router.add_api_route("/api/scopes", list_available_scopes, methods=["GET"], response_model=None)
 
 # Token endpoints
-router.add_api_route("/oauth2/token", token_endpoint, methods=["POST"], response_model=Token)
+router.add_api_route(
+    "/oauth2/token",
+    token_endpoint,
+    methods=["POST"],
+    response_model=Token,
+    response_model_exclude_none=True,
+)
 router.add_api_route(
     "/api/token/api-key", exchange_api_key_for_token, methods=["POST"], response_model=None
 )

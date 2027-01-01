@@ -4,6 +4,8 @@ import { api } from '../../../lib/api'
 import { usePlaygroundStore } from '../../../stores/playgroundStore'
 import { FlowStepper } from '../FlowStepper'
 import { ResponsePanel } from '../ResponsePanel'
+import { ResourceServerPicker } from '../ResourceServerPicker'
+import { formatFlowError } from '../../../lib/playgroundErrors'
 
 const STEPS = [
   { id: 'input', label: 'Token Input' },
@@ -24,11 +26,13 @@ export function RefreshTokenFlow() {
   const [localToken, setLocalToken] = useState(store.refreshToken)
   const [localClientId, setLocalClientId] = useState(store.clientId)
   const [localClientSecret, setLocalClientSecret] = useState(store.clientSecret)
+  const [localResource, setLocalResource] = useState(store.resource ?? '')
 
   const handleGo = async () => {
     store.setRefreshToken(localToken)
     store.setClientId(localClientId)
     store.setClientSecret(localClientSecret)
+    store.setResource?.(localResource.trim())
     setCompleted(['input'])
     setCurrentStep('request')
   }
@@ -43,6 +47,7 @@ export function RefreshTokenFlow() {
         grant_type: 'refresh_token',
         refresh_token: localToken,
       }
+      if (localResource.trim()) formBody.resource = localResource.trim()
       const headers: Record<string, string> = {}
       if (localClientId && localClientSecret) {
         headers['Authorization'] = 'Basic ' + btoa(`${localClientId}:${localClientSecret}`)
@@ -62,7 +67,7 @@ export function RefreshTokenFlow() {
       setCurrentStep('result')
     } catch (err: unknown) {
       if (err instanceof Error && 'status' in err) setHttpStatus((err as { status: number }).status)
-      const msg = err instanceof Error ? err.message : 'Failed'
+      const msg = formatFlowError(err)
       setError(msg)
       setResponse(JSON.stringify({ error: msg }, null, 2))
     } finally {
@@ -101,6 +106,12 @@ export function RefreshTokenFlow() {
               <input aria-label="Client Secret" value={localClientSecret} onChange={(e) => setLocalClientSecret(e.target.value)} type="password" autoComplete="off" placeholder="secret" className="w-full rounded-xl border border-surface-2 bg-surface-1 py-2.5 px-3 font-mono text-sm text-text-primary placeholder:text-text-muted focus:border-brand-accent focus:outline-none" />
             </div>
           </div>
+          <ResourceServerPicker value={localResource} onChange={setLocalResource} />
+          <p className="text-xs text-text-muted">
+            Bound refresh tokens require the original resource URI; leave empty for a legacy refresh
+            token. A bound chain with a missing or mismatched resource returns{' '}
+            <code className="font-mono">invalid_target</code>.
+          </p>
           <button onClick={handleGo} disabled={!localToken} className="btn-cta flex items-center gap-2 rounded-xl bg-gradient-cta px-4 py-2 text-sm font-semibold text-white shadow-glow-accent hover:scale-[1.02]">
             Next <ArrowRight size={16} />
           </button>
@@ -113,6 +124,11 @@ export function RefreshTokenFlow() {
             <code className="block text-xs font-mono text-text-secondary">POST /oauth2/token</code>
             <code className="block text-xs font-mono text-text-muted">grant_type=refresh_token</code>
             <code className="block text-xs font-mono text-text-muted truncate">refresh_token={localToken.slice(0, 30)}...</code>
+            {localResource.trim() && (
+              <code className="block break-all text-xs font-mono text-text-muted">
+                resource={localResource.trim()}
+              </code>
+            )}
           </div>
           <button onClick={handleRequest} disabled={loading} className="btn-cta flex items-center gap-2 rounded-xl bg-gradient-cta px-4 py-2 text-sm font-semibold text-white shadow-glow-accent hover:scale-[1.02]">
             {loading ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}
@@ -132,7 +148,13 @@ export function RefreshTokenFlow() {
         </div>
       )}
 
-      <ResponsePanel response={response} status={httpStatus} error={error} loading={loading} />
+      <ResponsePanel
+        response={response}
+        status={httpStatus}
+        error={error}
+        loading={loading}
+        resource={localResource.trim()}
+      />
     </div>
   )
 }

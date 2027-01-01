@@ -76,6 +76,25 @@ class TestUserInfoEndpoint:
         assert response.status_code == 403
         assert "openid" in response.json()["detail"].lower()
 
+    @pytest.mark.parametrize("typ", ["at+jwt", "application/at+jwt"])
+    def test_userinfo_rejects_both_bound_typ_variants(
+        self, jwt_service, _userinfo_app, typ
+    ):
+        token = jwt_service.create_access_token(
+            user_id="userinfo-test-typ",
+            email="userinfo-test-typ@example.com",
+            scopes=["openid", "mcp:tools"],
+            audience="https://mcp.example.com/mcp",
+            azp="test-client-id",
+            client_id="test-client-id",
+            typ=typ,
+        )
+        response = _userinfo_app.get(
+            "/oauth2/userinfo",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert response.status_code == 401, response.text
+
     def test_userinfo_rejects_token_without_audience(self, _userinfo_app, test_settings):
         """OA-403: legacy tokens without `aud` → 401, never userinfo."""
         from datetime import timedelta

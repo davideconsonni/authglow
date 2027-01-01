@@ -392,5 +392,5 @@ class TestDeviceTokenPolling:
         assert response.status_code == 200, response.text
         body = response.json()
         assert body["access_token"] == "at-fake"
-        assert body["refresh_token"] is None
+        assert body.get("refresh_token") is None
         rt_instance.create_refresh_token.assert_not_awaited()
