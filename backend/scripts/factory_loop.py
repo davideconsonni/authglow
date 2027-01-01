@@ -634,6 +634,37 @@ class FactoryLoop:
         if self._merge_in_progress():
             self._git("merge", "--abort")
 
+    def resolve_in_progress_conflict(self) -> None:
+        """Resolve an in-progress merge conflict with one agent attempt.
+
+        Assumes a conflicted merge is already in progress in ``repo_root`` (the
+        batch scheduler leaves the merge in place after a failed ``git merge``).
+        The agent resolves the conflicts and the merge is committed locally;
+        the caller is responsible for pushing. On failure the merge is aborted
+        and ``LoopError`` is raised, preserving the branch at its pre-merge
+        state for manual resolution or a later restart.
+        """
+        self.attempt_no += 1
+        result = self._invoke_agent("conflict", self.attempt_no)
+        if not result.ok:
+            detail = "; ".join(result.errors) or "opencode exited non-zero"
+            self._abort_merge()
+            raise LoopError(f"Agent run failed (conflict): {detail}")
+        if self._has_conflict_leftovers():
+            self._abort_merge()
+            raise LoopError(
+                "Conflict markers remained after the conflict-resolution attempt; "
+                "merge aborted, branch preserved for manual resolution or restart."
+            )
+        self._commit_remaining(
+            f"chore(factory): resolve conflicts for issue #{self.issue_number} "
+            f"(attempt {self.attempt_no})"
+        )
+        if self._merge_in_progress():
+            self._abort_merge()
+            raise LoopError("Merge did not complete; aborted and kept the branch.")
+        self._assert_protected_untouched()
+
     # ---------------------------------------------------------------- agent
 
     def _needs_info_present(self) -> bool:

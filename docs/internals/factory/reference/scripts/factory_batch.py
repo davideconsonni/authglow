@@ -551,12 +551,44 @@ class BatchRunner:
             return
         merge = self._git("merge", "--no-edit", f"origin/{self.base_ref}")
         if merge.returncode != 0:
+            if self._git("rev-parse", "-q", "--verify", "MERGE_HEAD").returncode != 0:
+                raise BatchError(
+                    f"Could not merge origin/{self.base_ref} into {self.epic_branch}:\n"
+                    f"{merge.stdout}{merge.stderr}"
+                )
+            print(
+                f"Merging origin/{self.base_ref} into {self.epic_branch} conflicts; "
+                "invoking the agent to resolve it.",
+                flush=True,
+            )
+            self._resolve_origin_main_conflict()
+        self._push_epic()
+
+    def _resolve_origin_main_conflict(self) -> None:
+        """Resolve a conflicted origin/<base> merge on the epic branch with the agent."""
+        conflict_dir = self.factory_dir / "batch-conflict"
+        prepare_issue_context(self.root, conflict_dir, self.gh)
+        loop = factory_loop.FactoryLoop(
+            repo_root=self.repo_root,
+            factory_dir=conflict_dir,
+            issue_number=str(self.root),
+            base_ref=self.base_ref,
+            branch=self.epic_branch,
+            max_repairs=0,
+            initial_timeout=self.initial_timeout,
+            repair_timeout=self.repair_timeout,
+            codegraph_warmup=not self._batch_warmup_done,
+        )
+        self._batch_warmup_done = True
+        try:
+            loop.resolve_in_progress_conflict()
+        except factory_loop.LoopError as exc:
             self._git("merge", "--abort")
             raise BatchError(
-                f"Merging origin/{self.base_ref} into {self.epic_branch} conflicts; "
-                "resolve it manually or restart the batch after updating main."
-            )
-        self._push_epic()
+                f"Merging origin/{self.base_ref} into {self.epic_branch} conflicts and "
+                f"automatic resolution failed: {exc}\n"
+                "Resolve it manually or restart the batch after updating main."
+            ) from exc
 
     def _ensure_epic_published(self) -> None:
         """Publish the epic branch so origin/<epic> exists for child gates."""

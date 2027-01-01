@@ -138,7 +138,9 @@ Git invariants:
   push; on conflict abort merge, best-effort push current branch to preserve work, fail.
   Prevents stale-branch workflow-file push rejection.
 - **Conflict at start**: merge base into branch; on conflicts run `conflict` agent prompt;
-  abort if markers remain; preserve branch for manual resolution.
+  abort if markers remain; preserve branch for manual resolution. The batch scheduler reuses
+  the same attempt (`FactoryLoop.resolve_in_progress_conflict`) whenever merging
+  `origin/<base>` into the epic branch conflicts.
 - **Protected paths** (gate scripts, guard, agent profile): compare changed files to base;
   any match → fatal error telling operator to merge gate changes to base via human review.
   Check before agent and after every attempt.
@@ -488,14 +490,20 @@ flowchart TD
 - Workflow shape for batch: `plan` job (publish map, emit ordered `tickets`); `child` job as
   GitHub job matrix (`factory (148)`, …) with `max-parallel: 1`, `fail-fast: false`, calling
   reusable `factory-child.yml` (light `--decide-child N` guard skips unless N is the next
-  planned action, then setup + `--child N`); `finalize` job (`--finish`) validates the plan
-  is done, runs the final full gate and opens the single PR (no PR when a child paused or
-  failed). Child branches are siblings `factory/epic-<N>-issue-<M>` so they coexist with
-  `refs/heads/factory/epic-<N>`.
+  planned action, then setup + `--child N`); `finalize` job (`--finish`, with the same
+  agent toolchain setup as a child: OpenCode CLI, CodeGraph index/MCP check, OIDC sign-in)
+  validates the plan is done, runs the final full gate and opens the single PR (no PR when
+  a child paused or failed). Child branches are siblings `factory/epic-<N>-issue-<M>` so
+  they coexist with `refs/heads/factory/epic-<N>`.
 - Child context dir `children/<child>/`; remove child `needs-info`/`factory-failed` before
   resume. External open blockers pause with comment. Time cap `FACTORY_BATCH_MAX_MINUTES`
   (default 300) pauses; next run recomputes state.
-- Integration merge conflict: abort merge, raise fatal error; branch preserved.
+- Merge conflicts with `origin/<base>` on the epic branch (child start and `finalize`): the
+  schedule leaves the conflicted merge in place and runs a `conflict` agent attempt
+  (`FactoryLoop.resolve_in_progress_conflict`, context dir `batch-conflict/`); on success
+  the merge is committed and pushed, on agent failure/timeout or leftover markers the merge
+  is aborted and the batch fails with the branch preserved. Non-merge git failures raise a
+  fatal error; branch preserved.
 - Parent is state, not labels: no per-child labels beyond child pause labels, no child PRs;
   epic branch + commit trailers + remote child branches + issue states are the state.
 - Final `closes-lines.txt` = `Closes #spec` + `Closes #child` for all discovered descendants;
@@ -517,8 +525,11 @@ CodeGraph index → preflight → agent auth → single: run loop → handle nee
 PR body + open PR + comment URL → upload attempts artifact (always) → failure comment
 (`failure() && !cancelled()`). Batch mode splits in three jobs: `plan` (`--plan`, tickets +
 map), `child` matrix (`max-parallel: 1`, reusable `factory-child.yml`: prepare epic +
-pre-merge, `--decide-child N`, setup, `--child N`, artifact), `finalize` (`--finish` → App
-token → PR → failure comment). Skeleton: Appendix F.
+pre-merge, `--decide-child N`, setup, `--child N`, artifact), `finalize` (prepare epic +
+pre-merge → agent toolchain setup + CodeGraph + OIDC sign-in → `--finish`, which resolves a
+conflicting `origin/<base>` merge with a `conflict` agent attempt before the final gate →
+App token → PR → failure comment; conflict attempts upload under the finalize artifact).
+Skeleton: Appendix F.
 
 Token scoping: `GH_TOKEN` only on steps calling `gh`; `FACTORY_GIT_TOKEN` only on steps doing
 remote git; `OPENCODE_API_KEY` only on loop/batch steps (from a masked sign-in step output,
@@ -648,7 +659,7 @@ Each phase: implement deliverables, run targeted checks, update docs/changelog a
 | **5 Repair + result** | Repair loop ≤2, delta+affected, digest handoff, no-progress stop; `factory_result_check.py` plan/acceptance/checked-spec; protected paths before/after attempts; loop unit tests (sequence, spin, resume, acceptance-only change, pre-push sync) | Broken change fixed within budget; exhausted/no-progress fails cleanly; acceptance/plan failures caught before tests; protected modification fails before gate |
 | **6 CodeGraph** | Pinned CLI + language servers; index build; MCP config direct tools; preflight; warmup + session reuse; sync each attempt; guard plugin; context preload; affected union + tests; profile/prompt exact names | Preflight fails fast on bad config/index/tools; warmup proves real tool call + session; guard blocks raw code reads, allows docs/config/writes/merge; affected union add-only; proof run shows real CodeGraph calls |
 | **7 PR/App/observability** | App token step + fallback; deterministic PR body + fallback + issue comment; live log rendering + tool inputs; artifacts; failure comment branch check; configurable timeouts; explicit allowlist agent env + non-persistent git auth + sanitized helper subprocesses; negative credential tests; cancellation/concurrency | App PR triggers normal CI (no `action_required`); PR body/acceptance/closes correct; logs live; artifact present; fake agent shell/Python/curl probes cannot recover or use GitHub tokens; `.git/config` has no auth; tokens only in steps needing them; timeouts propagate to batch |
-| **8 Batch/epic** | Recursive graph + blocked_by; cycle detect; plan_next resume>start>wait>done; `plan`/`child` matrix (`max-parallel: 1`, reusable `factory-child.yml`, `--decide-child` guard)/`finalize` jobs; child branches `factory/epic-<N>-issue-<M>`; child loop on epic; integration `--no-ff` trailer; child branch delete; pause/resume labels/comments; time cap; final full gate; one PR closes all; integration-conflict abort; unit tests (done, diamond, resume priority, external wait, cycle, trailer, plan tickets, decide skip, finish incomplete/done) | Proof spec with ≥2 blocked children runs as visible sequential matrix jobs, one PR closes all; out-of-order/paused children skip without setup and no PR; final full gate once; empty/cycle/wait handled |
+| **8 Batch/epic** | Recursive graph + blocked_by; cycle detect; plan_next resume>start>wait>done; `plan`/`child` matrix (`max-parallel: 1`, reusable `factory-child.yml`, `--decide-child` guard)/`finalize` jobs; child branches `factory/epic-<N>-issue-<M>`; child loop on epic; integration `--no-ff` trailer; child branch delete; pause/resume labels/comments; time cap; final full gate; one PR closes all; epic base-merge conflict resolved by `conflict` agent with abort fallback; unit tests (done, diamond, resume priority, external wait, cycle, trailer, plan tickets, decide skip, finish incomplete/done, merge conflict resolve/abort) | Proof spec with ≥2 blocked children runs as visible sequential matrix jobs, one PR closes all; out-of-order/paused children skip without setup and no PR; final full gate once; empty/cycle/wait handled |
 | **9 Machinery tests + docs** | Unit tests across loop/batch/gate/mapper/result/warmup/guard/config/affected parser; credential-isolation probe tests (allowlist, warmup, git auth env, workflow scoping, fake agent shell/Python/curl); `TESTING.md` factory section + credential contract/limits; `AGENTS.md`/router links; test hygiene pitfalls documented | Tests pass in normal targeted run, no network/LLM; docs check passes |
 | **10 Proof + hardening** | Run proof matrix (§5); record timings/evidence; fix friction; remove temp workflows/branches | Matrix all pass; DoD checklist complete; remaining limitations documented |
 
@@ -661,7 +672,7 @@ Each phase: implement deliverables, run targeted checks, update docs/changelog a
 | 3 | Repair exhausted / no-progress | Clean stop; branch preserved; `factory-failed`; failure comment digest; no PR |
 | 4 | Needs-info resume | Questions comment + labels, no PR; answer + re-apply continues with existing commits |
 | 5 | Resume after failure | Branch preserved; re-apply gate-first; green opens PR without agent call |
-| 6 | Conflict | Conflict prompt resolves preserving both; or safe abort with manual instruction |
+| 6 | Conflict | Conflict prompt resolves preserving both; or safe abort with manual instruction (same for a batch epic merge with `origin/<base>`, resolved and pushed by `finalize`) |
 | 7 | Stale branch / workflow change | Pre-push merge allows push; no workflow-permission rejection |
 | 8 | CodeGraph guard/preflight/warmup | Real tool calls; raw read blocked with guidance; docs/config allowed; bad config fails preflight; warmup failure actionable; exact names consistent |
 | 9 | Result check | Missing/unchecked/reworded acceptance or unticked plan fails first; digest actionable |
@@ -672,7 +683,7 @@ Each phase: implement deliverables, run targeted checks, update docs/changelog a
 | 14 | DB/service tests | Dedicated test DB env present; DB tests actually executed (not skipped); migrations dry-run; no `DATABASE_URL` leak |
 | 15 | Frontend non-src / docs triggers | Frontend non-src runs full frontend tests; docs/config triggers docs check; component split matches CI |
 | 16 | Batch happy path | `plan` emits ordered `tickets` and map; `child` matrix jobs run one at a time in blocker order; integration trailers; child branches `factory/epic-N-issue-M` cleaned after merge; one PR closes spec+children; single final full gate in `finalize` |
-| 17 | Batch pauses/graph errors | Child needs-info/failure pauses parent, later matrix children skip before setup, `finalize` opens no PR; external blocker/cycle/empty/integration-conflict handled |
+| 17 | Batch pauses/graph errors | Child needs-info/failure pauses parent, later matrix children skip before setup, `finalize` opens no PR; external blocker/cycle/empty handled; epic merge conflict resolved by agent or aborted cleanly |
 | 18 | CI speedups | PR concurrency cancels superseded; caches; advisory job separate; container smoke only relevant changes |
 | 19 | Secret handling | No credential-like literals; scanner config only documented test vectors; simulated leak remediation includes revoke + history rewrite |
 | 20 | Timeouts/live logs/artifacts | Forced timeout kills and preserves branch; live agent/tool lines stream; attempts artifact uploads |
