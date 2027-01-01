@@ -37,6 +37,8 @@ jobs:
       skip: ${{ steps.guards.outputs.skip }}
       branch_exists: ${{ steps.guards.outputs.branch_exists }}
       needs_info_resume: ${{ steps.guards.outputs.needs_info_resume }}
+      mode: ${{ steps.guards.outputs.mode }}
+      branch: ${{ steps.guards.outputs.branch }}
     steps:
       - name: Check trigger, actor, branch and blockers
         id: guards
@@ -58,7 +60,18 @@ jobs:
             *) echo "Actor ${ACTOR} is not allowed to trigger factory (role: ${role:-none})"; exit 1 ;;
           esac
 
-          BRANCH="factory/issue-${ISSUE_NUMBER}"
+          mode=single
+          sub_count=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${ISSUE_NUMBER}" \
+            --jq '.sub_issues_summary.total // 0' 2>/dev/null || echo 0)
+          case "$sub_count" in
+            ''|*[!0-9]*) sub_count=0 ;;
+          esac
+          if [ "${sub_count}" -gt 0 ]; then
+            mode=batch
+            BRANCH="factory/epic-${ISSUE_NUMBER}"
+          else
+            BRANCH="factory/issue-${ISSUE_NUMBER}"
+          fi
           had_needs_info=$(gh issue view "$ISSUE_NUMBER" --json labels \
             --jq '[.labels[].name] | index("needs-info") != null')
 
@@ -111,27 +124,31 @@ jobs:
           gh issue edit "$ISSUE_NUMBER" --remove-label needs-info >/dev/null 2>&1 || true
 
           needs_info_resume=false
-          if [ "${had_needs_info}" = "true" ] && [ "${branch_exists}" = "true" ]; then
+          if [ "${mode}" = "single" ] && [ "${had_needs_info}" = "true" ] && [ "${branch_exists}" = "true" ]; then
             needs_info_resume=true
           fi
 
           echo "skip=false" >> "$GITHUB_OUTPUT"
           echo "branch_exists=${branch_exists}" >> "$GITHUB_OUTPUT"
           echo "needs_info_resume=${needs_info_resume}" >> "$GITHUB_OUTPUT"
+          echo "mode=${mode}" >> "$GITHUB_OUTPUT"
+          echo "branch=${BRANCH}" >> "$GITHUB_OUTPUT"
 
   implement:
     name: Implement issue and open PR
     needs: guard
     if: needs.guard.outputs.skip != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 350
     env:
       ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
       BASE_REF: ${{ github.event.repository.default_branch }}
-      BRANCH: factory/issue-${{ github.event.issue.number || inputs.issue_number }}
+      BRANCH: ${{ needs.guard.outputs.branch }}
+      MODE: ${{ needs.guard.outputs.mode }}
       BRANCH_EXISTS: ${{ needs.guard.outputs.branch_exists }}
       NEEDS_INFO_RESUME: ${{ needs.guard.outputs.needs_info_resume }}
       MAX_REPAIR_ATTEMPTS: "2"
+      FACTORY_BATCH_MAX_MINUTES: "300"
       AUTHGLOW_TEST_DATABASE_URL: postgresql://postgres@localhost:5432/authglow_test
     services:
       postgres:
@@ -234,6 +251,7 @@ jobs:
 
       - name: Run factory loop
         id: factory_loop
+        if: needs.guard.outputs.mode == 'single'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -256,9 +274,26 @@ jobs:
               --max-repairs "${MAX_REPAIR_ATTEMPTS}"
           fi
 
+      - name: Run factory batch
+        id: factory_batch
+        if: needs.guard.outputs.mode == 'batch'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 backend/scripts/factory_batch.py \
+            --spec-issue "$ISSUE_NUMBER" \
+            --base-ref "$BASE_REF" \
+            --epic-branch "$BRANCH" \
+            --repo-root "$GITHUB_WORKSPACE" \
+            --factory-dir /tmp/factory \
+            --max-repairs "${MAX_REPAIR_ATTEMPTS}" \
+            --max-minutes "${FACTORY_BATCH_MAX_MINUTES}"
+
       - name: Handle blocking questions
         id: needs_info
-        if: steps.factory_loop.outcome == 'success'
+        if: needs.guard.outputs.mode == 'single' && steps.factory_loop.outcome == 'success'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -282,7 +317,9 @@ jobs:
 
       - name: Push branch and open pull request
         id: open_pr
-        if: steps.needs_info.outputs.blocked != 'true'
+        if: |
+          (needs.guard.outputs.mode == 'single' && steps.needs_info.outputs.blocked != 'true') ||
+          (needs.guard.outputs.mode == 'batch' && steps.factory_batch.outputs.blocked != 'true')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -292,7 +329,11 @@ jobs:
           git push -u origin "$BRANCH"
           title="$(gh issue view "$ISSUE_NUMBER" --json title --jq .title)"
           {
-            echo "Closes #${ISSUE_NUMBER}"
+            if [ -s /tmp/factory/closes-lines.txt ]; then
+              cat /tmp/factory/closes-lines.txt
+            else
+              echo "Closes #${ISSUE_NUMBER}"
+            fi
             echo
             if [ -s /tmp/factory/issue-spec.md ]; then
               cat /tmp/factory/issue-spec.md

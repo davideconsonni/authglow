@@ -131,6 +131,32 @@ continues after you answer. Use `workflow_dispatch` with `restart: true` to
 discard the branch and start from `main`; use a human merge to resolve
 `main` conflicts if the agent cannot.
 
+### Batch mode (issue with sub-issues)
+
+The `factory` label has one meaning: on an issue **without** sub-issues it
+implements that issue; on an issue **with** GitHub sub-issues it runs batch
+mode and treats the issue as a spec/container (the parent is never
+implemented directly).
+
+- The epic branch is `factory/epic-<N>`. Descendants are discovered
+  recursively from native sub-issues and processed **one at a time** in
+  blocker-respecting order (`blocked_by`). A child is done when its issue is
+  closed or its integration commit (trailer `Factory-Issue: #<child>`) is on
+  the epic branch.
+- Each child reuses the normal factory loop (`factory_loop.py`) with the epic
+  branch as base: agent, delta/full gate, repair rounds, `needs-info`,
+  conflict resolution. Its green commits are integrated into the epic branch
+  automatically (no PR per child); the next child starts on top of them, so
+  siblings do not conflict.
+- `needs-info`, child failure, external open blockers or the run time cap
+  (`FACTORY_BATCH_MAX_MINUTES`, default 300) pause the batch with a comment
+  on the spec; re-applying `factory` resumes from the epic branch and the
+  paused child. The parent is state, not labels: no per-child labels are
+  maintained beyond the child's own `needs-info`/`factory-failed`.
+- When all descendants are done, the final `full` gate runs once on the epic
+  branch and the workflow opens a single PR closing the spec and all
+  descendants; normal branch cleanup applies after merge.
+
 ### Protected gate scripts
 
 The factory refuses to run the gate on a branch that modifies:
