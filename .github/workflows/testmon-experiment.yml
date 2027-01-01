@@ -72,7 +72,6 @@ jobs:
       - name: Target change with testmon selection
         run: |
           set -uo pipefail
-          cd ..
           git checkout -B target "origin/$TARGET_REF"
           cd backend
           start=$(date +%s)
@@ -86,7 +85,6 @@ jobs:
       - name: Target change with current affected gate
         run: |
           set -uo pipefail
-          cd ..
           start=$(date +%s)
           set +e
           python backend/scripts/verify.py --mode affected --base "origin/$BASE_REF" --component backend \
