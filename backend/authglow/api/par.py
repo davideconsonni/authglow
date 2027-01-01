@@ -28,9 +28,11 @@ from authglow.core.config import Settings
 from authglow.core.rate_limit import limiter
 from authglow.models.par import PushedAuthorizationResponse
 from authglow.services.audit import AuditService
+from authglow.services.dpop import extract_dpop_proof
 from authglow.services.oauth.client_auth import authenticate_client, enforce_grant_allowed
 from authglow.services.oauth.resource_binding import (
     ResourceBindingError,
+    reject_bound_dpop,
     resolve_bound_authorization,
 )
 from authglow.services.oauth2 import OAuth2Service
@@ -145,12 +147,10 @@ async def pushed_authorization_request(
     except ResourceBindingError as exc:
         raise OAuth2Error(exc.error, exc.description, status_code=400) from exc
     if bound_decision is not None:
-        if getattr(oauth_client, "dpop_bound", None) is True:
-            raise OAuth2Error(
-                INVALID_REQUEST,
-                "DPoP is not supported for resource-bound flows",
-                status_code=400,
-            )
+        try:
+            reject_bound_dpop(oauth_client, extract_dpop_proof(request))
+        except ResourceBindingError as exc:
+            raise OAuth2Error(exc.error, exc.description, status_code=400) from exc
         validated = list(bound_decision.allowed_scopes)
     else:
         try:
@@ -179,6 +179,14 @@ async def pushed_authorization_request(
         **create_kwargs,
     )
 
+    audit_metadata: dict = {
+        "client_id": resolved_client_id,
+        "request_id": par.request_id,
+        "scopes": validated,
+    }
+    if bound_decision is not None:
+        audit_metadata["resource_server_id"] = bound_decision.resource_server_id
+        audit_metadata["resource_uri"] = bound_decision.resource_uri
     with contextlib.suppress(Exception):
         await audit_service.log_event(
             event_type="par_request_created",
@@ -186,11 +194,7 @@ async def pushed_authorization_request(
             client_id=resolved_client_id,
             ip_address=request.client.host if request.client else None,
             user_agent=request.headers.get("user-agent"),
-            metadata={
-                "client_id": resolved_client_id,
-                "request_id": par.request_id,
-                "scopes": validated,
-            },
+            metadata=audit_metadata,
         )
 
     return PushedAuthorizationResponse(

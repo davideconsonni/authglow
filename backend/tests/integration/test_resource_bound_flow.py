@@ -12,7 +12,9 @@ import base64
 import hashlib
 import json
 import secrets
-from unittest.mock import AsyncMock, MagicMock
+from contextlib import ExitStack
+from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import urlencode
 
 import jwt as pyjwt
@@ -49,6 +51,7 @@ from authglow.services.resource_server import ResourceServerService
 PASSWORD = secrets.token_urlsafe(32)
 RESOURCE_URI = "https://mcp.example.com/mcp"
 REDIRECT_URI = "https://client.example.com/cb"
+DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 
 
 def _pkce_pair() -> tuple[str, str]:
@@ -115,6 +118,7 @@ def bound_app(
     oauth_consent_service,
 ):
     from authglow.api import auth as auth_mod
+    from authglow.api import device_auth as device_mod
     from authglow.api import oauth_consent_handler as consent_mod
     from authglow.api import oidc as oidc_mod
     from authglow.api import par as par_mod
@@ -142,6 +146,7 @@ def bound_app(
     app.include_router(consent_mod.router)
     app.include_router(par_mod.router)
     app.include_router(oidc_mod.router)
+    app.include_router(device_mod.router)
 
     app.dependency_overrides[get_user_storage] = lambda: storage
     app.dependency_overrides[get_oauth2_service] = lambda: oauth2_service
@@ -158,7 +163,21 @@ def bound_app(
     app.dependency_overrides[par_mod.get_par_service] = lambda: par_svc
     app.dependency_overrides[par_mod.get_audit_service] = lambda: mock_audit
 
-    return TestClient(app, follow_redirects=False)
+    with ExitStack() as stack:
+        stack.enter_context(patch.object(device_mod, "get_settings", return_value=test_settings))
+        stack.enter_context(
+            patch("authglow.services.device_auth.get_settings", return_value=test_settings)
+        )
+        stack.enter_context(
+            patch("authglow.services.device_auth.AuditService", return_value=mock_audit)
+        )
+        stack.enter_context(
+            patch.object(device_mod, "OAuth2Service", return_value=oauth2_service)
+        )
+        stack.enter_context(
+            patch.object(device_mod, "AuditService", return_value=mock_audit)
+        )
+        yield TestClient(app, follow_redirects=False)
 
 
 def _make_user(test_settings, storage) -> User:
@@ -781,3 +800,819 @@ class TestBoundAuthorizationCodeFlow:
             resource=None,
         )
         assert ok.status_code == 200, ok.text
+
+
+def _par_submit(
+    client,
+    *,
+    oauth_client_id: str,
+    resources=None,
+    scope: str = "mcp:tools openid offline_access",
+    headers: dict | None = None,
+):
+    verifier, challenge = _pkce_pair()
+    state = secrets.token_urlsafe(32)
+    data: list[tuple[str, str]] = [
+        ("client_id", oauth_client_id),
+        ("redirect_uri", REDIRECT_URI),
+        ("response_type", "code"),
+        ("scope", scope),
+        ("state", state),
+        ("code_challenge", challenge),
+        ("code_challenge_method", "S256"),
+    ]
+    if resources is not None:
+        if isinstance(resources, str):
+            resources = [resources]
+        for value in resources:
+            data.append(("resource", value))
+    response = client.post(
+        "/oauth2/par",
+        content=urlencode(data),
+        headers={"Content-Type": "application/x-www-form-urlencoded", **(headers or {})},
+    )
+    return response, verifier, state
+
+
+def _device_authorize(
+    client,
+    *,
+    oauth_client_id: str,
+    scope: str = "mcp:tools openid offline_access",
+    resources=None,
+    headers: dict | None = None,
+):
+    data: list[tuple[str, str]] = [
+        ("client_id", oauth_client_id),
+        ("scope", scope),
+    ]
+    if resources is not None:
+        if isinstance(resources, str):
+            resources = [resources]
+        for value in resources:
+            data.append(("resource", value))
+    return client.post(
+        "/oauth2/device/authorize",
+        content=urlencode(data),
+        headers={"Content-Type": "application/x-www-form-urlencoded", **(headers or {})},
+    )
+
+
+def _device_token(client, *, client_id: str, device_code: str, resource=None):
+    data: list[tuple[str, str]] = [
+        ("grant_type", DEVICE_GRANT),
+        ("client_id", client_id),
+        ("device_code", device_code),
+    ]
+    if resource is not None:
+        if isinstance(resource, list):
+            for value in resource:
+                data.append(("resource", value))
+        else:
+            data.append(("resource", resource))
+    return client.post(
+        "/oauth2/token",
+        content=urlencode(data),
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+    )
+
+
+def _par_files(test_settings) -> list[Path]:
+    root = Path(test_settings.storage_path) / "par_requests"
+    return list(root.glob("*.json")) if root.exists() else []
+
+
+def _device_auths(test_settings):
+    from authglow.services.device_auth import DeviceAuthorizationService
+
+    return asyncio.run(DeviceAuthorizationService(settings=test_settings).list_all())
+
+
+class TestBoundPARFlow:
+    def test_par_repeated_identical_resource_canonicalizes_and_restores(
+        self, bound_app, test_settings, storage
+    ):
+        from authglow.models.par import PushedAuthorizationRequest
+        from authglow.repositories.file.par import FilePushedAuthorizationRequestRepository
+
+        server = _create_resource_server(test_settings)
+        oauth_client = _create_client(test_settings)
+        user = _make_user(test_settings, storage)
+
+        pushed, _verifier, _state = _par_submit(
+            bound_app,
+            oauth_client_id=oauth_client.client_id,
+            resources=["HTTPS://MCP.Example.COM:443/mcp", RESOURCE_URI],
+        )
+        assert pushed.status_code == 201, pushed.text
+        request_uri = pushed.json()["request_uri"]
+        request_id = PushedAuthorizationRequest.request_id_from_uri(request_uri)
+        stored = asyncio.run(
+            FilePushedAuthorizationRequestRepository(settings=test_settings).get_by_request_id(
+                request_id
+            )
+        )
+        assert stored is not None
+        assert stored.resource_uri == RESOURCE_URI
+        assert stored.resource_server_id == server.resource_server_id
+
+        res = bound_app.post(
+            "/api/oauth2/authorize",
+            data={
+                "client_id": oauth_client.client_id,
+                "redirect_uri": REDIRECT_URI,
+                "request_uri": request_uri,
+                "resource": "HTTPS://MCP.Example.COM:443/mcp",
+                "email": user.email,
+                "password": PASSWORD,
+            },
+        )
+        assert res.status_code == 200, res.text
+        body = res.json()
+        assert body["consent_required"] is True
+        assert body["resource"]["resource_server_id"] == server.resource_server_id
+
+    def test_par_rejects_invalid_multiple_and_tombstoned_resources(
+        self, bound_app, test_settings
+    ):
+        server = _create_resource_server(test_settings)
+        oauth_client = _create_client(test_settings)
+        before = len(_par_files(test_settings))
+
+        distinct, _v, _s = _par_submit(
+            bound_app,
+            oauth_client_id=oauth_client.client_id,
+            resources=[RESOURCE_URI, "https://other.example.com/mcp"],
+        )
+        assert distinct.status_code == 400, distinct.text
+        assert distinct.json()["error"] == "invalid_target"
+
+        for value in (
+            "not-a-uri",
+            "https://mcp.example.com/a%2fb",
+            "https://mcp.example.com/a%5Cb",
+            "https://mcp.example.com/a%2",
+            "https://unknown.example.com/mcp",
+        ):
+            res, _v, _s = _par_submit(
+                bound_app,
+                oauth_client_id=oauth_client.client_id,
+                resources=value,
+            )
+            assert res.status_code == 400, (value, res.text)
+            assert res.json()["error"] == "invalid_target", value
+
+        doomed = _create_resource_server(
+            test_settings,
+            name="Doomed",
+            resource_uri="https://tombstoned.example.com/mcp",
+        )
+        asyncio.run(
+            ResourceServerService(settings=test_settings).delete_server(
+                doomed.resource_server_id, actor_id="admin-1"
+            )
+        )
+        tomb, _v, _s = _par_submit(
+            bound_app,
+            oauth_client_id=oauth_client.client_id,
+            resources="https://tombstoned.example.com/mcp",
+        )
+        assert tomb.status_code == 400, tomb.text
+        assert tomb.json()["error"] == "invalid_target"
+        assert len(_par_files(test_settings)) == before
+
+        # Server variable remains used so failures in setup are obvious.
+        assert server.resource_server_id
+
+    def test_par_rejects_revoked_grant_policy_disabled_and_bound_dpop(
+        self, bound_app, test_settings
+    ):
+        server = _create_resource_server(test_settings, client_access_policy="any_client")
+        service = ResourceServerService(settings=test_settings)
+        oauth_client = _create_client(test_settings)
+        asyncio.run(
+            service.create_or_update_grant(
+                server.resource_server_id,
+                ResourceServerClientGrantCreate(
+                    client_id=oauth_client.client_id,
+                    scopes=["mcp:tools"],
+                    allow_user_delegation=True,
+                    allow_client_credentials=False,
+                ),
+                actor_id="admin-1",
+            )
+        )
+        asyncio.run(
+            service.revoke_grant(
+                server.resource_server_id, oauth_client.client_id, actor_id="admin-1"
+            )
+        )
+        before = len(_par_files(test_settings))
+        revoked, _v, _s = _par_submit(
+            bound_app,
+            oauth_client_id=oauth_client.client_id,
+            resources=RESOURCE_URI,
+        )
+        assert revoked.status_code == 400, revoked.text
+        assert revoked.json()["error"] == "invalid_target"
+        assert len(_par_files(test_settings)) == before
+
+        # Re-grant then disable the resource server policy for user-delegated flows.
+        asyncio.run(
+            service.create_or_update_grant(
+                server.resource_server_id,
+                ResourceServerClientGrantCreate(
+                    client_id=oauth_client.client_id,
+                    scopes=["mcp:tools"],
+                    allow_user_delegation=True,
+                    allow_client_credentials=False,
+                ),
+                actor_id="admin-1",
+            )
+        )
+        asyncio.run(
+            service.update_server(
+                server.resource_server_id,
+                {"client_access_policy": "disabled"},
+                actor_id="admin-1",
+            )
+        )
+        disabled, _v, _s = _par_submit(
+            bound_app,
+            oauth_client_id=oauth_client.client_id,
+            resources=RESOURCE_URI,
+        )
+        assert disabled.status_code == 400, disabled.text
+        assert disabled.json()["error"] == "invalid_target"
+
+        asyncio.run(
+            service.update_server(
+                server.resource_server_id,
+                {"client_access_policy": "any_client"},
+                actor_id="admin-1",
+            )
+        )
+
+        # A bound PAR from a dpop_bound client is invalid_request, stores nothing.
+        dpop_client = _create_client(test_settings, client_id="dpop-par-client", dpop_bound=True)
+        before = len(_par_files(test_settings))
+        dpop, _v, _s = _par_submit(
+            bound_app,
+            oauth_client_id=dpop_client.client_id,
+            resources=RESOURCE_URI,
+        )
+        assert dpop.status_code == 400, dpop.text
+        assert dpop.json()["error"] == "invalid_request"
+        assert len(_par_files(test_settings)) == before
+
+        # A DPoP proof header on a bound PAR is also rejected.
+        dpop_header, _v, _s = _par_submit(
+            bound_app,
+            oauth_client_id=oauth_client.client_id,
+            resources=RESOURCE_URI,
+            headers={"DPoP": "header-proof"},
+        )
+        assert dpop_header.status_code == 400, dpop_header.text
+        assert dpop_header.json()["error"] == "invalid_request"
+        assert len(_par_files(test_settings)) == before
+
+    def test_par_restore_rechecks_live_policy(self, bound_app, test_settings):
+        server = _create_resource_server(
+            test_settings,
+            name="Ephemeral",
+            resource_uri="https://ephemeral.example.com/mcp",
+        )
+        oauth_client = _create_client(test_settings)
+        pushed, _v, _s = _par_submit(
+            bound_app,
+            oauth_client_id=oauth_client.client_id,
+            resources="https://ephemeral.example.com/mcp",
+            scope="mcp:tools",
+        )
+        assert pushed.status_code == 201, pushed.text
+        asyncio.run(
+            ResourceServerService(settings=test_settings).disable_server(
+                server.resource_server_id, actor_id="admin-1"
+            )
+        )
+        res = bound_app.post(
+            "/api/oauth2/authorize",
+            data={
+                "client_id": oauth_client.client_id,
+                "redirect_uri": REDIRECT_URI,
+                "request_uri": pushed.json()["request_uri"],
+            },
+        )
+        assert res.status_code == 302, res.text
+        assert "error=invalid_target" in res.headers["location"]
+
+    def test_par_binding_cannot_be_overridden_and_legacy_has_no_upgrade(
+        self, bound_app, test_settings, storage
+    ):
+        _create_resource_server(test_settings)
+        oauth_client = _create_client(test_settings)
+        user = _make_user(test_settings, storage)
+
+        bound, verifier, _state = _par_submit(
+            bound_app,
+            oauth_client_id=oauth_client.client_id,
+            resources=RESOURCE_URI,
+        )
+        assert bound.status_code == 201, bound.text
+        mismatch = bound_app.post(
+            "/api/oauth2/authorize",
+            data={
+                "client_id": oauth_client.client_id,
+                "redirect_uri": REDIRECT_URI,
+                "request_uri": bound.json()["request_uri"],
+                "resource": "https://other.example.com/mcp",
+                "email": user.email,
+                "password": PASSWORD,
+            },
+        )
+        assert mismatch.status_code == 302, mismatch.text
+        assert "error=invalid_target" in mismatch.headers["location"]
+
+        bound_ok, verifier, _state = _par_submit(
+            bound_app,
+            oauth_client_id=oauth_client.client_id,
+            resources=RESOURCE_URI,
+        )
+        assert bound_ok.status_code == 201, bound_ok.text
+        missing = bound_app.post(
+            "/api/oauth2/authorize",
+            data={
+                "client_id": oauth_client.client_id,
+                "redirect_uri": REDIRECT_URI,
+                "request_uri": bound_ok.json()["request_uri"],
+                "email": user.email,
+                "password": PASSWORD,
+            },
+        )
+        assert missing.status_code == 200, missing.text
+        assert missing.json()["consent_required"] is True
+        assert missing.json()["resource"]["resource_uri"] == RESOURCE_URI
+
+        legacy, _verifier, _state = _par_submit(
+            bound_app,
+            oauth_client_id=oauth_client.client_id,
+            resources=None,
+            scope="openid read",
+        )
+        assert legacy.status_code == 201, legacy.text
+        upgrade = bound_app.post(
+            "/api/oauth2/authorize",
+            data={
+                "client_id": oauth_client.client_id,
+                "redirect_uri": REDIRECT_URI,
+                "request_uri": legacy.json()["request_uri"],
+                "resource": RESOURCE_URI,
+                "email": user.email,
+                "password": PASSWORD,
+            },
+        )
+        assert upgrade.status_code == 302, upgrade.text
+        assert "error=invalid_target" in upgrade.headers["location"]
+
+
+class TestBoundDeviceFlow:
+    def test_bound_device_flow_displays_resource_and_issues_bound_token(
+        self, bound_app, test_settings, storage
+    ):
+        from authglow.api import device_auth as device_mod
+        from authglow.services.device_auth import DeviceAuthorizationService
+
+        server = _create_resource_server(test_settings, access_token_lifetime=600)
+        oauth_client = _create_client(
+            test_settings,
+            grant_types=["authorization_code", "refresh_token", DEVICE_GRANT],
+            access_token_lifetime=3600,
+        )
+        user = _make_user(test_settings, storage)
+        bound_app.app.dependency_overrides[device_mod.get_current_user] = lambda: user
+
+        authorized = _device_authorize(
+            bound_app,
+            oauth_client_id=oauth_client.client_id,
+            resources="HTTPS://MCP.Example.COM:443/mcp",
+        )
+        assert authorized.status_code == 200, authorized.text
+        device_body = authorized.json()
+        device_code = device_body["device_code"]
+        user_code = device_body["user_code"]
+
+        stored = asyncio.run(
+            DeviceAuthorizationService(settings=test_settings).verify_user_code(user_code)
+        )
+        assert stored is not None
+        assert stored.resource_server_id == server.resource_server_id
+        assert stored.resource_uri == RESOURCE_URI
+        assert stored.scope == "mcp:tools openid offline_access"
+
+        verify = bound_app.post("/api/oauth2/device/verify", json={"user_code": user_code})
+        assert verify.status_code == 200, verify.text
+        verify_body = verify.json()
+        assert verify_body["client_id"] == oauth_client.client_id
+        assert verify_body["resource_server_id"] == server.resource_server_id
+        assert verify_body["resource_uri"] == RESOURCE_URI
+        assert verify_body["resource"]["name"] == "MCP Example"
+        assert verify_body["resource"]["resource_uri"] == RESOURCE_URI
+        assert verify_body["resource"]["host"] == "mcp.example.com"
+
+        approve = bound_app.post("/api/oauth2/device/approve", json={"user_code": user_code})
+        assert approve.status_code == 200, approve.text
+
+        missing = _device_token(
+            bound_app,
+            client_id=oauth_client.client_id,
+            device_code=device_code,
+            resource=None,
+        )
+        assert missing.status_code == 400, missing.text
+        assert missing.json()["error"] == "invalid_target"
+
+        mismatch = _device_token(
+            bound_app,
+            client_id=oauth_client.client_id,
+            device_code=device_code,
+            resource="https://other.example.com/mcp",
+        )
+        assert mismatch.status_code == 400, mismatch.text
+        assert mismatch.json()["error"] == "invalid_target"
+
+        still_there = asyncio.run(
+            DeviceAuthorizationService(settings=test_settings).verify_user_code(user_code)
+        )
+        assert still_there is not None and still_there.status == "authorized"
+
+        tok = _device_token(
+            bound_app,
+            client_id=oauth_client.client_id,
+            device_code=device_code,
+            resource="HTTPS://MCP.Example.COM:443/mcp",
+        )
+        assert tok.status_code == 200, tok.text
+        payload = tok.json()
+        assert payload["token_type"] == "Bearer"
+        assert payload["expires_in"] == 600
+        assert payload.get("refresh_token")
+        header = pyjwt.get_unverified_header(payload["access_token"])
+        assert header["typ"] == "at+jwt"
+        assert header["alg"] == "RS256"
+        claims = pyjwt.decode(payload["access_token"], options={"verify_signature": False})
+        assert claims["aud"] == RESOURCE_URI
+        assert claims["client_id"] == oauth_client.client_id
+        assert claims["azp"] == oauth_client.client_id
+        assert claims["scope"] == "mcp:tools"
+        assert "email" not in claims
+        assert "cnf" not in claims
+        assert claims["exp"] - claims["iat"] == 600
+
+    def test_device_legacy_without_resource_is_unchanged(
+        self, bound_app, test_settings, storage
+    ):
+        from authglow.api import device_auth as device_mod
+
+        _create_resource_server(test_settings)
+        oauth_client = _create_client(
+            test_settings,
+            grant_types=["authorization_code", "refresh_token", DEVICE_GRANT],
+        )
+        user = _make_user(test_settings, storage)
+        bound_app.app.dependency_overrides[device_mod.get_current_user] = lambda: user
+
+        authorized = _device_authorize(
+            bound_app,
+            oauth_client_id=oauth_client.client_id,
+            resources=None,
+            scope="openid read",
+        )
+        assert authorized.status_code == 200, authorized.text
+        device_body = authorized.json()
+
+        verify = bound_app.post(
+            "/api/oauth2/device/verify", json={"user_code": device_body["user_code"]}
+        )
+        assert verify.status_code == 200, verify.text
+        verify_body = verify.json()
+        assert verify_body.get("resource") is None
+        assert verify_body.get("resource_uri") is None
+        assert verify_body.get("resource_server_id") is None
+
+        approve = bound_app.post(
+            "/api/oauth2/device/approve", json={"user_code": device_body["user_code"]}
+        )
+        assert approve.status_code == 200, approve.text
+
+        upgraded = _device_token(
+            bound_app,
+            client_id=oauth_client.client_id,
+            device_code=device_body["device_code"],
+            resource=RESOURCE_URI,
+        )
+        assert upgraded.status_code == 400, upgraded.text
+        assert upgraded.json()["error"] == "invalid_target"
+
+        tok = _device_token(
+            bound_app,
+            client_id=oauth_client.client_id,
+            device_code=device_body["device_code"],
+            resource=None,
+        )
+        assert tok.status_code == 200, tok.text
+        payload = tok.json()
+        header = pyjwt.get_unverified_header(payload["access_token"])
+        assert header["typ"] == "JWT"
+        claims = pyjwt.decode(payload["access_token"], options={"verify_signature": False})
+        assert claims["aud"] == oauth_client.client_id
+
+    def test_bound_device_denial_preserves_binding(
+        self, bound_app, test_settings, storage
+    ):
+        from authglow.api import device_auth as device_mod
+        from authglow.services.device_auth import DeviceAuthorizationService
+
+        _create_resource_server(test_settings, client_access_policy="any_client")
+        oauth_client = _create_client(
+            test_settings,
+            grant_types=["authorization_code", "refresh_token", DEVICE_GRANT],
+        )
+        user = _make_user(test_settings, storage)
+        bound_app.app.dependency_overrides[device_mod.get_current_user] = lambda: user
+
+        authorized = _device_authorize(
+            bound_app,
+            oauth_client_id=oauth_client.client_id,
+            resources=RESOURCE_URI,
+        )
+        assert authorized.status_code == 200, authorized.text
+        device_body = authorized.json()
+        deny = bound_app.post(
+            "/api/oauth2/device/deny", json={"user_code": device_body["user_code"]}
+        )
+        assert deny.status_code == 200, deny.text
+        stored = asyncio.run(
+            DeviceAuthorizationService(settings=test_settings).verify_user_code(
+                device_body["user_code"]
+            )
+        )
+        assert stored is not None
+        assert stored.status == "denied"
+        assert stored.resource_uri == RESOURCE_URI
+        poll = _device_token(
+            bound_app,
+            client_id=oauth_client.client_id,
+            device_code=device_body["device_code"],
+            resource=RESOURCE_URI,
+        )
+        assert poll.status_code == 400, poll.text
+        assert poll.json()["error"] == "access_denied"
+
+    def test_device_bound_rejects_dpop_tombstone_revoked_and_disabled(
+        self, bound_app, test_settings
+    ):
+        server = _create_resource_server(test_settings, client_access_policy="any_client")
+        service = ResourceServerService(settings=test_settings)
+        oauth_client = _create_client(
+            test_settings,
+            grant_types=["authorization_code", "refresh_token", DEVICE_GRANT],
+        )
+        dpop_client = _create_client(
+            test_settings,
+            client_id="dpop-device-client",
+            dpop_bound=True,
+            grant_types=["authorization_code", "refresh_token", DEVICE_GRANT],
+        )
+        assert _device_auths(test_settings) == []
+
+        dpop = _device_authorize(
+            bound_app,
+            oauth_client_id=dpop_client.client_id,
+            resources=RESOURCE_URI,
+        )
+        assert dpop.status_code == 400, dpop.text
+        assert dpop.json()["error"] == "invalid_request"
+        assert _device_auths(test_settings) == []
+
+        dpop_header = _device_authorize(
+            bound_app,
+            oauth_client_id=oauth_client.client_id,
+            resources=RESOURCE_URI,
+            headers={"DPoP": "header-proof"},
+        )
+        assert dpop_header.status_code == 400, dpop_header.text
+        assert dpop_header.json()["error"] == "invalid_request"
+        assert _device_auths(test_settings) == []
+
+        asyncio.run(
+            service.create_or_update_grant(
+                server.resource_server_id,
+                ResourceServerClientGrantCreate(
+                    client_id=oauth_client.client_id,
+                    scopes=["mcp:tools"],
+                    allow_user_delegation=True,
+                    allow_client_credentials=False,
+                ),
+                actor_id="admin-1",
+            )
+        )
+        asyncio.run(
+            service.revoke_grant(
+                server.resource_server_id, oauth_client.client_id, actor_id="admin-1"
+            )
+        )
+        revoked = _device_authorize(
+            bound_app,
+            oauth_client_id=oauth_client.client_id,
+            resources=RESOURCE_URI,
+        )
+        assert revoked.status_code == 400, revoked.text
+        assert revoked.json()["error"] == "invalid_target"
+        assert _device_auths(test_settings) == []
+
+        disabled_server = _create_resource_server(
+            test_settings,
+            name="Disabled Resource",
+            resource_uri="https://disabled.example.com/mcp",
+            client_access_policy="disabled",
+        )
+        disabled = _device_authorize(
+            bound_app,
+            oauth_client_id=oauth_client.client_id,
+            resources="https://disabled.example.com/mcp",
+        )
+        assert disabled.status_code == 400, disabled.text
+        assert disabled.json()["error"] == "invalid_target"
+        assert _device_auths(test_settings) == []
+
+        doomed = _create_resource_server(
+            test_settings,
+            name="Doomed Device",
+            resource_uri="https://tombstoned-device.example.com/mcp",
+        )
+        asyncio.run(
+            service.delete_server(doomed.resource_server_id, actor_id="admin-1")
+        )
+        tomb = _device_authorize(
+            bound_app,
+            oauth_client_id=oauth_client.client_id,
+            resources="https://tombstoned-device.example.com/mcp",
+        )
+        assert tomb.status_code == 400, tomb.text
+        assert tomb.json()["error"] == "invalid_target"
+        assert _device_auths(test_settings) == []
+        assert disabled_server.resource_server_id
+
+    def test_device_token_live_policy_and_dpop_before_consumption(
+        self, bound_app, test_settings, storage
+    ):
+        from authglow.api import device_auth as device_mod
+        from authglow.services.device_auth import DeviceAuthorizationService
+
+        server = _create_resource_server(test_settings, client_access_policy="any_client")
+        service = ResourceServerService(settings=test_settings)
+        oauth_client = _create_client(
+            test_settings,
+            grant_types=["authorization_code", "refresh_token", DEVICE_GRANT],
+        )
+        user = _make_user(test_settings, storage)
+        bound_app.app.dependency_overrides[device_mod.get_current_user] = lambda: user
+
+        authorized = _device_authorize(
+            bound_app,
+            oauth_client_id=oauth_client.client_id,
+            resources=RESOURCE_URI,
+        )
+        assert authorized.status_code == 200, authorized.text
+        device_body = authorized.json()
+        approve = bound_app.post(
+            "/api/oauth2/device/approve", json={"user_code": device_body["user_code"]}
+        )
+        assert approve.status_code == 200, approve.text
+
+        asyncio.run(service.disable_server(server.resource_server_id, actor_id="admin-1"))
+        disabled_poll = _device_token(
+            bound_app,
+            client_id=oauth_client.client_id,
+            device_code=device_body["device_code"],
+            resource=RESOURCE_URI,
+        )
+        assert disabled_poll.status_code == 400, disabled_poll.text
+        assert disabled_poll.json()["error"] == "invalid_target"
+
+        stored = asyncio.run(
+            DeviceAuthorizationService(settings=test_settings).verify_user_code(
+                device_body["user_code"]
+            )
+        )
+        assert stored is not None and stored.status == "authorized"
+
+        asyncio.run(service.enable_server(server.resource_server_id, actor_id="admin-1"))
+        # A DPoP header on a bound poll is invalid_request and consumes nothing.
+        dpop_poll = bound_app.post(
+            "/oauth2/token",
+            content=urlencode(
+                [
+                    ("grant_type", DEVICE_GRANT),
+                    ("client_id", oauth_client.client_id),
+                    ("device_code", device_body["device_code"]),
+                    ("resource", RESOURCE_URI),
+                ]
+            ),
+            headers={
+                "Content-Type": "application/x-www-form-urlencoded",
+                "DPoP": "header-proof",
+            },
+        )
+        assert dpop_poll.status_code == 400, dpop_poll.text
+        assert dpop_poll.json()["error"] == "invalid_request"
+
+        stored = asyncio.run(
+            DeviceAuthorizationService(settings=test_settings).verify_user_code(
+                device_body["user_code"]
+            )
+        )
+        assert stored is not None and stored.status == "authorized"
+
+        ok = _device_token(
+            bound_app,
+            client_id=oauth_client.client_id,
+            device_code=device_body["device_code"],
+            resource=RESOURCE_URI,
+        )
+        assert ok.status_code == 200, ok.text
+        claims = pyjwt.decode(ok.json()["access_token"], options={"verify_signature": False})
+        assert claims["aud"] == RESOURCE_URI
+
+    def test_device_token_revoked_grant_tombstone_is_invalid_target(
+        self, bound_app, test_settings, storage
+    ):
+        from authglow.api import device_auth as device_mod
+
+        server = _create_resource_server(test_settings, client_access_policy="any_client")
+        service = ResourceServerService(settings=test_settings)
+        oauth_client = _create_client(
+            test_settings,
+            grant_types=["authorization_code", "refresh_token", DEVICE_GRANT],
+        )
+        user = _make_user(test_settings, storage)
+        bound_app.app.dependency_overrides[device_mod.get_current_user] = lambda: user
+
+        authorized = _device_authorize(
+            bound_app,
+            oauth_client_id=oauth_client.client_id,
+            resources=RESOURCE_URI,
+        )
+        assert authorized.status_code == 200, authorized.text
+        device_body = authorized.json()
+        asyncio.run(
+            service.create_or_update_grant(
+                server.resource_server_id,
+                ResourceServerClientGrantCreate(
+                    client_id=oauth_client.client_id,
+                    scopes=["mcp:tools"],
+                    allow_user_delegation=True,
+                    allow_client_credentials=False,
+                ),
+                actor_id="admin-1",
+            )
+        )
+        approve = bound_app.post(
+            "/api/oauth2/device/approve", json={"user_code": device_body["user_code"]}
+        )
+        assert approve.status_code == 200, approve.text
+        asyncio.run(
+            service.revoke_grant(
+                server.resource_server_id, oauth_client.client_id, actor_id="admin-1"
+            )
+        )
+        revoked_poll = _device_token(
+            bound_app,
+            client_id=oauth_client.client_id,
+            device_code=device_body["device_code"],
+            resource=RESOURCE_URI,
+        )
+        assert revoked_poll.status_code == 400, revoked_poll.text
+        assert revoked_poll.json()["error"] == "invalid_target"
+
+        asyncio.run(
+            service.create_or_update_grant(
+                server.resource_server_id,
+                ResourceServerClientGrantCreate(
+                    client_id=oauth_client.client_id,
+                    scopes=["mcp:tools"],
+                    allow_user_delegation=True,
+                    allow_client_credentials=False,
+                ),
+                actor_id="admin-1",
+            )
+        )
+        ok = _device_token(
+            bound_app,
+            client_id=oauth_client.client_id,
+            device_code=device_body["device_code"],
+            resource=RESOURCE_URI,
+        )
+        assert ok.status_code == 200, ok.text
+        claims = pyjwt.decode(ok.json()["access_token"], options={"verify_signature": False})
+        assert claims["aud"] == RESOURCE_URI

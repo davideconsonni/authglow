@@ -4,14 +4,13 @@ Exposes the client-facing device authorization endpoint and
 the user-facing verification endpoints for browser-based approval.
 """
 
-from typing import Annotated, List, Optional
+from typing import Annotated, Any, List, Optional
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from pydantic import BaseModel
 
 from authglow.api.oauth_errors import (
     INVALID_CLIENT,
-    INVALID_REQUEST,
     INVALID_SCOPE,
     UNAUTHORIZED_CLIENT,
     OAuth2Error,
@@ -24,9 +23,14 @@ from authglow.models.audit_metadata import DeviceCodeMetadata
 from authglow.models.user import User
 from authglow.services.audit import AuditService
 from authglow.services.device_auth import DeviceAuthorizationService
+from authglow.services.dpop import extract_dpop_proof
 from authglow.services.oauth.resource_binding import (
     ResourceBindingError,
+    get_resource_server_by_id,
+    is_bound_value,
+    reject_bound_dpop,
     resolve_bound_authorization,
+    resource_card_payload,
 )
 from authglow.services.oauth2 import OAuth2Service
 
@@ -58,6 +62,9 @@ class DeviceVerifyResponse(BaseModel):
     client_id: str
     scopes: list[str]
     expires_at: str  # ISO-8601
+    resource_server_id: Optional[str] = None
+    resource_uri: Optional[str] = None
+    resource: Optional[dict[str, Any]] = None
 
 
 @router.post("/oauth2/device/authorize", response_model=DeviceAuthorizationResponse)
@@ -132,12 +139,10 @@ async def device_authorize(
     except ResourceBindingError as exc:
         raise OAuth2Error(exc.error, exc.description, status_code=400) from exc
     if bound_decision is not None:
-        if getattr(client, "dpop_bound", None) is True:
-            raise OAuth2Error(
-                INVALID_REQUEST,
-                "DPoP is not supported for resource-bound flows",
-                status_code=400,
-            )
+        try:
+            reject_bound_dpop(client, extract_dpop_proof(request))
+        except ResourceBindingError as exc:
+            raise OAuth2Error(exc.error, exc.description, status_code=400) from exc
         processed_scopes = list(bound_decision.allowed_scopes)
     else:
         try:
@@ -175,6 +180,8 @@ async def device_authorize(
             expires_in=settings.device_code_expire_seconds,
             interval=auth.interval,
             scopes=processed_scopes,
+            resource_server_id=auth.resource_server_id if bound_decision is not None else None,
+            resource_uri=auth.resource_uri if bound_decision is not None else None,
         ),
     )
 
@@ -188,7 +195,11 @@ async def device_authorize(
     )
 
 
-@router.post("/api/oauth2/device/verify", response_model=DeviceVerifyResponse)
+@router.post(
+    "/api/oauth2/device/verify",
+    response_model=DeviceVerifyResponse,
+    response_model_exclude_none=True,
+)
 @limiter.limit("30/minute")
 async def device_verify(
     request: Request,
@@ -211,10 +222,30 @@ async def device_verify(
             status_code=400, detail="This device authorization is no longer pending"
         )
 
+    rsid = getattr(auth, "resource_server_id", None)
+    ruri = getattr(auth, "resource_uri", None)
+    bound = is_bound_value(rsid) and is_bound_value(ruri)
+    resource_payload: Optional[dict[str, Any]] = None
+    if bound:
+        from authglow.core import config as config_module
+
+        server = await get_resource_server_by_id(config_module.get_settings(), rsid)
+        resource_payload = resource_card_payload(server)
+        if resource_payload is None:
+            resource_payload = {
+                "resource_server_id": rsid,
+                "name": "",
+                "resource_uri": ruri,
+                "host": "",
+            }
+
     return DeviceVerifyResponse(
         client_id=auth.client_id,
         scopes=auth.scope.split(),
         expires_at=auth.expires_at.isoformat(),
+        resource_server_id=rsid if bound else None,
+        resource_uri=ruri if bound else None,
+        resource=resource_payload,
     )
 
 
@@ -252,6 +283,8 @@ async def device_approve(
             expires_in=0,  # Already authorized
             interval=0,
             authorized_by=current_user.id,
+            resource_server_id=getattr(auth, "resource_server_id", None) if auth else None,
+            resource_uri=getattr(auth, "resource_uri", None) if auth else None,
         ),
     )
 
@@ -291,6 +324,8 @@ async def device_deny(
             user_code=body.user_code,
             expires_in=0,
             interval=0,
+            resource_server_id=getattr(auth, "resource_server_id", None) if auth else None,
+            resource_uri=getattr(auth, "resource_uri", None) if auth else None,
         ),
     )
 
