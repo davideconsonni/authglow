@@ -33,6 +33,19 @@ const DEVICE_INFO = {
   expires_at: '2030-01-01T00:00:00Z',
 }
 
+const BOUND_DEVICE_INFO = {
+  ...DEVICE_INFO,
+  resource_server_id: 'rs-1',
+  resource_uri: 'https://mcp.example.com/mcp',
+  resource: {
+    resource_server_id: 'rs-1',
+    name: 'MCP Example',
+    resource_uri: 'https://mcp.example.com/mcp',
+    host: 'mcp.example.com',
+    description: 'Example MCP server',
+  },
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
   mockApi.post.mockResolvedValue({})
@@ -87,6 +100,33 @@ describe('DeviceVerificationPage — code input', () => {
     expect(mockApi.post).toHaveBeenCalledWith('/api/oauth2/device/verify', {
       user_code: 'ABCDEFGH',
     })
+  })
+
+  it('displays the bound resource identity on the review step', async () => {
+    mockApi.post.mockResolvedValueOnce(BOUND_DEVICE_INFO)
+    renderPage()
+    fireEvent.change(screen.getByPlaceholderText('ABCD-EFGH'), {
+      target: { value: 'abcd-efgh' },
+    })
+    fireEvent.click(screen.getByText('Verify Code'))
+
+    await waitFor(() => expect(screen.getByTestId('device-resource')).toBeInTheDocument())
+    expect(screen.getByText('MCP Example')).toBeInTheDocument()
+    expect(screen.getByText('https://mcp.example.com/mcp')).toBeInTheDocument()
+    expect(screen.getByText('mcp.example.com')).toBeInTheDocument()
+    expect(screen.getByText('Example MCP server')).toBeInTheDocument()
+  })
+
+  it('does not display a resource section for a legacy transaction', async () => {
+    mockApi.post.mockResolvedValueOnce(DEVICE_INFO)
+    renderPage()
+    fireEvent.change(screen.getByPlaceholderText('ABCD-EFGH'), {
+      target: { value: 'abcd-efgh' },
+    })
+    fireEvent.click(screen.getByText('Verify Code'))
+
+    await waitFor(() => expect(screen.getByText('cli-1')).toBeInTheDocument())
+    expect(screen.queryByTestId('device-resource')).not.toBeInTheDocument()
   })
 
   it('shows an error when the code is invalid', async () => {

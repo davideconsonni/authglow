@@ -116,6 +116,39 @@ async def handle_device_code(
             status_code=400,
         )
 
+    auth_rsid = getattr(auth, "resource_server_id", None)
+    auth_ruri = getattr(auth, "resource_uri", None)
+    rsid_bound = is_bound_value(auth_rsid)
+    ruri_bound = is_bound_value(auth_ruri)
+    if rsid_bound != ruri_bound:
+        raise OAuth2Error(
+            INVALID_TARGET,
+            "Resource does not match the device authorization",
+            status_code=400,
+        )
+    stored_bound = rsid_bound and ruri_bound
+    if stored_bound:
+        # Resource-bound flows are Bearer-only and require the resource
+        # to match the stored binding; reject before any code consumption.
+        try:
+            reject_bound_dpop(oauth_client, req.dpop_proof)
+            canonical = canonicalize_resource_values(req.resource, ctx.settings)
+        except ResourceBindingError as exc:
+            raise OAuth2Error(exc.error, exc.description, status_code=400) from exc
+        if canonical is None or canonical != auth_ruri:
+            raise OAuth2Error(
+                INVALID_TARGET,
+                "Resource does not match the device authorization",
+                status_code=400,
+            )
+    elif req.resource:
+        # Legacy device authorization cannot be upgraded in place.
+        raise OAuth2Error(
+            INVALID_TARGET,
+            "Resource does not match the device authorization",
+            status_code=400,
+        )
+
     if auth.status == "pending":
         now_time = utcnow()
         if auth.last_poll_at and (now_time - auth.last_poll_at).total_seconds() < auth.interval:
@@ -144,18 +177,9 @@ async def handle_device_code(
         if not user or not user.is_active:
             raise OAuth2Error(INVALID_GRANT, "Invalid user", status_code=401)
 
-        auth_rsid = getattr(auth, "resource_server_id", None)
-        auth_ruri = getattr(auth, "resource_uri", None)
-        stored_bound = is_bound_value(auth_rsid) and is_bound_value(auth_ruri)
         bound_decision: Optional[BoundResourceDecision] = None
 
         if not stored_bound:
-            if req.resource:
-                raise OAuth2Error(
-                    INVALID_TARGET,
-                    "Resource does not match the device authorization",
-                    status_code=400,
-                )
             # Scope processing — previously raw scopes from the stored
             # request were minted verbatim.
             try:
@@ -165,17 +189,6 @@ async def handle_device_code(
             except ValueError as exc:
                 raise OAuth2Error(INVALID_SCOPE, str(exc), status_code=400) from exc
         else:
-            try:
-                reject_bound_dpop(oauth_client, req.dpop_proof)
-                canonical = canonicalize_resource_values(req.resource, ctx.settings)
-            except ResourceBindingError as exc:
-                raise OAuth2Error(exc.error, exc.description, status_code=400) from exc
-            if canonical is None or canonical != auth_ruri:
-                raise OAuth2Error(
-                    INVALID_TARGET,
-                    "Resource does not match the device authorization",
-                    status_code=400,
-                )
             try:
                 bound_decision = await evaluate_bound_transaction(
                     ctx.settings,
