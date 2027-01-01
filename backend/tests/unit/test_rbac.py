@@ -268,6 +268,28 @@ class TestInitializeDefaults:
         }
         assert set(administrator_role.permissions) == {p.name for p in perms}
 
+    def test_default_permission_names_sorted(self, rbac_service):
+        names = rbac_service.default_permission_names()
+        assert names == sorted(names)
+        assert set(names) == {
+            "users.manage",
+            "sessions.manage",
+            "clients.manage",
+            "keys.manage",
+            "system.manage",
+            "roles.manage",
+            "admin.read",
+            "roles.read",
+        }
+
+        # The helper mirrors what initialize_defaults actually seeds.
+        asyncio_run(rbac_service.initialize_defaults())
+        seeded = asyncio_run(rbac_service.list_permissions())
+        assert set(names) == {p.name for p in seeded}
+        administrator_role = asyncio_run(rbac_service.get_role_by_name(ADMIN_ROLE_NAME))
+        assert administrator_role is not None
+        assert sorted(administrator_role.permissions) == names
+
     def test_initialize_defaults_idempotent(self, rbac_service):
         asyncio_run(rbac_service.initialize_defaults())
         asyncio_run(rbac_service.initialize_defaults())
