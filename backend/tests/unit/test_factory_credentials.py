@@ -475,6 +475,20 @@ def test_workflow_scopes_tokens_to_needed_steps() -> None:
     assert "GIT_CONFIG_VALUE_0" in pr
 
 
+def test_workflow_premerges_base_before_running_factory_scripts() -> None:
+    prepare = _step_block("Prepare branch and issue context")
+    assert "git merge-base --is-ancestor" in prepare
+    assert 'git merge --no-edit -m "chore(factory): sync ${BASE_REF} into ${BRANCH}"' in prepare
+    assert "git merge --abort" in prepare
+    workflow = WORKFLOW.read_text(encoding="utf-8")
+    assert workflow.index("      - name: Prepare branch and issue context\n") < workflow.index(
+        "      - name: Run factory loop\n"
+    )
+    assert workflow.index("      - name: Prepare branch and issue context\n") < workflow.index(
+        "      - name: Run factory batch\n"
+    )
+
+
 def test_workflow_pr_creation_retries_and_reuses_existing_pr() -> None:
     pr = _step_block("Push branch and open pull request")
     assert 'gh pr list --head "$BRANCH" --state open' in pr

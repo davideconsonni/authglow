@@ -172,6 +172,12 @@ continues after you answer. Use `workflow_dispatch` with `restart: true` to
 discard the branch and start from `main`; use a human merge to resolve
 `main` conflicts if the agent cannot.
 
+Before the loop or batch step starts, the workflow pre-merges
+`origin/<base>` into a resumed branch that is behind, so the run executes the
+orchestrator scripts (`factory_loop.py`, `factory_batch.py`, `verify.py`, …)
+from the latest base instead of the stale copy in an old branch. If the
+pre-merge conflicts it is aborted and the normal conflict path takes over.
+
 Opening the PR is idempotent: the open-PR step first reuses an open pull
 request already present for the branch (for example from a previous attempt),
 and otherwise runs `gh pr create` with up to three attempts (15 s then 30 s

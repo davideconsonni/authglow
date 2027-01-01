@@ -480,7 +480,8 @@ flowchart TD
 permissions `contents: write`, `issues: write`, `pull-requests: write`, `id-token: write`
 (OIDC only); concurrency per issue non-cancelling; job timeout 350 min; service containers
 matching CI. Steps: checkout default branch (fetch-depth 0, `persist-credentials: false`) →
-install deps (same as CI, cached) → prepare branch (resume or create) + issue context
+install deps (same as CI, cached) → prepare branch (resume or create; pre-merge origin/base
+on resume so orchestrator scripts are current) + issue context
 (issue.md, issue-body.md, issue-spec.md with human comments only) → git identity → build
 CodeGraph index → preflight → agent auth → run loop or batch → handle needs-info
 (comment/fix labels/set blocked) → App token (if configured and not blocked) → push + build
@@ -899,7 +900,8 @@ jobs:
       - install pinned CodeGraph CLI + language servers (print versions)
       - prepare branch: resume `origin/<branch>` if branch_exists else create from
         `origin/<base>`; non-persistent git auth env from FACTORY_GIT_TOKEN; git config
-        user.name/email; write issue.md/issue-body.md/issue-spec.md
+        user.name/email; on resume when behind base: `git merge --no-edit origin/<base>` and
+        push (abort on conflict, the loop resolves it); write issue.md/issue-body.md/issue-spec.md
       - codegraph init -y; preflight check_codegraph_mcp
       - authenticate agent (GitHub OIDC token-exchange, masked, step output token; or secret)
       - run factory loop (single) env: FACTORY_GIT_TOKEN + OPENCODE_API_KEY (no GH_TOKEN)
