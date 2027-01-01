@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
+import subprocess
+from pathlib import Path
+from typing import ClassVar
+
+import pytest
+
 from scripts import factory_batch as batch
+from scripts import factory_loop
 
 
 def _graph(
@@ -107,3 +114,90 @@ def test_plan_next_detects_cycle() -> None:
 def test_plan_next_ignores_blockers_already_integrated() -> None:
     graph = _graph([(139, "open", ()), (140, "open", (139,))])
     assert batch.plan_next(graph, {139}).issue == 140
+
+
+class _FakeGh:
+    def __init__(self) -> None:
+        self.comments: list[tuple[int, str]] = []
+        self.label_edits: list[tuple[int, dict[str, list[str]]]] = []
+
+    def comment(self, number: int, body: str) -> None:
+        self.comments.append((number, body))
+
+    def edit_labels(
+        self,
+        number: int,
+        *,
+        remove: list[str] | None = None,
+        add: list[str] | None = None,
+    ) -> None:
+        self.label_edits.append((number, {"remove": list(remove or []), "add": list(add or [])}))
+
+
+class _FakeLoop:
+    instances: ClassVar[list["_FakeLoop"]] = []
+
+    def __init__(self, **kwargs: object) -> None:
+        self.kwargs = kwargs
+        self.ran = False
+        _FakeLoop.instances.append(self)
+
+    def run(self) -> int:
+        self.ran = True
+        return 0
+
+
+def test_batch_runner_run_integrates_child_and_finishes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: run() populates self.graph; _run_child/_finish_batch must use it."""
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+    _FakeLoop.instances = []
+
+    graph = _graph([(147, "open", ())], root=100)
+    monkeypatch.setattr(batch, "fetch_graph", lambda root, gh: graph)
+    monkeypatch.setattr(batch, "prepare_issue_context", lambda number, target, gh: None)
+    monkeypatch.setattr(factory_loop, "FactoryLoop", _FakeLoop)
+
+    runner = batch.BatchRunner(
+        repo_root=tmp_path,
+        factory_dir=tmp_path / "factory",
+        spec_issue=100,
+    )
+    runner.gh = _FakeGh()  # type: ignore[assignment]
+    git_calls: list[tuple[str, ...]] = []
+
+    def fake_git(*args: str) -> subprocess.CompletedProcess[str]:
+        git_calls.append(args)
+        stdout = "1\n" if args[:2] == ("rev-list", "--count") else ""
+        return subprocess.CompletedProcess(["git", *args], 0, stdout, "")
+
+    runner._git = fake_git  # type: ignore[method-assign]
+    runner._merge_origin_main = lambda: None  # type: ignore[method-assign]
+    runner._ensure_epic_published = lambda: None  # type: ignore[method-assign]
+    runner._integrated_from_epic = lambda: set()  # type: ignore[method-assign]
+    runner._run_final_gate = lambda: (True, "- All checks passed")  # type: ignore[method-assign]
+
+    code = runner.run()
+
+    assert code == 0
+    assert runner.integrated == {147}
+    assert len(_FakeLoop.instances) == 1
+    loop = _FakeLoop.instances[0]
+    assert loop.ran
+    assert loop.kwargs["base_ref"] == "factory/epic-100"
+    assert loop.kwargs["branch"] == "factory/epic-100/issue-147"
+    closes = (tmp_path / "factory" / "closes-lines.txt").read_text(encoding="utf-8").splitlines()
+    assert closes == ["Closes #100", "Closes #147"]
+    assert ("push", "origin", "HEAD:refs/heads/factory/epic-100") in git_calls
+    assert (
+        "merge",
+        "--no-ff",
+        "-m",
+        "chore(factory): integrate issue #147 into epic #100",
+        "-m",
+        "Factory-Issue: #147",
+        "factory/epic-100/issue-147",
+    ) in git_calls
+    comments = runner.gh.comments  # type: ignore[attr-defined]
+    assert any(number == 147 and "integrata nel branch" in body for number, body in comments)

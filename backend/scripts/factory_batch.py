@@ -398,6 +398,12 @@ class BatchRunner:
         self.gh = GitHub(self.repo_root)
         self.integrated: Set[int] = set()
         self.child_summaries: List[str] = []
+        self.graph: Graph = Graph(
+            root=spec_issue,
+            nodes={},
+            order=(),
+            external_states={},
+        )
 
     # ------------------------------------------------------------------ helpers
 
@@ -501,7 +507,7 @@ class BatchRunner:
         child_dir.mkdir(parents=True, exist_ok=True)
         prepare_issue_context(child, child_dir, self.gh)
 
-        node = self._graph.nodes[child]
+        node = self.graph.nodes[child]
         if "factory-failed" in node.labels or "needs-info" in node.labels:
             self.gh.edit_labels(child, remove=["factory-failed", "needs-info"])
 
@@ -633,7 +639,7 @@ class BatchRunner:
             )
             return self._fail(f"Factory batch final gate failed:\n{detail[:4000]}")
 
-        order = list(self._graph.order)
+        order = list(self.graph.order)
         verification_lines = [
             f"Batch epic #{self.root}: {len(self.integrated)} child issue(s) integrated "
             f"into `{self.epic_branch}`.",
