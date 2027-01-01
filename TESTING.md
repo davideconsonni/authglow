@@ -202,6 +202,13 @@ implemented directly).
   on the spec; re-applying `factory` resumes from the epic branch and the
   paused child. The parent is state, not labels: no per-child labels are
   maintained beyond the child's own `needs-info`/`factory-failed`.
+- At the start of every batch run, before the first child, the plan is
+  published: a Markdown table of descendants with state (`closed` /
+  `integrated` / `ready` / `resume` / `waiting`), blocker states and the
+  projected order (paused children first, then ready children in sub-issue
+  order), plus any waiting external blockers or dependency cycle. It is
+  printed to the job log, appended to the GitHub step summary of the run and
+  posted as a comment on the spec issue.
 - When all descendants are done, the final `full` gate runs once on the epic
   branch and the workflow opens a single PR closing the spec and all
   descendants; normal branch cleanup applies after merge.
