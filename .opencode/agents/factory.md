@@ -45,12 +45,14 @@ Your job is to implement exactly one GitHub issue and leave the result committed
 ## CodeGraph is mandatory
 
 The runner builds a CodeGraph index in `.codegraph/` and exposes the
-`codegraph_explore` tool plus the `codegraph` CLI (`codegraph explore`,
-`codegraph node`, `codegraph callers`, ...). Before any grep, glob or raw file
-read, query CodeGraph: `codegraph_explore` with the symbols/file/question you
-need. It returns verbatim source, call paths and blast radius in one call.
-Fall back to grep/read only when CodeGraph has no match (or for files it does
-not index). Do not re-verify CodeGraph results with grep. The workflow runs
+`codegraph_explore` tool (through project `opencode.json` MCP) plus the
+`codegraph` CLI (`codegraph explore`, `codegraph node`, `codegraph callers`,
+...). Before any grep, glob or raw file read, query CodeGraph:
+`codegraph_explore` with the symbols/file/question you need. It returns
+verbatim source, call paths and blast radius in one call. Do not use shell
+`sed`/`head`/`grep`/`cat` to read indexed source before CodeGraph. Fall back to
+grep/read only when CodeGraph has no match (or for files it does not index).
+Do not re-verify CodeGraph results with grep. The workflow runs
 `codegraph sync` before each attempt, so the index is fresh.
 
 ## Resuming and repair prompts

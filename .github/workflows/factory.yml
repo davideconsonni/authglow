@@ -421,6 +421,15 @@ jobs:
           gh issue comment "$ISSUE_NUMBER" --body "Factory: PR aperta → ${pr_url}"
           echo "pr_url=${pr_url}" >> "$GITHUB_OUTPUT"
 
+      - name: Upload factory attempt events
+        if: always() && needs.guard.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-events-${{ github.run_id }}
+          path: /tmp/factory/attempts
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Report failure on issue
         if: failure() && !cancelled()
         shell: bash
