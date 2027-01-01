@@ -459,6 +459,11 @@ flowchart TD
     U --> E
 ```
 
+- At run start, before the first child, the batch publishes its plan as Markdown: a
+  descendant table (state `closed`/`integrated`/`ready`/`resume`/`waiting` + blocker
+  states) with the projected greedy order (resumable first, then ready in sub-issue
+  order), waiting external blockers and cycle nodes; printed to the log, appended to
+  `GITHUB_STEP_SUMMARY` and posted as a comment on the spec issue.
 - Child context dir `children/<child>/`; remove child `needs-info`/`factory-failed` before
   resume. External open blockers pause with comment. Time cap `FACTORY_BATCH_MAX_MINUTES`
   (default 300) pauses; next run recomputes state.

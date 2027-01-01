@@ -12,6 +12,46 @@ from scripts import factory_batch as batch
 from scripts import factory_loop
 
 
+def test_build_batch_plan_lists_states_blockers_and_order() -> None:
+    graph = _graph(
+        [(148, "open", ()), (149, "open", ()), (150, "open", (148, 149))],
+        root=138,
+    )
+    plan = batch.build_batch_plan(graph, set())
+    assert "Factory batch plan — epic #138" in plan
+    assert "| #148 | #148 | ready | — | 1 |" in plan
+    assert "| #149 | #149 | ready | — | 2 |" in plan
+    assert "| #150 | #150 | waiting | #148 (open), #149 (open) | 3 |" in plan
+    assert "Planned order: #148 → #149 → #150" in plan
+
+
+def test_build_batch_plan_marks_closed_integrated_and_external_wait() -> None:
+    graph = _graph(
+        [(139, "closed", ()), (140, "open", ()), (141, "open", (140, 500))],
+        external={500: "open"},
+        root=138,
+    )
+    plan = batch.build_batch_plan(graph, integrated={140})
+    assert "| #139 | #139 | closed | — | — |" in plan
+    assert "| #140 | #140 | integrated | — | — |" in plan
+    assert "| #141 | #141 | waiting | #140 (integrated), #500 (external, open) | — |" in plan
+    assert "Planned order: — (nothing runnable)" in plan
+    assert "Waiting on external open blockers: #500" in plan
+
+
+def test_build_batch_plan_marks_paused_child_for_resume() -> None:
+    graph = _graph([(148, "open", ())], root=138)
+    plan = batch.build_batch_plan(graph, set(), resumable={148})
+    assert "| #148 | #148 | resume | — | 1 |" in plan
+    assert "Planned order: #148" in plan
+
+
+def test_build_batch_plan_reports_cycle() -> None:
+    graph = _graph([(1, "open", (2,)), (2, "open", (1,))], root=138)
+    plan = batch.build_batch_plan(graph, set())
+    assert "Dependency cycle: #1, #2" in plan
+
+
 def _graph(
     nodes: list[tuple[int, str, tuple[int, ...]]],
     *,
@@ -152,6 +192,8 @@ def test_batch_runner_run_integrates_child_and_finishes(
 ) -> None:
     """Regression: run() populates self.graph; _run_child/_finish_batch must use it."""
     monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+    summary_path = tmp_path / "step-summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary_path))
     _FakeLoop.instances = []
 
     graph = _graph([(147, "open", ())], root=100)
@@ -201,3 +243,7 @@ def test_batch_runner_run_integrates_child_and_finishes(
     ) in git_calls
     comments = runner.gh.comments  # type: ignore[attr-defined]
     assert any(number == 147 and "integrata nel branch" in body for number, body in comments)
+    assert any(number == 100 and "Factory batch plan" in body for number, body in comments)
+    summary = summary_path.read_text(encoding="utf-8")
+    assert "Factory batch plan — epic #100" in summary
+    assert "Planned order: #147" in summary
