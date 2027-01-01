@@ -34,6 +34,7 @@ from authglow.api.oauth_shared import (
 )
 from authglow.core.config import Settings
 from authglow.core.jwt_singleton import get_jwt_service
+from authglow.core.permissions import is_internal_access_token
 from authglow.core.rate_limit import limiter
 from authglow.models.user import User
 from authglow.services.audit import AuditService
@@ -304,7 +305,7 @@ async def _session_user(
     try:
         jwt_svc = await get_jwt_service()
         token_data = await jwt_svc.decode_token(access_token)
-        if token_data:
+        if token_data and is_internal_access_token(token_data, settings):
             user = await storage.get_user(token_data.sub)
             return user, token_data.acr, token_data.amr
     except Exception:

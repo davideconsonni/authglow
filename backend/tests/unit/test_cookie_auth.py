@@ -113,6 +113,7 @@ class TestGetCurrentUserReadsCookie:
         jwt_service = MagicMock()
         token_data = MagicMock()
         token_data.token_type = "access"
+        token_data.aud = "authglow-internal"
         token_data.sub = "user-1"
         token_data.scopes = ["read"]
         jwt_service.decode_token = AsyncMock(return_value=token_data)
@@ -183,6 +184,7 @@ class TestGetCurrentUserReadsCookie:
         jwt_service = MagicMock()
         token_data = MagicMock()
         token_data.token_type = "access"
+        token_data.aud = "authglow-internal"
         token_data.sub = "inactive-user-1"
         token_data.scopes = ["read"]
         jwt_service.decode_token = AsyncMock(return_value=token_data)

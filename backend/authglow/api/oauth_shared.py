@@ -77,6 +77,7 @@ from authglow.api.oauth_helpers import (
 )
 from authglow.core.config import get_settings
 from authglow.core.jwt_singleton import get_jwt_service
+from authglow.core.permissions import is_internal_access_token
 from authglow.models.audit_events import AuditEventType
 from authglow.models.audit_metadata import (
     APIKeyUsedMetadata,
@@ -170,10 +171,8 @@ async def get_current_user(
         raise credentials_exception
 
     token_data = await jwt_service.decode_token(token)
-    if token_data is None or token_data.token_type != "access":
-        raise credentials_exception
-    # OA-504: aud presence required (same rule as userinfo + core/permissions).
-    if not token_data.aud:
+    # OA-505: same rule as core/permissions.
+    if token_data is None or not is_internal_access_token(token_data, get_settings()):
         raise credentials_exception
 
     user = await storage.get_user(token_data.sub)
