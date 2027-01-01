@@ -172,6 +172,49 @@ async def get_resource_server_by_id(
     return await repo.get_by_id(resource_server_id)
 
 
+async def bound_consent_valid(
+    settings: Settings,
+    *,
+    user_id: str,
+    client_id: str,
+    resource_server_id: str,
+    required_scopes: Iterable[str],
+) -> bool:
+    """Whether a bound consent record still permits *required_scopes*.
+
+    A missing bound consent record is allowed: the original approval may
+    have been issued without "remember" (or via the device flow), and
+    the refresh handler has always treated absent consent that way. A
+    record that exists must be active, unrevoked, unexpired and cover
+    every required scope — revoking or reducing it invalidates live
+    policy immediately.
+    """
+    from authglow.core.datetime import utcnow
+    from authglow.services.oauth_consent import OAuth2ConsentService
+
+    consent_service = OAuth2ConsentService(settings=settings)
+    records = await consent_service.list_user_consents(user_id)
+    bound_records = [
+        record
+        for record in records
+        if getattr(record, "client_id", None) == client_id
+        and getattr(record, "resource_server_id", None) == resource_server_id
+    ]
+    if not bound_records:
+        return True
+    required = set(required_scopes)
+    now = utcnow()
+    for record in bound_records:
+        if getattr(record, "revoked", False):
+            continue
+        expires_at = getattr(record, "expires_at", None)
+        if expires_at is not None and now > expires_at:
+            continue
+        if required.issubset(set(getattr(record, "scopes", []) or [])):
+            return True
+    return False
+
+
 async def _get_grant(
     settings: Settings, resource_server_id: str, client_id: str
 ) -> Optional[ResourceServerClientGrant]:
@@ -439,6 +482,7 @@ __all__ = [
     "OIDC_CONTROL_SCOPES",
     "ResourceBindingError",
     "SCOPE_LABELS",
+    "bound_consent_valid",
     "canonicalize_resource_values",
     "consent_scope_items",
     "evaluate_bound_grant",

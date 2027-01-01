@@ -12,6 +12,7 @@ import { CopyButton } from '../../components/shared/CopyButton'
 import { Button } from '../../components/ui/Button'
 import { IconButton } from '../../components/ui/IconButton'
 import { ClientSnippetsList } from './ClientSnippetsList'
+import { ClientResourceGrants } from '../../components/admin/ClientResourceGrants'
 import { AdvancedSection } from './OAuthClientAdvancedSection'
 import { GrantTypesField, IdentityFields } from './OAuthClientFields'
 import { SecuritySection } from './OAuthClientSecuritySection'
@@ -277,6 +278,7 @@ export function OAuthClientForm({ client, onClose, onSaved }: OAuthClientFormPro
           {/* Edit mode footer */}
           {editClientId && (
             <div className="border-t border-surface-2 p-4">
+              <ClientResourceGrants clientId={editClientId} />
               <ClientSnippetsList
                 clientId={editClientId}
                 clientSecret="<YOUR_CLIENT_SECRET>"
