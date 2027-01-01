@@ -34,6 +34,12 @@ from authglow.core.datetime import utcnow
 from authglow.models.oauth_client import OAuth2Client
 from authglow.models.token import AuthorizationCode
 from authglow.repositories.protocols import AuthorizationCodeRepository
+from authglow.services.cimd import CIMDResolutionError, redirect_uri_matches
+from authglow.services.oauth.client_resolver import (
+    ResolvedClient,
+    cimd_error_to_oauth,
+    resolve_protocol_client,
+)
 from authglow.services.oauth_client import OAuth2ClientStorage
 
 # Per-request cache of OAuth2Client lookups, keyed by client_id.
@@ -115,6 +121,21 @@ class OAuth2Service:
         client = await self.client_storage.get_client(client_id)
         cache[client_id] = client
         return client
+
+    async def resolve_client(self, client_id: str) -> Optional[ResolvedClient]:
+        """Resolve a client through persisted -> first-party -> CIMD."""
+        return await resolve_protocol_client(
+            self.settings,
+            client_id,
+            storage=self.client_storage,
+            repository_loader=self._get_client_cached,
+        )
+
+    async def _resolve_for_verification(self, client_id: str) -> Optional[ResolvedClient]:
+        try:
+            return await self.resolve_client(client_id)
+        except CIMDResolutionError as exc:
+            raise cimd_error_to_oauth(exc) from exc
 
     # ------------------------------------------------------------------
     # Authorization code lifecycle
@@ -226,12 +247,26 @@ class OAuth2Service:
         only the pre-existing secret check applies for the two
         secret-based methods.
         """
-        # Try dynamic client storage first
-        client = await self._get_client_cached(client_id)
+        # Try dynamic client storage first (persisted -> first-party -> CIMD)
+        try:
+            resolved = await self.resolve_client(client_id)
+        except CIMDResolutionError as exc:
+            raise cimd_error_to_oauth(exc) from exc
+        client = resolved.client if resolved is not None else None
 
         if client:
             if not client.is_active:
                 return False
+            if resolved is not None and resolved.source == "first_party":
+                return not (
+                    client_secret
+                    and not secrets.compare_digest(
+                        client_secret, self.settings.oauth2_client_secret.get_secret_value()
+                    )
+                )
+            if resolved is not None and resolved.source == "cimd":
+                # CIMD clients support only none / private_key_jwt (no shared secret).
+                return not client_secret
             await self.client_storage.update_last_used(client_id)
             if client_secret:
                 registered = client.token_endpoint_auth_method
@@ -254,24 +289,35 @@ class OAuth2Service:
 
     async def verify_redirect_uri(self, client_id: str, redirect_uri: str) -> bool:
         """Verify if redirect_uri is allowed for the client."""
-        client = await self._get_client_cached(client_id)
-
-        if client:
+        resolved = await self._resolve_for_verification(client_id)
+        if resolved is None:
+            if client_id == self.settings.oauth2_client_id:
+                return redirect_uri == self.settings.oauth2_first_party_redirect_uri
+            return False
+        client = resolved.client
+        if not client or not client.is_active:
+            return False
+        if resolved.source == "repository":
             return await self.client_storage.verify_redirect_uri(client_id, redirect_uri)
-
-        if client_id == self.settings.oauth2_client_id:
-            return redirect_uri == self.settings.oauth2_first_party_redirect_uri
-
-        return False
+        if resolved.source == "cimd":
+            return redirect_uri_matches(
+                client.redirect_uris, redirect_uri, allow_loopback_port=True
+            )
+        return redirect_uri in client.redirect_uris
 
     async def verify_scopes(self, client_id: str, requested_scopes: list[str]) -> bool:
         """Verify if client is allowed to request these scopes."""
-        client = await self._get_client_cached(client_id)
-
-        if client:
+        resolved = await self._resolve_for_verification(client_id)
+        if resolved is None:
+            return client_id == self.settings.oauth2_client_id
+        if resolved.source == "first_party":
+            return True
+        client = resolved.client
+        if not client or not client.is_active:
+            return False
+        if resolved.source == "repository":
             return await self.client_storage.is_scope_allowed(client_id, requested_scopes)
-
-        return client_id == self.settings.oauth2_client_id
+        return all(scope in client.allowed_scopes for scope in requested_scopes)
 
     async def process_scopes(self, client_id: str, requested_scopes: List[str]) -> List[str]:
         """
@@ -290,11 +336,19 @@ class OAuth2Service:
             "offline_access",
         }
 
-        client = await self._get_client_cached(client_id)
+        try:
+            resolved = await self.resolve_client(client_id)
+        except CIMDResolutionError as exc:
+            raise cimd_error_to_oauth(exc) from exc
+        client = resolved.client if resolved is not None else None
         allowed_scopes = list(client.allowed_scopes) if client else []
 
-        # Settings-based fallback client — only permissible in non-production
-        if not client and client_id == self.settings.oauth2_client_id:
+        # Settings-based first-party fallback — only permissible in non-production
+        if resolved is None and client_id == self.settings.oauth2_client_id:
+            if not self.settings.oauth2_reject_unknown_scopes:
+                return requested_scopes
+            allowed_scopes = []
+        elif resolved is not None and resolved.source == "first_party":
             if not self.settings.oauth2_reject_unknown_scopes:
                 return requested_scopes
             allowed_scopes = []
@@ -319,12 +373,17 @@ class OAuth2Service:
 
     async def verify_grant_type(self, client_id: str, grant_type: str) -> bool:
         """Verify if client is allowed to use this grant type."""
-        client = await self._get_client_cached(client_id)
-
-        if client:
+        resolved = await self._resolve_for_verification(client_id)
+        if resolved is None:
+            return client_id == self.settings.oauth2_client_id
+        if resolved.source == "first_party":
+            return True
+        client = resolved.client
+        if not client or not client.is_active:
+            return False
+        if resolved.source == "repository":
             return await self.client_storage.is_grant_type_allowed(client_id, grant_type)
-
-        return client_id == self.settings.oauth2_client_id
+        return grant_type in client.grant_types
 
 
 def _default_repository(settings: Settings) -> AuthorizationCodeRepository:

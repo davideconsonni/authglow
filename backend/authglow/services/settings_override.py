@@ -136,6 +136,11 @@ class SettingsOverrideService:
                     value = Settings.validate_issuer(value)
                 except ValueError as exc:
                     raise InvalidSettingUpdateError(str(exc)) from exc
+            if key == "cimd_mode":
+                if value not in ("allowlist", "open"):
+                    raise InvalidSettingUpdateError(
+                        "Setting cimd_mode must be 'allowlist' or 'open'"
+                    )
             current = getattr(self.settings, key)
             current_type = _scalar_type_name(current)
             if current_type == "other":

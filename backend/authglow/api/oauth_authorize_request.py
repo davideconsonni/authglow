@@ -10,6 +10,7 @@ the historical order of the gates and their messages.
 
 from typing import FrozenSet, List, Optional
 
+from authglow.api.oauth_errors import OAuth2Error
 from authglow.api.oauth_helpers import (
     _first_party_oauth_client,
     _validate_state,
@@ -17,7 +18,9 @@ from authglow.api.oauth_helpers import (
 from authglow.core.config import Settings
 from authglow.core.json_types import JsonDict
 from authglow.core.jwt_singleton import get_jwt_service
+from authglow.services.cimd import CIMDResolutionError
 from authglow.services.oauth.authorize_auth import AuthorizeContext
+from authglow.services.oauth.client_resolver import resolve_protocol_client
 from authglow.services.oauth.authorize_flow import (
     resolve_pushed_request,
     validate_pkce,
@@ -53,10 +56,51 @@ class AuthorizeRedirectError(Exception):
 class AuthorizeHttpError(Exception):
     """Report the failure as a JSON 400 (not redirectable, or pre-redirect)."""
 
-    def __init__(self, detail: str, status_code: int = 400) -> None:
+    def __init__(
+        self,
+        detail: str,
+        status_code: int = 400,
+        *,
+        error: Optional[str] = None,
+        error_description: Optional[str] = None,
+    ) -> None:
         super().__init__(detail)
         self.detail = detail
         self.status_code = status_code
+        self.error = error
+        self.error_description = error_description or detail
+
+
+def _cimd_authorize_error(exc: CIMDResolutionError) -> AuthorizeHttpError:
+    if exc.terminal:
+        return AuthorizeHttpError(
+            "Invalid client",
+            400,
+            error="invalid_client",
+            error_description="Invalid client",
+        )
+    return AuthorizeHttpError(
+        "Client metadata is temporarily unavailable",
+        503,
+        error="temporarily_unavailable",
+        error_description="Client metadata is temporarily unavailable",
+    )
+
+
+def _oauth_authorize_error(exc: OAuth2Error) -> AuthorizeHttpError:
+    body = exc.body if isinstance(exc.body, dict) else {}
+    error = body.get("error") or getattr(exc, "error", "invalid_client")
+    description = body.get("error_description") or (
+        "Client metadata is temporarily unavailable"
+        if error == "temporarily_unavailable"
+        else "Invalid client"
+    )
+    return AuthorizeHttpError(
+        str(description),
+        int(getattr(exc, "status_code", 400) or 400),
+        error=str(error),
+        error_description=str(description),
+    )
 
 
 async def prepare_authorize_request(
@@ -91,13 +135,26 @@ async def prepare_authorize_request(
     ``claims``, and return everything the later stages need.
     """
     # Verify client and redirect_uri before processing login.
-    client = await oauth2_service.client_storage.get_client(client_id)
-    if client is None and client_id == settings.oauth2_client_id:
-        client = _first_party_oauth_client(settings)
+    try:
+        resolved = await resolve_protocol_client(
+            settings,
+            client_id,
+            storage=oauth2_service.client_storage,
+            first_party_builder=_first_party_oauth_client,
+        )
+    except CIMDResolutionError as exc:
+        raise _cimd_authorize_error(exc) from exc
+    client = resolved.client if resolved is not None else None
     if not client:
         raise AuthorizeHttpError("Invalid client_id")
+    if not getattr(client, "is_active", True):
+        raise AuthorizeHttpError("Invalid client_id")
 
-    if not await oauth2_service.verify_redirect_uri(client_id, redirect_uri):
+    try:
+        redirect_ok = await oauth2_service.verify_redirect_uri(client_id, redirect_uri)
+    except OAuth2Error as exc:
+        raise _oauth_authorize_error(exc) from exc
+    if not redirect_ok:
         raise AuthorizeHttpError("Invalid redirect_uri")
 
     # OA-502: JAR (``request=``) is not supported — PAR is the only
@@ -285,6 +342,8 @@ async def prepare_authorize_request(
             validated_scope = " ".join(processed_scopes)
         except ValueError as exc:
             raise AuthorizeHttpError("Invalid scope") from exc
+        except OAuth2Error as exc:
+            raise _oauth_authorize_error(exc) from exc
     else:
         try:
             decision = await resolve_bound_authorization(
@@ -307,6 +366,8 @@ async def prepare_authorize_request(
                 validated_scope = " ".join(processed_scopes)
             except ValueError as exc:
                 raise AuthorizeHttpError("Invalid scope") from exc
+            except OAuth2Error as exc:
+                raise _oauth_authorize_error(exc) from exc
         else:
             if getattr(client, "dpop_bound", None) is True:
                 raise AuthorizeRedirectError(

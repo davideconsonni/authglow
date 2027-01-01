@@ -58,24 +58,16 @@ def _deny(
 
 
 async def _resolve_active_client(settings: Settings, client_id: str) -> bool:
-    from authglow.services.oauth_client import OAuth2ClientStorage
+    from authglow.services.cimd import CIMDResolutionError
+    from authglow.services.oauth.client_resolver import resolve_protocol_client
 
-    storage = OAuth2ClientStorage(settings=settings)
-    client = await storage.get_client(client_id)
-    if client is not None:
-        return bool(getattr(client, "is_active", False))
-    if client_id == getattr(settings, "oauth2_client_id", None):
-        return True
-    if getattr(settings, "cimd_enabled", False):
-        from authglow.services import cimd as cimd_module
-
-        resolver = cimd_module.get_cimd_resolver(settings)
-        try:
-            document = await resolver.resolve_client(client_id)
-        except Exception:
-            document = None
-        return isinstance(document, dict)
-    return False
+    try:
+        resolved = await resolve_protocol_client(settings, client_id)
+    except CIMDResolutionError:
+        return False
+    if resolved is None:
+        return False
+    return bool(getattr(resolved.client, "is_active", False))
 
 
 async def _resolve_linked_introspection_client(settings: Settings, client_id: str) -> bool:

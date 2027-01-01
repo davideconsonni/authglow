@@ -600,11 +600,19 @@ async def verify_oauth_mfa_login(
     except ResourceBindingError as exc:
         raise OAuth2Error(exc.error, exc.description, status_code=400) from exc
 
-    client = await client_storage.get_client(session.client_id)
-    # Strict repository lookup on purpose: the first-party client is
-    # auto-persisted at startup (see ``ensure_first_party_client``), so
-    # a missing client is a real configuration error — surfaced, not
-    # papered over.
+    from authglow.services.cimd import CIMDResolutionError
+    from authglow.services.oauth.client_resolver import (
+        cimd_error_to_oauth,
+        resolve_protocol_client,
+    )
+
+    try:
+        resolved_client = await resolve_protocol_client(
+            settings, session.client_id, storage=client_storage
+        )
+    except CIMDResolutionError as exc:
+        raise cimd_error_to_oauth(exc) from exc
+    client = resolved_client.client if resolved_client is not None else None
     if not client or not client.is_active:
         raise HTTPException(status_code=400, detail="Invalid or inactive OAuth client")
 

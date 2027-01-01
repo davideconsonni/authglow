@@ -664,6 +664,16 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def _validate_cimd_loopback_not_production(self) -> "Settings":
+        """CIMD loopback support is a non-production dev-only switch."""
+        if self.cimd_allow_loopback and self.is_production:
+            raise ValueError(
+                "CIMD_ALLOW_LOOPBACK must be false when app_env is 'production' "
+                "(loopback CIMD client IDs are a development-only policy)."
+            )
+        return self
+
+    @model_validator(mode="after")
     def _validate_database_url_for_repository_backend(self) -> "Settings":
         """PG-08: REPOSITORY_BACKEND=postgres requires DATABASE_URL."""
         if self.repository_backend == "postgres" and (

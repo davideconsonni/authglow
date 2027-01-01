@@ -23,6 +23,7 @@ The service layer in ``services/oauth_consent.py`` owns:
 """
 
 import hashlib
+import re
 from typing import List, Optional
 
 from authglow.core.config import Settings
@@ -41,6 +42,7 @@ class FileOAuth2ConsentRepository(BaseFileRepository, OAuth2ConsentRepository):
     """
 
     _subdir = "oauth_consents"
+    _SAFE_FILENAME_RE = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9._-]{0,180}\Z")
 
     def __init__(self, settings: Optional[Settings] = None) -> None:
         super().__init__(settings)
@@ -49,9 +51,16 @@ class FileOAuth2ConsentRepository(BaseFileRepository, OAuth2ConsentRepository):
     # Path helpers
     # ------------------------------------------------------------------
 
+    @classmethod
+    def _client_filename(cls, client_id: str) -> str:
+        if cls._SAFE_FILENAME_RE.match(client_id) and ".." not in client_id:
+            return client_id
+        return "sha256-" + hashlib.sha256(client_id.encode("utf-8")).hexdigest()
+
     def _path_for(self, user_id: str, client_id: str, resource_server_id: Optional[str] = None) -> str:
         if resource_server_id is None:
-            return self._path(f"{user_id}/{client_id}.json")
+            client_key = self._client_filename(client_id)
+            return self._path(f"{user_id}/{client_key}.json")
         client_key = hashlib.sha256(client_id.encode("utf-8")).hexdigest()
         return self._path(f"{user_id}/resources/{resource_server_id}/{client_key}.json")
 
