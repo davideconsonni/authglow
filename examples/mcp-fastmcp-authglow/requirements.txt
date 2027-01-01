@@ -1,0 +1,6 @@
+fastmcp==4.2.12
+PyJWT==2.15.1
+
+# Optional: only needed for the FastAPI variant (fastapi_app.py).
+fastapi==0.170.6
+uvicorn==0.58.0
