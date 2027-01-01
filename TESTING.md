@@ -226,6 +226,16 @@ The factory refuses to run the gate on a branch that modifies:
 
 Changes to the gate itself go through normal human review on `main` first.
 
+## Testmon experiment
+
+`pytest-testmon` is not part of the gate yet. To measure it, push a sample
+branch with a small backend change and run the manual
+`Testmon selection experiment` workflow with `target_ref=<branch>`: it builds
+a full baseline testmon database on `main`, runs the target branch with
+testmon selection, and compares the selected counts with the current
+`verify.py --mode affected` selection. The workflow is for measurement only
+and does not gate PRs.
+
 ## Adding a new test lane
 
 Update the manifest in `backend/scripts/verify.py` and the mapping tests in
