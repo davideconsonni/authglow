@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Software factory blueprint (`docs/internals/factory/software-factory-blueprint.md`): portable, agent-executable specification for bootstrapping the issue-to-PR factory in another repository, covering durable branches, the shared adaptive verification gate, bounded repair loop, CodeGraph enforcement, batch/epic mode, GitHub App PR authentication, observability, security, phased implementation, a proof-run matrix and embedded templates.
 - PostgreSQL performance and capacity reference (`docs/product/reference/performance.md`) with measured login/refresh baselines, before/after optimization results and multi-instance throughput; the load harness now supports separate instances via `run_baseline.py --instances N`.
 
 ### Changed
