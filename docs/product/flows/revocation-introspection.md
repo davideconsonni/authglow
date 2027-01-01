@@ -105,6 +105,83 @@ Unknown or malformed tokens return `{"active": false}`.
 
 ---
 
+## Resource-bound tokens (MCP / Resource Servers)
+
+Resource-bound access tokens (`aud=<canonical resource_uri>`) use a separate
+all-or-nothing live policy on top of the legacy flows above. Legacy tokens
+with `aud=<client_id>` keep their existing revocation/introspection behavior
+unchanged.
+
+### Introspection client
+
+Each Resource Server can link **one** active confidential OAuth client for
+RFC 7662 introspection (`introspection_client_id`). Admins can select an
+existing active confidential client, create a dedicated confidential client
+inline (the client secret is shown once), or unlink it from the Resource
+Server. The link is managed through
+`POST/DELETE /api/resource-servers/{id}/introspection-client` (and the
+Resource Server admin form).
+
+**No linked client means introspection is disabled for that resource
+(JWKS-only mode):** resource servers verify bound tokens offline against
+JWKS and rely on the short bound lifetime (15 minutes by default) until the
+token's `exp`.
+
+### Bound introspection semantics
+
+- Only the linked confidential client authenticates as caller. Missing or
+  invalid client credentials return `401 invalid_client`; an authenticated
+  caller that is not the linked client for the token's resource receives
+  `{"active": false}` with HTTP `200`.
+- `active: true` is returned only when the full live-authorized predicate
+  passes: valid RS256/JWKS `kid`, `typ` in `{at+jwt, application/at+jwt}`,
+  exact `iss`/`aud`, unexpired, `jti` present and not blacklisted,
+  `client_id == azp`, no `cnf`, Resource Server active and not tombstoned,
+  OAuth client active, grant/policy/consent/scope checks for the flow, and
+  (user-delegated) user active with valid bound consent.
+- The active response contains `active`, `scope`, `client_id` (the token's
+  OAuth client, never `aud`), `token_type: "Bearer"`, `exp`, `iat`, `sub`,
+  `aud`, `iss`, `jti`. **`email` and `username` are omitted for bound
+  tokens** — MCP servers identify the user by `sub`. Legacy introspection
+  keeps its existing fields unchanged.
+- Any failed check returns exactly `{"active": false}` with HTTP `200` and
+  **no partial `scope` or other claims**. Bound refresh tokens are never
+  `active` via introspection.
+- Policy nuances: `client_access_policy=disabled` blocks user-delegated
+  tokens but a `client_credentials` token with an active
+  `allow_client_credentials=true` grant remains `active: true`; Resource
+  Server `is_active=false` (or deletion/tombstoning), disabled client/user,
+  revoked grant tombstone (no `any_client` fallback), narrowed grant,
+  revoked/reduced consent, removed scope, `typ`/`iss`/`aud` mismatch,
+  blacklisting, expiry or `cnf` make it inactive. RBAC permission changes
+  affect admin APIs only and never alter bound MCP token scopes.
+
+### Resource-bound revocation ownership
+
+- Access-token ownership uses the token `client_id` claim when present
+  (resource-bound tokens and `client_credentials` tokens) and falls back to
+  the token `aud` for legacy access tokens without `client_id` (existing
+  behavior). Unknown or foreign tokens return HTTP `200 {}` as a no-op; a
+  legacy access token revoked by its owning client is actually blacklisted
+  and subsequent use is rejected.
+- **No `grant_id` cascade in v1:** revoking a refresh token or consent
+  blocks future refresh (`invalid_grant`, refresh token unconsumed) and
+  live introspection of affected bound tokens, while already-issued access
+  tokens remain valid until their `exp` for signature-only/offline JWKS
+  verifiers. This is a documented residual bounded by the short bound token
+  lifetime; Resource Servers needing immediate liveness must introspect and
+  treat `active: false` (or introspection errors, fail closed) as
+  `401 invalid_token`.
+
+### Audit
+
+Introspection and revocation audit records carry caller `client_id`,
+token-client `client_id`, and resource context (`resource_server_id` /
+`resource_uri`) where applicable, plus `active` and denial/revocation
+reason. Token values and secrets are never logged.
+
+---
+
 ## Conformance
 
 | Aspect | Revocation | Introspection |

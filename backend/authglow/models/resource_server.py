@@ -291,15 +291,54 @@ class ResourceServerClientGrantRevoke(BaseModel):
     reason: Optional[str] = Field(None, max_length=500)
 
 
+class ResourceServerIntrospectionClientLink(BaseModel):
+    """Link an existing confidential client or create a dedicated one."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    client_id: Optional[str] = Field(None, min_length=1, max_length=2048)
+    create_dedicated: bool = False
+    client_name: Optional[str] = Field(None, min_length=1, max_length=100)
+
+    @model_validator(mode="after")
+    def _validate_mode(self) -> "ResourceServerIntrospectionClientLink":
+        if self.create_dedicated and self.client_id:
+            raise ValueError("Provide either client_id or create_dedicated, not both")
+        if not self.create_dedicated and not self.client_id:
+            raise ValueError("client_id is required unless create_dedicated is true")
+        return self
+
+
+class ResourceServerIntrospectionClientResponse(BaseModel):
+    """Response for linking/creating a Resource Server introspection client."""
+
+    resource_server_id: str
+    introspection_client_id: str
+    client_id: str
+    client_name: str
+    #: Plaintext secret shown once when a dedicated client was created.
+    client_secret: Optional[str] = None
+
+
+class IntrospectionClientCandidate(BaseModel):
+    """Minimal client descriptor for the admin introspection-client selector."""
+
+    client_id: str
+    client_name: str
+
+
 __all__ = [
     "ClientAccessPolicy",
     "GrantStatus",
+    "IntrospectionClientCandidate",
     "ResourceServer",
     "ResourceServerClientGrant",
     "ResourceServerClientGrantCreate",
     "ResourceServerClientGrantResponse",
     "ResourceServerClientGrantRevoke",
     "ResourceServerCreate",
+    "ResourceServerIntrospectionClientLink",
+    "ResourceServerIntrospectionClientResponse",
     "ResourceServerKind",
     "ResourceServerResponse",
     "ResourceServerScope",

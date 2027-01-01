@@ -28,8 +28,10 @@ from authglow.services.auth.token_blacklist import (
     _reset_token_blacklist,
     token_blacklist,
 )
+from authglow.models.rbac import Permission, Role, UserRole
 from authglow.services.oauth_client import OAuth2ClientStorage
 from authglow.services.oauth_consent import OAuth2ConsentService
+from authglow.services.rbac import RBACService
 from authglow.services.resource_server import ResourceServerService
 
 PASSWORD = secrets.token_urlsafe(32)
@@ -88,6 +90,7 @@ def _mint_bound_token(
     cnf: dict | None = None,
     email: str = "user@example.com",
     include_email: bool = False,
+    expires_delta: timedelta | None = None,
 ) -> str:
     return jwt_service.create_access_token(
         user_id=sub,
@@ -99,7 +102,7 @@ def _mint_bound_token(
         typ=typ,
         client_id=client_id,
         include_email=include_email,
-        expires_delta=timedelta(minutes=15),
+        expires_delta=expires_delta or timedelta(minutes=15),
     )
 
 
@@ -168,6 +171,7 @@ def introspection_env(test_settings, storage, jwt_service):
     )
     mock_rt = MagicMock()
     mock_rt.get_refresh_token = AsyncMock(return_value=None)
+    mock_rt.revoke_token = AsyncMock(return_value=True)
 
     app = FastAPI()
     register_oauth2_error_handler(app)
@@ -220,6 +224,8 @@ def introspection_env(test_settings, storage, jwt_service):
         mint_m2m=_mint_m2m_token,
         refresh_get=mock_rt.get_refresh_token,
         clients_repo=clients_repo,
+        oauth2=fake_oauth2,
+        test_client=test_client,
     )
 
 
@@ -247,6 +253,137 @@ class TestBoundIntrospectionLivePolicy:
         assert m2m["client_id"] == TOKEN_CLIENT
         assert m2m["token_type"] == "Bearer"
         assert "email" not in m2m and "username" not in m2m
+
+        # Audit carries resource/caller/token-client context, never the token.
+        meta = env.audit.log_event.await_args.kwargs["metadata"]
+        assert meta.resource_server_id == env.server.resource_server_id
+        assert meta.resource_uri == RESOURCE_URI
+        assert meta.token_client_id == TOKEN_CLIENT
+        assert meta.client_id == LINKED_CLIENT
+        assert meta.active is True
+        assert user_token not in str(meta.to_dict())
+
+    def test_missing_and_invalid_caller_credentials_return_401(self, introspection_env):
+        env = introspection_env
+        token = env.mint_user()
+        missing = env.test_client.post(
+            "/oauth2/introspect",
+            data={"token": token, "token_type_hint": "access_token"},
+        )
+        assert missing.status_code == 401
+        assert missing.json()["error"] == "invalid_client"
+
+        env.oauth2.verify_client.return_value = False
+        invalid = env.test_client.post(
+            "/oauth2/introspect",
+            data={"token": token, "token_type_hint": "access_token"},
+            auth=(LINKED_CLIENT, "wrong-secret"),
+        )
+        assert invalid.status_code == 401
+        assert invalid.json()["error"] == "invalid_client"
+        env.oauth2.verify_client.return_value = True
+
+    def test_unlinked_resource_server_disables_bound_introspection(self, introspection_env):
+        env = introspection_env
+        token = env.mint_user()
+        assert env.introspect(token)["active"] is True
+        asyncio.run(
+            env.service.update_server(
+                env.server.resource_server_id,
+                {"introspection_client_id": None},
+                actor_id="admin-1",
+            )
+        )
+        assert env.introspect(token) == {"active": False}
+
+    def test_expired_blacklisted_and_wrong_issuer_tokens_are_inactive(self, introspection_env):
+        env = introspection_env
+        expired = env.mint_user(expires_delta=timedelta(seconds=-5))
+        assert env.introspect(expired) == {"active": False}
+
+        valid = env.mint_user()
+        token_data = asyncio.run(env.jwt_service.decode_token(valid))
+        assert token_data is not None and token_data.jti
+        asyncio.run(
+            token_blacklist().revoke(token_data.jti, token_data.exp.timestamp())
+        )
+        assert env.introspect(valid) == {"active": False}
+
+        wrong_issuer_valid = env.mint_user()
+        payload = env.jwt_service._decode_token(wrong_issuer_valid)
+        assert payload is not None
+        payload["iss"] = "https://wrong-issuer.example.com"
+        wrong_issuer = env.jwt_service._encode_token(payload)
+        assert env.introspect(wrong_issuer) == {"active": False}
+
+    def test_legacy_introspection_response_unchanged(self, introspection_env):
+        env = introspection_env
+        legacy = env.jwt_service.create_access_token(
+            user_id=env.user.id,
+            email=env.user.email,
+            scopes=["read"],
+            audience=TOKEN_CLIENT,
+        )
+        body = env.introspect(legacy, caller=TOKEN_CLIENT)
+        assert body["active"] is True
+        assert body["token_type"] == "access_token"
+        assert body["client_id"] == TOKEN_CLIENT
+        assert body["email"] == env.user.email
+        assert body["username"] == env.user.email
+        # Foreign caller gets inactive, unchanged legacy behavior.
+        assert env.introspect(legacy, caller=OTHER_CLIENT) == {"active": False}
+
+    def test_no_grant_id_and_offline_jwt_remains_valid_until_exp(
+        self, introspection_env
+    ):
+        env = introspection_env
+        token = env.mint_user()
+        assert env.introspect(token)["active"] is True
+        # Revoke consent: live introspection fails immediately.
+        consent_service = OAuth2ConsentService(settings=env.settings)
+        for consent in asyncio.run(consent_service.list_user_consents(env.user.id)):
+            if consent.resource_server_id == env.server.resource_server_id:
+                asyncio.run(consent_service.revoke_consent(consent.consent_id))
+        assert env.introspect(token) == {"active": False}
+
+        # No grant_id cascade v1: signature-only offline check still accepts
+        # the unexpired access token until its exp.
+        offline_payload = env.jwt_service._decode_token(token)
+        assert offline_payload is not None
+        assert offline_payload["aud"] == RESOURCE_URI
+        assert offline_payload["exp"] > offline_payload["iat"]
+
+        expired = env.mint_user(expires_delta=timedelta(seconds=-5))
+        assert env.jwt_service._decode_token(expired) is None
+
+    def test_rbac_reduction_does_not_change_bound_mcp_scopes(self, introspection_env):
+        env = introspection_env
+        token = env.mint_user()
+        rbac = RBACService()
+        permission = Permission(
+            name="users.manage",
+            resource="users",
+            action="manage",
+            description="Manage users",
+        )
+        role = Role(
+            name="bound-mcp-role",
+            description="Test role",
+            permissions=[permission.name],
+            is_system=False,
+        )
+        asyncio.run(rbac.create_permission(permission))
+        asyncio.run(rbac.create_role(role))
+        asyncio.run(
+            rbac.assign_role_to_user(
+                UserRole(user_id=env.user.id, role_id=role.role_id, assigned_by="admin-1")
+            )
+        )
+        assert env.introspect(token)["scope"] == "mcp:tools"
+        asyncio.run(rbac.remove_role_from_user(env.user.id, role.role_id))
+        body = env.introspect(token)
+        assert body["active"] is True
+        assert body["scope"] == "mcp:tools"
 
     def test_unlinked_caller_wrong_typ_cnf_and_audience_are_inactive(self, introspection_env):
         env = introspection_env
@@ -282,6 +419,9 @@ class TestBoundIntrospectionLivePolicy:
         assert env.introspect(token) == {"active": False}
         m2m = env.mint_m2m()
         assert env.introspect(m2m) == {"active": False}
+        # Offline JWTs remain valid until exp (no grant_id cascade v1).
+        assert env.jwt_service._decode_token(token) is not None
+        assert env.jwt_service._decode_token(m2m) is not None
 
         # Explicit re-grant restores live policy.
         asyncio.run(
@@ -366,6 +506,8 @@ class TestBoundIntrospectionLivePolicy:
         )
         assert env.introspect(user_token) == {"active": False}
         assert env.introspect(m2m_token)["active"] is True
+        assert env.jwt_service._decode_token(user_token) is not None
+        assert env.jwt_service._decode_token(m2m_token) is not None
 
         # Resource Server is_active=false blocks M2M too.
         asyncio.run(
@@ -373,6 +515,7 @@ class TestBoundIntrospectionLivePolicy:
         )
         assert env.introspect(m2m_token) == {"active": False}
         assert env.introspect(user_token) == {"active": False}
+        assert env.jwt_service._decode_token(m2m_token) is not None
 
     def test_consent_reduction_and_revocation_invalidate_user_token(self, introspection_env):
         env = introspection_env
@@ -389,12 +532,14 @@ class TestBoundIntrospectionLivePolicy:
         bound.scopes = ["files:read"]
         asyncio.run(consent_service.repository.update(bound))
         assert env.introspect(token) == {"active": False}
+        assert env.jwt_service._decode_token(token) is not None
 
         bound.scopes = ["mcp:tools"]
         bound.revoked = True
         bound.revoked_at = utcnow()
         asyncio.run(consent_service.repository.update(bound))
         assert env.introspect(token) == {"active": False}
+        assert env.jwt_service._decode_token(token) is not None
 
     def test_user_and_client_disabled_and_scope_removed(self, introspection_env):
         env = introspection_env
@@ -405,12 +550,14 @@ class TestBoundIntrospectionLivePolicy:
         asyncio.run(env.storage.update_user(env.user))
         assert env.introspect(token) == {"active": False}
         assert env.introspect(m2m)["active"] is True
+        assert env.jwt_service._decode_token(token) is not None
 
         env.client.is_active = False
         asyncio.run(
             OAuth2ClientStorage(settings=env.settings).update_client(env.client)
         )
         assert env.introspect(m2m) == {"active": False}
+        assert env.jwt_service._decode_token(m2m) is not None
 
     def test_scope_removed_from_resource_server_invalidates_token(self, introspection_env):
         env = introspection_env
@@ -423,6 +570,7 @@ class TestBoundIntrospectionLivePolicy:
             )
         )
         assert env.introspect(token) == {"active": False}
+        assert env.jwt_service._decode_token(token) is not None
 
     def test_deleted_resource_server_tombstone_invalidates_token(self, introspection_env):
         env = introspection_env
@@ -441,6 +589,7 @@ class TestBoundIntrospectionLivePolicy:
             env.service.delete_server(env.server.resource_server_id, actor_id="admin-1")
         )
         assert env.introspect(token) == {"active": False}
+        assert env.jwt_service._decode_token(token) is not None
 
     def test_bound_refresh_token_introspection_is_inactive(self, introspection_env):
         env = introspection_env
@@ -464,6 +613,42 @@ class TestBoundIntrospectionLivePolicy:
         assert meta.resource_server_id == env.server.resource_server_id
         assert meta.resource_uri == RESOURCE_URI
         assert meta.active is False
+
+    def test_bound_refresh_revocation_audit_carries_resource_context(
+        self, introspection_env
+    ):
+        env = introspection_env
+        bound_rt = SimpleNamespace(
+            token_id="rt-bound-revoke-1",
+            user_id=env.user.id,
+            client_id=TOKEN_CLIENT,
+            scopes=["mcp:tools"],
+            revoked=False,
+            used=False,
+            expires_at=utcnow() + timedelta(days=1),
+            created_at=utcnow(),
+            resource_server_id=env.server.resource_server_id,
+            resource_uri=RESOURCE_URI,
+        )
+        env.refresh_get.return_value = bound_rt
+        resp = env.app.post(
+            "/oauth2/revoke",
+            data={"token": "opaque-bound-refresh", "token_type_hint": "refresh_token"},
+            auth=(TOKEN_CLIENT, "secret"),
+        )
+        assert resp.status_code == 200
+        revoke_calls = [
+            call
+            for call in env.audit.log_event.await_args_list
+            if call.kwargs["event_type"] == "refresh_token_revoked"
+        ]
+        assert revoke_calls
+        meta = revoke_calls[-1].kwargs["metadata"]
+        assert meta.resource_server_id == env.server.resource_server_id
+        assert meta.resource_uri == RESOURCE_URI
+        assert meta.token_client_id == TOKEN_CLIENT
+        assert meta.client_id == TOKEN_CLIENT
+        assert "opaque-bound-refresh" not in str(meta.to_dict())
 
 
 class TestBoundTokenRevocationOwnership:
@@ -492,3 +677,98 @@ class TestBoundTokenRevocationOwnership:
         assert owned.status_code == 200
         assert asyncio.run(token_blacklist().is_revoked(token_data.jti))
         assert env.introspect(token) == {"active": False}
+
+        # Revocation audit carries resource/caller/token-client context and
+        # never the token value.
+        revoke_calls = [
+            call
+            for call in env.audit.log_event.await_args_list
+            if call.kwargs["event_type"] == "access_token_revoked"
+        ]
+        assert revoke_calls
+        meta = revoke_calls[-1].kwargs["metadata"]
+        assert meta.resource_server_id == env.server.resource_server_id
+        assert meta.resource_uri == RESOURCE_URI
+        assert meta.token_client_id == TOKEN_CLIENT
+        assert meta.client_id == TOKEN_CLIENT
+        assert token not in str(meta.to_dict())
+
+    def test_legacy_access_token_revocation_by_owner_and_foreign_noop(
+        self, introspection_env
+    ):
+        env = introspection_env
+        legacy = env.jwt_service.create_access_token(
+            user_id=env.user.id,
+            email=env.user.email,
+            scopes=["read"],
+            audience=TOKEN_CLIENT,
+        )
+        legacy_data = asyncio.run(env.jwt_service.decode_token(legacy))
+        assert legacy_data is not None and legacy_data.jti
+        assert legacy_data.client_id is None
+
+        # Foreign client gets 200 no-op; token remains usable.
+        foreign = env.app.post(
+            "/oauth2/revoke",
+            data={"token": legacy, "token_type_hint": "access_token"},
+            auth=(OTHER_CLIENT, "secret"),
+        )
+        assert foreign.status_code == 200
+        assert not asyncio.run(token_blacklist().is_revoked(legacy_data.jti))
+        assert asyncio.run(env.jwt_service.decode_token(legacy)) is not None
+
+        # Owning client (aud fallback) actually blacklists the legacy token.
+        owned = env.app.post(
+            "/oauth2/revoke",
+            data={"token": legacy, "token_type_hint": "access_token"},
+            auth=(TOKEN_CLIENT, "secret"),
+        )
+        assert owned.status_code == 200
+        assert asyncio.run(token_blacklist().is_revoked(legacy_data.jti))
+        assert asyncio.run(env.jwt_service.decode_token(legacy)) is None
+        assert env.introspect(legacy, caller=TOKEN_CLIENT) == {"active": False}
+
+        revoke_calls = [
+            call
+            for call in env.audit.log_event.await_args_list
+            if call.kwargs["event_type"] == "access_token_revoked"
+        ]
+        meta = revoke_calls[-1].kwargs["metadata"]
+        assert meta.token_client_id == TOKEN_CLIENT
+        assert meta.resource_server_id is None
+        assert legacy not in str(meta.to_dict())
+
+    def test_client_credentials_revocation_uses_client_id_claim(
+        self, introspection_env
+    ):
+        env = introspection_env
+        cc = env.jwt_service.create_access_token(
+            user_id=TOKEN_CLIENT,
+            email="",
+            scopes=["read"],
+            audience="authglow-internal",
+            client_id=TOKEN_CLIENT,
+            azp=TOKEN_CLIENT,
+            include_email=False,
+        )
+        cc_data = asyncio.run(env.jwt_service.decode_token(cc))
+        assert cc_data is not None and cc_data.jti
+        assert cc_data.client_id == TOKEN_CLIENT
+        assert cc_data.aud == "authglow-internal"
+
+        foreign = env.app.post(
+            "/oauth2/revoke",
+            data={"token": cc, "token_type_hint": "access_token"},
+            auth=(OTHER_CLIENT, "secret"),
+        )
+        assert foreign.status_code == 200
+        assert not asyncio.run(token_blacklist().is_revoked(cc_data.jti))
+
+        owned = env.app.post(
+            "/oauth2/revoke",
+            data={"token": cc, "token_type_hint": "access_token"},
+            auth=(TOKEN_CLIENT, "secret"),
+        )
+        assert owned.status_code == 200
+        assert asyncio.run(token_blacklist().is_revoked(cc_data.jti))
+        assert asyncio.run(env.jwt_service.decode_token(cc)) is None

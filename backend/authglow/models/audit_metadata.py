@@ -316,6 +316,10 @@ class TokenRevokedMetadata(OAuth2BaseMetadata):
     token_type_hint: Optional[str] = None  # access_token, refresh_token
     revoked_by: str  # user_id or "admin"
     revocation_reason: Optional[str] = None
+    # Resource-bound revocation context (spec §3.8/§4.4); no token/secrets.
+    resource_server_id: Optional[str] = None
+    resource_uri: Optional[str] = None
+    token_client_id: Optional[str] = None
 
 
 class TokenIntrospectedMetadata(OAuth2BaseMetadata):
@@ -436,6 +440,8 @@ class ResourceServerMetadata(BaseAuditMetadata):
     kind: Optional[str] = None
     changed_fields: List[str] = Field(default_factory=list)
     is_active: Optional[bool] = None
+    introspection_client_id: Optional[str] = None
+    client_created: Optional[bool] = None
 
 
 class ResourceServerGrantMetadata(BaseAuditMetadata):

@@ -78,6 +78,20 @@ async def _resolve_active_client(settings: Settings, client_id: str) -> bool:
     return False
 
 
+async def _resolve_linked_introspection_client(settings: Settings, client_id: str) -> bool:
+    """Linked introspection client must exist, be active and confidential."""
+    from authglow.services.oauth_client import OAuth2ClientStorage
+
+    storage = OAuth2ClientStorage(settings=settings)
+    client = await storage.get_client(client_id)
+    if client is None:
+        return False
+    return bool(
+        getattr(client, "is_active", False)
+        and getattr(client, "is_confidential", False)
+    )
+
+
 async def evaluate_bound_token_introspection(
     settings: Settings,
     token_data: TokenData,
@@ -170,11 +184,18 @@ async def evaluate_bound_token_introspection(
             token_client_id=token_client_id,
         )
 
-    # 3. Caller must be the Resource Server's linked introspection client.
+    # 3. Caller must be the Resource Server's linked introspection client
+    # (active confidential client).
     linked = getattr(server, "introspection_client_id", None)
     if not linked or linked != caller_client_id:
         return _deny(
             "caller_not_linked",
+            server=server,
+            token_client_id=token_client_id,
+        )
+    if not await _resolve_linked_introspection_client(settings, linked):
+        return _deny(
+            "caller_not_confidential",
             server=server,
             token_client_id=token_client_id,
         )

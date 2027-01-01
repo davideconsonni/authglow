@@ -19,9 +19,12 @@ from authglow.models.audit_metadata import (
     ResourceServerMetadata,
 )
 from authglow.models.resource_server import (
+    IntrospectionClientCandidate,
     ResourceServerClientGrantCreate,
     ResourceServerClientGrantResponse,
     ResourceServerCreate,
+    ResourceServerIntrospectionClientLink,
+    ResourceServerIntrospectionClientResponse,
     ResourceServerResponse,
     ResourceServerUpdate,
     _resource_server_response,
@@ -67,7 +70,11 @@ def _server_metadata(
     *,
     changed_fields: List[str],
     is_active: Optional[bool] = None,
+    introspection_client_id: Any = ...,
+    client_created: Optional[bool] = None,
 ) -> ResourceServerMetadata:
+    if introspection_client_id is ...:
+        introspection_client_id = getattr(server, "introspection_client_id", None)
     return ResourceServerMetadata(
         resource_server_id=server.resource_server_id,
         resource_uri=server.resource_uri,
@@ -75,6 +82,8 @@ def _server_metadata(
         kind=server.kind,
         changed_fields=changed_fields,
         is_active=server.is_active if is_active is None else is_active,
+        introspection_client_id=introspection_client_id,
+        client_created=client_created,
     )
 
 
@@ -158,6 +167,24 @@ async def create_resource_server(
         metadata=_server_metadata(server, changed_fields=changed_fields),
     )
     return _resource_server_response(server)
+
+
+@router.get(
+    "/introspection-clients",
+    response_model=List[IntrospectionClientCandidate],
+)
+async def list_introspection_client_candidates(
+    current_user: User = require_user_with_permission(READ_PERMISSIONS),
+    service: ResourceServerService = Depends(get_resource_server_service),
+) -> List[IntrospectionClientCandidate]:
+    """List active confidential OAuth clients selectable as introspection client."""
+    clients = await service.list_introspection_client_candidates()
+    return [
+        IntrospectionClientCandidate(
+            client_id=client.client_id, client_name=client.client_name
+        )
+        for client in clients
+    ]
 
 
 @router.get("/{resource_server_id}", response_model=ResourceServerResponse)
@@ -293,6 +320,90 @@ async def _set_active(
             server, changed_fields=["is_active"], is_active=is_active
         ),
         severity="info" if is_active else "warning",
+    )
+    return _resource_server_response(server)
+
+
+@router.post(
+    "/{resource_server_id}/introspection-client",
+    response_model=ResourceServerIntrospectionClientResponse,
+)
+async def link_or_create_introspection_client(
+    resource_server_id: str,
+    data: ResourceServerIntrospectionClientLink,
+    current_user: User = require_user_with_permission(MANAGE_PERMISSION),
+    service: ResourceServerService = Depends(get_resource_server_service),
+    audit_service: AuditService = Depends(get_audit_service),
+) -> ResourceServerIntrospectionClientResponse:
+    """Link an active confidential client or create a dedicated one inline."""
+    try:
+        if data.create_dedicated:
+            server, client, plaintext_secret = (
+                await service.create_dedicated_introspection_client(
+                    resource_server_id,
+                    client_name=data.client_name,
+                    actor_id=current_user.id,
+                )
+            )
+        else:
+            assert data.client_id is not None
+            server, client = await service.link_introspection_client(
+                resource_server_id, data.client_id, actor_id=current_user.id
+            )
+            plaintext_secret = None
+    except Exception as exc:
+        _raise_mapped(exc)
+        raise  # pragma: no cover
+
+    server_meta = _server_metadata(
+        server,
+        changed_fields=["introspection_client_id"],
+        introspection_client_id=client.client_id,
+        client_created=True if data.create_dedicated else None,
+    )
+    await audit_service.log_event(
+        event_type=AuditEventType.RESOURCE_SERVER_INTROSPECTION_CLIENT_LINKED,
+        user_id=current_user.id,
+        email=current_user.email,
+        metadata=server_meta,
+    )
+    return ResourceServerIntrospectionClientResponse(
+        resource_server_id=server.resource_server_id,
+        introspection_client_id=client.client_id,
+        client_id=client.client_id,
+        client_name=client.client_name,
+        client_secret=plaintext_secret,
+    )
+
+
+@router.delete(
+    "/{resource_server_id}/introspection-client",
+    response_model=ResourceServerResponse,
+)
+async def unlink_introspection_client(
+    resource_server_id: str,
+    current_user: User = require_user_with_permission(MANAGE_PERMISSION),
+    service: ResourceServerService = Depends(get_resource_server_service),
+    audit_service: AuditService = Depends(get_audit_service),
+) -> ResourceServerResponse:
+    """Unlink the introspection client (introspection disabled, JWKS-only)."""
+    try:
+        server = await service.unlink_introspection_client(
+            resource_server_id, actor_id=current_user.id
+        )
+    except Exception as exc:
+        _raise_mapped(exc)
+        raise  # pragma: no cover
+    await audit_service.log_event(
+        event_type=AuditEventType.RESOURCE_SERVER_INTROSPECTION_CLIENT_UNLINKED,
+        user_id=current_user.id,
+        email=current_user.email,
+        metadata=_server_metadata(
+            server,
+            changed_fields=["introspection_client_id"],
+            introspection_client_id=None,
+        ),
+        severity="warning",
     )
     return _resource_server_response(server)
 

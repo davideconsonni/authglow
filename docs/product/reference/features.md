@@ -1439,5 +1439,8 @@ strength, OAuth2 defaults, DEBUG) still applies. Enabled with `DEMO_MODE=true`.
 - Defaults: MCP Server `any_client`, API `restricted`; `client_access_policy` governs user-delegated flows only (`disabled` does not block an explicit M2M grant; `is_active=false` blocks all flows)
 - Scope definitions (name, display name, description; no OIDC standard scopes, `offline_access` or reserved `admin`)
 - Optional Advanced consent metadata (logo/documentation/policy/terms links), access-token lifetime 300–86400s and introspection client
-- RBAC permissions `resource_servers.read` / `resource_servers.manage` (`admin.read` grants read); audit events on create/update/enable/disable/delete
+- Introspection client: select an existing active confidential OAuth client, create a dedicated confidential client inline (one-time secret display) or unlink via `POST/DELETE /api/resource-servers/{id}/introspection-client`; no linked client leaves the Resource Server in JWKS-only mode (bound introspection disabled)
+- Bound RFC 7662 introspection (linked confidential caller only, all-or-nothing active response without `email`/`username`, HTTP 200 `{"active": false}` on any live-policy failure, no partial scope); legacy introspection/revocation unchanged
+- Revocation ownership uses token `client_id` when present and falls back to `aud` for legacy access tokens; legacy access tokens are actually blacklisted on owner revocation; no `grant_id` cascade in v1 (refresh/consent revocation blocks refresh and live introspection while offline JWTs remain valid until `exp`)
+- RBAC permissions `resource_servers.read` / `resource_servers.manage` (`admin.read` grants read); audit events on create/update/enable/disable/delete and introspection client link/unlink
 - Client grants support soft-revoke tombstones (`status=revoked`) and explicit re-grant
