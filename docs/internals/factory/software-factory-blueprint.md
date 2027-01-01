@@ -11,7 +11,10 @@
 
 1. Paste this file into an agent session in the repo (prefer a wrapper: "Read the blueprint
    fully; execute Phase 0 and show the filled configuration and human-only prerequisites;
-   then implement phases in order, running targeted checks after each phase").
+   then implement phases in order, running targeted checks after each phase"). If you
+   received the portable bundle ([`README.md`](README.md), this blueprint and
+   `reference/`), start from the bundle README: `reference/` ships the working AuthGlow
+   implementation to read and adapt, not a drop-in template.
 2. Complete the human-only prerequisites in §2.1 before the first real run.
 3. Run the proof matrix (§5) before calling the factory operational.
 
