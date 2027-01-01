@@ -379,6 +379,8 @@ class BatchRunner:
         epic_branch: str = "",
         max_repairs: int = 2,
         max_minutes: int = 300,
+        initial_timeout: int = 1500,
+        repair_timeout: int = 900,
     ) -> None:
         self.repo_root = repo_root.resolve()
         self.factory_dir = factory_dir
@@ -387,6 +389,8 @@ class BatchRunner:
         self.epic_branch = epic_branch or f"factory/epic-{spec_issue}"
         self.max_repairs = max_repairs
         self.max_minutes = max_minutes
+        self.initial_timeout = initial_timeout
+        self.repair_timeout = repair_timeout
         self.start_time = time.monotonic()
         self.gh = GitHub(self.repo_root)
         self.integrated: Set[int] = set()
@@ -520,6 +524,8 @@ class BatchRunner:
             branch=child_branch,
             max_repairs=self.max_repairs,
             resume_needs_info=resume_needs_info,
+            initial_timeout=self.initial_timeout,
+            repair_timeout=self.repair_timeout,
         )
         code = loop.run()
 
@@ -759,6 +765,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         type=int,
         default=int(os.environ.get("FACTORY_BATCH_MAX_MINUTES", "300")),
     )
+    parser.add_argument(
+        "--initial-timeout",
+        type=int,
+        default=int(os.environ.get("FACTORY_INITIAL_TIMEOUT_SECONDS", "1500")),
+    )
+    parser.add_argument(
+        "--repair-timeout",
+        type=int,
+        default=int(os.environ.get("FACTORY_REPAIR_TIMEOUT_SECONDS", "900")),
+    )
     args = parser.parse_args(argv)
     runner = BatchRunner(
         repo_root=args.repo_root,
@@ -768,6 +784,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         epic_branch=args.epic_branch,
         max_repairs=args.max_repairs,
         max_minutes=args.max_minutes,
+        initial_timeout=args.initial_timeout,
+        repair_timeout=args.repair_timeout,
     )
     return runner.run()
 

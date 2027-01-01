@@ -148,6 +148,8 @@ jobs:
       BRANCH_EXISTS: ${{ needs.guard.outputs.branch_exists }}
       NEEDS_INFO_RESUME: ${{ needs.guard.outputs.needs_info_resume }}
       MAX_REPAIR_ATTEMPTS: "2"
+      FACTORY_INITIAL_TIMEOUT_SECONDS: "2700"
+      FACTORY_REPAIR_TIMEOUT_SECONDS: "1200"
       FACTORY_BATCH_MAX_MINUTES: "300"
       AUTHGLOW_TEST_DATABASE_URL: postgresql://postgres@localhost:5432/authglow_test
     services:

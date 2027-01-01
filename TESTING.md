@@ -147,6 +147,11 @@ Postgres service and runs `factory_loop.py`, which:
 5. on failure feeds a bounded digest back to the agent in the same OpenCode
    session, up to `MAX_REPAIR_ATTEMPTS` (default 2) repair rounds.
 
+Agent attempt timeouts are configurable: `FACTORY_INITIAL_TIMEOUT_SECONDS`
+(workflow default 2700 s) and `FACTORY_REPAIR_TIMEOUT_SECONDS` (default 1200 s),
+propagated to batch children; the CLI flags `--initial-timeout` and
+`--repair-timeout` override them.
+
 The branch is durable state: failures never delete it. Re-applying the
 `factory` label or running the workflow with the issue number resumes from
 the existing branch; if the gate is already green it opens the PR without
