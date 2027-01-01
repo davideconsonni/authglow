@@ -447,8 +447,13 @@ jobs:
         run: |
           set -euo pipefail
           gh issue edit "$ISSUE_NUMBER" --add-label factory-failed || true
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${BRANCH}" >/dev/null 2>&1; then
+            branch_message="Factory: esecuzione fallita. Il branch \`${BRANCH}\` è stato conservato: riapplica la label \`factory\` per riprendere da dove era rimasto (oppure usa \`workflow_dispatch\` con \`restart: true\` per ripartire da ${BASE_REF})."
+          else
+            branch_message="Factory: esecuzione fallita. Nessun commit è stato salvato sul branch remoto \`${BRANCH}\` (push non riuscito o nessun commit prodotto): riapplica la label \`factory\` per ripartire da ${BASE_REF}."
+          fi
           {
-            echo "Factory: esecuzione fallita. Il branch \`${BRANCH}\` è stato conservato: riapplica la label \`factory\` per riprendere da dove era rimasto (oppure usa \`workflow_dispatch\` con \`restart: true\` per ripartire da ${BASE_REF})."
+            echo "$branch_message"
             echo
             echo "Dettagli nel run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
             if [ -s /tmp/factory/failure-summary.md ]; then
