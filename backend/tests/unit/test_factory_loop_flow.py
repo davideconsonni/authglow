@@ -116,6 +116,27 @@ def test_repair_loop_honours_max_repairs(tmp_path: Path) -> None:
     assert "after 2 repair round(s)" in loop.failure_summary_file.read_text(encoding="utf-8")
 
 
+def test_initial_attempt_runs_full_gate_without_delta(tmp_path: Path) -> None:
+    loop = _loop(tmp_path)
+    captured: dict[str, object] = {}
+    loop._invoke_agent = lambda kind, attempt_no, digest_path=None: _agent_ok()  # type: ignore[method-assign]
+    loop._needs_info_present = lambda: False  # type: ignore[method-assign]
+    loop._commit_remaining = lambda message: None  # type: ignore[method-assign]
+    loop._merge_in_progress = lambda: False  # type: ignore[method-assign]
+    loop._commits_ahead = lambda: 1  # type: ignore[method-assign]
+    loop._assert_protected_untouched = lambda: None  # type: ignore[method-assign]
+    loop._push_branch = lambda: None  # type: ignore[method-assign]
+
+    def evaluate(attempt_no: int, **kwargs: object) -> factory_loop.GateOutcome:
+        captured.update(kwargs)
+        return _ok(loop)
+
+    loop._evaluate_gates = evaluate  # type: ignore[method-assign]
+    _code, outcome = loop._run_initial_agent("implement")
+    assert outcome is not None and outcome.ok
+    assert captured["delta_from"] is None
+
+
 def test_resume_with_green_gate_opens_without_agent_call(tmp_path: Path) -> None:
     loop = _loop(tmp_path)
     loop.history = []
