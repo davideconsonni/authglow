@@ -202,6 +202,9 @@ jobs:
       - name: Install OpenCode CLI
         run: npm install --global @opencode/cli@2.6.4
 
+      - name: Install CodeGraph CLI
+        run: npm install --global @colbymchenry/codegraph@1.6.7
+
       - name: Prepare branch and issue context
         shell: bash
         env:
@@ -234,6 +237,14 @@ jobs:
             fi
           } > /tmp/factory/issue-spec.md
           wc -c /tmp/factory/issue.md /tmp/factory/issue-spec.md
+
+      - name: Build CodeGraph index
+        shell: bash
+        run: |
+          set -euo pipefail
+          codegraph --version
+          codegraph init -y
+          codegraph status
 
       - name: Sign in to OpenCode
         env:

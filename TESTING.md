@@ -121,14 +121,18 @@ assertions to make the gate pass.
 migrations applied. `.github/workflows/factory.yml` provides the same
 Postgres service and runs `factory_loop.py`, which:
 
-1. runs the agent (`implement`, `continue` after `needs-info`, `conflict`
+1. installs the pinned CodeGraph CLI, builds the `.codegraph/` index on the
+   branch (and syncs it before every agent attempt) and exposes
+   `codegraph_explore` via project `opencode.json`; the agent must use
+   CodeGraph before grep/read/glob;
+2. runs the agent (`implement`, `continue` after `needs-info`, `conflict`
    resolution, or `repair`) while streaming agent text and tool activity to
    the Actions log;
-2. commits any leftovers and pushes `factory/issue-<N>` after every attempt;
-3. on the first attempt runs the `full` gate once; on repair rounds runs the
+3. commits any leftovers and pushes `factory/issue-<N>` after every attempt;
+4. on the first attempt runs the `full` gate once; on repair rounds runs the
    compact `delta` gate (previously failing node ids + directly mapped tests
    from the last diff), then the `full` gate when the delta is green;
-4. on failure feeds a bounded digest back to the agent in the same OpenCode
+5. on failure feeds a bounded digest back to the agent in the same OpenCode
    session, up to `MAX_REPAIR_ATTEMPTS` (default 2) repair rounds.
 
 The branch is durable state: failures never delete it. Re-applying the

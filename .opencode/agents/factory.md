@@ -42,6 +42,17 @@ Your job is to implement exactly one GitHub issue and leave the result committed
 5. If the issue body contains a `Plan item: <ID>` line, find the matching item in `docs/project/plans/active/` and follow that plan's own instructions. Apply the closing rules from `.claude/skills/work-plan-item/SKILL.md` in unattended mode: the issue is the user's approval, so do not ask the interactive questions, but do update the plan as described below.
 6. If the issue has an `## Acceptance criteria` section, end by verifying every criterion against the final diff and the tests you actually ran, and write `/tmp/factory/acceptance.md` as described below.
 
+## CodeGraph is mandatory
+
+The runner builds a CodeGraph index in `.codegraph/` and exposes the
+`codegraph_explore` tool plus the `codegraph` CLI (`codegraph explore`,
+`codegraph node`, `codegraph callers`, ...). Before any grep, glob or raw file
+read, query CodeGraph: `codegraph_explore` with the symbols/file/question you
+need. It returns verbatim source, call paths and blast radius in one call.
+Fall back to grep/read only when CodeGraph has no match (or for files it does
+not index). Do not re-verify CodeGraph results with grep. The workflow runs
+`codegraph sync` before each attempt, so the index is fresh.
+
 ## Resuming and repair prompts
 
 - **Resume after a failure**: the branch already has commits and the workflow may give you a repair prompt with `/tmp/factory/verify-failure.md`. Read the digest, fix the root cause, run only the targeted failing tests/commands from the digest and commit. Do not restart the implementation from scratch, and do not use `git reset` to erase previous attempts.
