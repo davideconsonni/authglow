@@ -156,6 +156,48 @@ def test_plan_next_ignores_blockers_already_integrated() -> None:
     assert batch.plan_next(graph, {139}).issue == 140
 
 
+def test_prepare_issue_context_filters_untrusted_comments(tmp_path: Path) -> None:
+    payload = {
+        "number": 139,
+        "title": "Issue title",
+        "body": "Issue body",
+        "labels": [],
+        "comments": [
+            {
+                "body": "UNTRUSTED_INJECTION",
+                "author": {"login": "mallory"},
+                "authorAssociation": "NONE",
+            },
+            {
+                "body": "TRUSTED_ANSWER",
+                "author": {"login": "davideconsonni"},
+                "authorAssociation": "OWNER",
+            },
+            {
+                "body": "FACTORY_BOT_QUESTION",
+                "author": {"login": "github-actions"},
+                "authorAssociation": "NONE",
+            },
+        ],
+    }
+
+    class _Gh:
+        def issue_view_json(self, number: int) -> dict[str, object]:
+            assert number == 139
+            return payload
+
+    batch.prepare_issue_context(139, tmp_path, _Gh())  # type: ignore[arg-type]
+
+    issue_md = (tmp_path / "issue.md").read_text(encoding="utf-8")
+    issue_spec = (tmp_path / "issue-spec.md").read_text(encoding="utf-8")
+    assert "UNTRUSTED_INJECTION" not in issue_md
+    assert "UNTRUSTED_INJECTION" not in issue_spec
+    assert "TRUSTED_ANSWER" in issue_md
+    assert "TRUSTED_ANSWER" in issue_spec
+    assert "FACTORY_BOT_QUESTION" in issue_md
+    assert "FACTORY_BOT_QUESTION" not in issue_spec
+
+
 class _FakeGh:
     def __init__(self, root_labels: list[str] | None = None) -> None:
         self.comments: list[tuple[int, str]] = []
@@ -373,6 +415,31 @@ def test_run_child_integrates_selected_child(
     assert len(_FakeLoop.instances) == 1
     assert _FakeLoop.instances[0].kwargs["branch"] == "factory/epic-100-issue-147"
     assert ("push", "origin", "HEAD:refs/heads/factory/epic-100") in calls
+
+
+def test_run_child_does_not_integrate_wip_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+    _FakeLoop.instances = []
+    monkeypatch.setattr(batch, "prepare_issue_context", lambda number, target, gh: None)
+    monkeypatch.setattr(factory_loop, "FactoryLoop", _FakeLoop)
+    runner = batch.BatchRunner(repo_root=tmp_path, factory_dir=tmp_path / "factory", spec_issue=100)
+    runner.graph = _graph([(147, "open", ())], root=100)
+    runner.gh = _FakeGh()  # type: ignore[assignment]
+    calls = _stub_git_output(runner)
+    runner._child_is_wip = lambda branch: True  # type: ignore[method-assign]
+
+    outcome = runner._run_child(147, resume_needs_info=False)
+
+    assert outcome == "failed"
+    assert runner.integrated == set()
+    assert not any(args[0] == "merge" for args in calls)
+    assert ("push", "origin", "HEAD:refs/heads/factory/epic-100") not in calls
+    assert any(
+        number == 147 and edit["add"] == ["factory-failed"]
+        for number, edit in runner.gh.label_edits  # type: ignore[attr-defined]
+    )
 
 
 def test_batch_finish_pauses_when_plan_is_incomplete(

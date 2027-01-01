@@ -147,10 +147,14 @@ Postgres service and runs `factory_loop.py`, which:
    verified by an OpenCode warmup; `.opencode/plugins/codegraph-guard.ts`
    removes `read`/`glob`/`grep` and blocks raw shell reads of code files; the
    agent must use CodeGraph before raw search;
-2. runs the agent (`implement`, `continue` after `needs-info`, `conflict`
-   resolution, or `repair`) while streaming agent text and tool activity to
-   the Actions log;
+2. runs the agent (`implement`, `continue` after `needs-info` or after an
+   interrupted attempt, `conflict` resolution, or `repair`) while streaming
+   agent text and tool activity to the Actions log;
 3. commits any leftovers and pushes `factory/issue-<N>` after every attempt;
+   if the agent fails or times out, partial work is saved as a
+   `Factory-State: wip` commit and pushed (unless it touches protected paths);
+   issue comments are filtered to `OWNER`/`MEMBER`/`COLLABORATOR` or
+   `github-actions` authors before entering the prompt;
 4. on the first attempt runs the adaptive `affected` gate once (full default
    suites only when the mapping escalates structurally); on repair rounds runs
    the compact `delta` gate (previously failing node ids + directly mapped
@@ -167,8 +171,10 @@ propagated to batch children; the CLI flags `--initial-timeout` and
 The branch is durable state: failures never delete it. Re-applying the
 `factory` label or running the workflow with the issue number resumes from
 the existing branch; if the gate is already green it opens the PR without
-another agent call. `needs-info` pauses the run and the same resume path
-continues after you answer. Use `workflow_dispatch` with `restart: true` to
+another agent call, unless the last non-merge commit carries
+`Factory-State: wip` (interrupted attempt): in that case the agent is called
+with `continue` to finish the partial work. `needs-info` pauses the run and
+the same resume path continues after you answer. Use `workflow_dispatch` with `restart: true` to
 discard the branch and start from `main`; use a human merge to resolve
 `main` conflicts if the agent cannot.
 
@@ -205,7 +211,8 @@ implemented directly).
   siblings do not conflict. Child branches are siblings of the epic branch:
   `factory/epic-<N>-issue-<M>` (git cannot store both
   `refs/heads/factory/epic-<N>` and `refs/heads/factory/epic-<N>/issue-<M>`)
-  and are deleted after integration.
+  and are deleted after integration. A child whose last non-merge commit
+  carries `Factory-State: wip` is not integrated into the epic branch.
 - The batch workflow is split into three jobs: `plan` publishes the map and
   emits the ordered `tickets` list; `child` is a GitHub job matrix
   (`factory (148)`, `factory (149)`, …) with `max-parallel: 1`,

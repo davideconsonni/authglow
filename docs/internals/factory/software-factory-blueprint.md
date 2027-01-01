@@ -127,13 +127,21 @@ Git invariants:
 - Push after every attempt; auto-commit agent leftovers (`chore(factory): ... issue #N
   (attempt K)`); no commits ahead = failure. Configure git identity (`user.name`/`user.email`)
   before any automatic commit/merge.
+- **WIP on agent failure** (timeout, error, non-zero exit): abort any merge in progress,
+  commit dirty leftovers (or an empty commit when the agent already committed) with trailer
+  `Factory-State: wip`, and push only when no protected path is touched. An error while
+  saving WIP never hides the original agent failure. Work is not lost when the agent dies.
+- **Resume with WIP**: when the last non-merge commit ahead of base carries
+  `Factory-State: wip`, skip the gate-first shortcut and run the `continue` prompt so the
+  agent completes the interrupted work. A batch child with a WIP commit is never integrated
+  into the epic branch.
 - **No persisted credentials**: checkout uses `persist-credentials: false`. Remote git
   operations receive a non-persistent auth header from `FACTORY_GIT_TOKEN` via `GIT_CONFIG_*`
   in the git subprocess environment (never in `.git/config` or argv). Verification, result
   check and CodeGraph helper subprocesses use a sanitized command env without GitHub tokens
   or the agent runtime key.
-- Resume with commits ahead: run result check + `affected` gate first; if green, open PR with
-  no agent call; if red, repair loop.
+- Resume with commits ahead (no WIP trailer): run result check + `affected` gate first; if
+  green, open PR with no agent call; if red, repair loop.
 - **Pre-push sync**: fetch `origin/<base>`; if not ancestor, `merge --no-edit`; on success
   push; on conflict abort merge, best-effort push current branch to preserve work, fail.
   Prevents stale-branch workflow-file push rejection.
@@ -186,12 +194,17 @@ deliberately malicious same-user agent. Command shape:
 Use `--standalone` (ignore user/global config), `--archived` when no session exists,
 `--session` to continue the warmup/repair session.
 
+**Prompt inputs (comment filtering)**: issue comments reach the prompt only when
+`authorAssociation` is `OWNER`, `MEMBER`, or `COLLABORATOR`; comments authored by
+`github-actions` (the workflow's `needs-info` questions) are also allowed in `issue.md`.
+`issue-spec.md` applies the same rule but keeps excluding `github-actions`.
+
 **Prompt kinds**
 
 | Kind | When | Key instruction |
 |---|---|---|
 | `implement` | Fresh branch | Implement issue; attach issue file; optional preloaded CodeGraph context |
-| `continue` | Needs-info answered | Use issue comments as answers; continue from existing commits |
+| `continue` | Needs-info answered or WIP resume | Use issue comments as answers, and/or complete partial work after an interrupted attempt; continue from existing commits |
 | `conflict` | Base merge conflicts | Resolve all conflicts preserving both sides; remove markers; commit merge |
 | `repair` | Gate red, rounds left | Read attached digest; fix root cause; do not weaken tests; targeted tests only |
 

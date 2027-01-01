@@ -40,6 +40,12 @@ PROTECTED_PATHS = (
     "backend/scripts/factory_result_check.py",
     "backend/scripts/verify.py",
 )
+WIP_TRAILER = "Factory-State: wip"
+
+
+def has_wip_trailer(message: str) -> bool:
+    """True when a commit message carries the factory WIP trailer."""
+    return any(line.strip() == WIP_TRAILER for line in message.splitlines())
 
 AGENT_ENV_PASSTHROUGH = "FACTORY_AGENT_ENV_ALLOWLIST"
 GIT_TOKEN_ENV = "FACTORY_GIT_TOKEN"
@@ -369,6 +375,7 @@ class FactoryLoop:
         self.verification_file = self.factory_dir / "verification.md"
         self.failure_summary_file = self.factory_dir / "failure-summary.md"
         self._conflict_files: List[str] = []
+        self._continue_reason = ""
 
     # ------------------------------------------------------------------ git
 
@@ -393,6 +400,13 @@ class FactoryLoop:
 
     def _merge_in_progress(self) -> bool:
         return self._git("rev-parse", "-q", "--verify", "MERGE_HEAD").returncode == 0
+
+    def _head_is_wip(self) -> bool:
+        """True when the last non-merge commit ahead of base is a WIP commit."""
+        result = self._git(
+            "log", "--no-merges", "-1", "--format=%B", f"origin/{self.base_ref}..HEAD"
+        )
+        return result.returncode == 0 and has_wip_trailer(result.stdout)
 
     def _load_codegraph_context(self) -> None:
         """Preload a small CodeGraph exploration excerpt for the attached issue."""
@@ -556,6 +570,33 @@ class FactoryLoop:
         if result.returncode != 0:
             raise LoopError(f"Commit failed:\n{result.stdout}{result.stderr}")
 
+    def _save_wip(self, prev_head: str) -> None:
+        """Preserve partial work before failing; callers must not mask their error."""
+        if self._merge_in_progress():
+            self._git("merge", "--abort")
+        head = self._head()
+        dirty = self._is_dirty()
+        if head == prev_head and not dirty:
+            return
+        message = f"chore(factory): wip issue #{self.issue_number} (attempt {self.attempt_no})"
+        if dirty:
+            self._git("add", "-A", check=True)
+            result = self._git("commit", "-m", message, "-m", WIP_TRAILER)
+        else:
+            result = self._git("commit", "--allow-empty", "-m", message, "-m", WIP_TRAILER)
+        if result.returncode != 0:
+            raise LoopError(f"WIP commit failed:\n{result.stdout}{result.stderr}")
+        protected = self._protected_changes()
+        if protected:
+            print(
+                "warning: WIP commit touches protected paths "
+                f"({', '.join(protected)}); not pushing the branch.",
+                file=sys.stderr,
+                flush=True,
+            )
+            return
+        self._push_branch()
+
     def _sync_with_base_before_push(self) -> None:
         """Fetch and merge the latest base branch so the push is never stale."""
         fetch = self._git("fetch", "origin", self.base_ref)
@@ -708,15 +749,31 @@ class FactoryLoop:
         if kind == "implement":
             return base + completion
         if kind == "continue":
+            cause = self._continue_reason
+            if "wip" in cause and "needs-info" in cause:
+                situation = (
+                    "The previous attempt was interrupted by an error or timeout and "
+                    "left partial work committed with a Factory-State: wip trailer; "
+                    "the issue comments also contain answers to the previous blocking "
+                    "questions."
+                )
+            elif "wip" in cause:
+                situation = (
+                    "The previous attempt was interrupted by an error or timeout and "
+                    "left partial work committed with a Factory-State: wip trailer."
+                )
+            else:
+                situation = (
+                    "The issue comments contain answers to the previous blocking questions."
+                )
             return (
-                f"Continue GitHub issue #{self.issue_number}. The issue comments "
-                "contain answers to the previous blocking questions, and the current "
+                f"Continue GitHub issue #{self.issue_number}. {situation} The current "
                 "branch already contains commits from earlier attempts. Inspect "
                 "`git log --oneline origin/"
-                f"{self.base_ref}..HEAD` and the diff, then continue from the existing "
-                "work instead of restarting from scratch. Read the attached issue "
-                "file, follow AGENTS.md and TESTING.md, update the plan/acceptance "
-                f"file as needed. {completion}"
+                f"{self.base_ref}..HEAD` and the diff, then complete the existing work "
+                "instead of restarting from scratch. Read the attached issue file, "
+                "follow AGENTS.md and TESTING.md, update the plan/acceptance file as "
+                f"needed. {completion}"
             )
         if kind == "conflict":
             return (
@@ -1016,8 +1073,13 @@ class FactoryLoop:
 
     def _run_initial_agent(self, kind: str) -> tuple[int, Optional[GateOutcome]]:
         self.attempt_no += 1
+        prev_head = self._head()
         result = self._invoke_agent(kind, self.attempt_no)
         if not result.ok:
+            try:
+                self._save_wip(prev_head)
+            except Exception as exc:
+                print(f"warning: could not save WIP: {exc}", file=sys.stderr, flush=True)
             detail = "; ".join(result.errors) or "opencode exited non-zero"
             return self._fail(f"Agent run failed ({kind}): {detail}"), None
         if self._needs_info_present():
@@ -1068,6 +1130,14 @@ class FactoryLoop:
             )
             result = self._invoke_agent("repair", self.attempt_no, digest_path=failure.digest_path)
             if not result.ok:
+                try:
+                    self._save_wip(prev_head)
+                except Exception as exc:
+                    print(
+                        f"warning: could not save WIP: {exc}",
+                        file=sys.stderr,
+                        flush=True,
+                    )
                 detail = "; ".join(result.errors) or "opencode exited non-zero"
                 return self._fail(f"Repair agent run failed: {detail}", failure)
             if self._needs_info_present():
@@ -1121,6 +1191,10 @@ class FactoryLoop:
                 return self._repair_loop(outcome, "conflict")
 
             if self.resume_needs_info:
+                causes = ["needs-info"]
+                if self._head_is_wip():
+                    causes.append("wip")
+                self._continue_reason = "+".join(causes)
                 code, outcome = self._run_initial_agent("continue")
                 if outcome is None:
                     return code
@@ -1129,6 +1203,16 @@ class FactoryLoop:
                 return self._repair_loop(outcome, "continue")
 
             if self._commits_ahead() > 0:
+                if self._head_is_wip():
+                    # Interrupted attempt: complete the partial work instead of
+                    # trusting a possibly green gate on half-finished code.
+                    self._continue_reason = "wip"
+                    code, outcome = self._run_initial_agent("continue")
+                    if outcome is None:
+                        return code
+                    if outcome.ok:
+                        return self._record_success(self.attempt_no, "continue", outcome)
+                    return self._repair_loop(outcome, "continue")
                 # Resume after a failed run: evaluate the current branch first; if
                 # it is already green, open the PR without another agent call.
                 self.attempt_no += 1

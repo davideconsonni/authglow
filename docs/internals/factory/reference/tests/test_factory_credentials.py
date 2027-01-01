@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -134,8 +135,15 @@ def test_git_auth_env_uses_non_persistent_header(
     assert "GIT_CONFIG_COUNT" not in factory_loop.git_auth_env({})
 
 
+def _clear_git_config_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    for key in list(os.environ):
+        if key.startswith("GIT_CONFIG_"):
+            monkeypatch.delenv(key, raising=False)
+
+
 def test_factory_loop_git_uses_auth_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FACTORY_GIT_TOKEN", "ghs_git_helper_secret")
+    _clear_git_config_env(monkeypatch)
     captured: dict[str, Any] = {}
 
     def fake_run(
@@ -161,6 +169,7 @@ def test_factory_loop_git_uses_auth_env(tmp_path: Path, monkeypatch: pytest.Monk
 
 def test_factory_batch_git_uses_auth_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FACTORY_GIT_TOKEN", "ghs_git_helper_secret")
+    _clear_git_config_env(monkeypatch)
     captured: dict[str, Any] = {}
 
     def fake_run(
@@ -489,6 +498,19 @@ def test_workflow_scopes_tokens_to_needed_steps() -> None:
     assert "GH_TOKEN" in pr
     assert "FACTORY_GIT_TOKEN" in pr
     assert "GIT_CONFIG_VALUE_0" in pr
+
+
+def test_workflow_issue_context_filters_untrusted_comments() -> None:
+    prepare = _step_block("Prepare branch and issue context")
+    body_marker = prepare.index("issue-body.md")
+    md_part = prepare[:body_marker]
+    spec_part = prepare[body_marker:]
+    for part in (md_part, spec_part):
+        assert 'authorAssociation == "OWNER"' in part
+        assert 'authorAssociation == "MEMBER"' in part
+        assert 'authorAssociation == "COLLABORATOR"' in part
+        assert '.author.login == "github-actions"' in part
+    assert '.author.login != "github-actions"' in spec_part
 
 
 def test_workflow_premerges_base_before_running_factory_scripts() -> None:
