@@ -363,6 +363,7 @@ Troubleshooting essentials:
 | Symptom | Cause / fix |
 |---|---|
 | PR checks `action_required` | PR opened with `GITHUB_TOKEN`; configure App token |
+| PR open fails (transient GraphQL error) | Step reuses an open PR and retries `gh pr create` 3× with backoff; if all fail the branch is green — re-apply `factory` to resume gate-first and reopen |
 | Push rejected (workflow perms/stale) | Base advanced; pre-push sync/merge missing |
 | Guard skips | Open PR / closed-PR branch needs `restart` / blockers / insufficient role |
 | Protected scripts error | Branch changed gate; merge gate change to base via human PR |
@@ -906,7 +907,8 @@ jobs:
       - push branch (FACTORY_GIT_TOKEN + non-persistent header) and open PR:
         GH_TOKEN = app token || github.token; build PR body (closes, issue spec, validated
         pr-body/fallback, changed files, diff shortstat, commits, verification, run link);
-        gh pr create; comment PR URL on issue
+        reuse open PR for branch if any, else gh pr create retried 3x with 15 s / 30 s
+        backoff (re-check open PR after each failure); comment resolved PR URL on issue
       - upload attempts artifact (always; ignore missing; retention 7d)
       - report failure on issue (failure() && !cancelled()) env GH_TOKEN: add factory-failed;
         comment run link + failure-summary (2.5k cap); claim branch preserved only if remote

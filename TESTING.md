@@ -172,6 +172,14 @@ continues after you answer. Use `workflow_dispatch` with `restart: true` to
 discard the branch and start from `main`; use a human merge to resolve
 `main` conflicts if the agent cannot.
 
+Opening the PR is idempotent: the open-PR step first reuses an open pull
+request already present for the branch (for example from a previous attempt),
+and otherwise runs `gh pr create` with up to three attempts (15 s then 30 s
+backoff), re-checking for an open PR after each failure. Transient GitHub API
+or GraphQL errors therefore do not fail an otherwise green run; if every
+attempt still fails, re-applying `factory` resumes gate-first and reopens the
+PR without another agent call.
+
 ### Batch mode (issue with sub-issues)
 
 The `factory` label has one meaning: on an issue **without** sub-issues it
