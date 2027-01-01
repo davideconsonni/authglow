@@ -309,6 +309,66 @@ _FIELD_META: Dict[str, JsonDict] = {
         "label": "Allow loopback HTTP Resource Server URIs (dev only)",
         "restart_required": False,
     },
+    "cimd_enabled": {
+        "category": "oauth2",
+        "label": "Enable CIMD client metadata documents",
+        "restart_required": False,
+    },
+    "cimd_mode": {
+        "category": "oauth2",
+        "label": "CIMD mode (allowlist/open)",
+        "restart_required": False,
+    },
+    "cimd_allowed_hosts": {
+        "category": "oauth2",
+        "label": "CIMD allowed hosts",
+        "restart_required": False,
+    },
+    "cimd_allow_loopback": {
+        "category": "oauth2",
+        "label": "CIMD allow loopback (dev only)",
+        "restart_required": False,
+    },
+    "cimd_connect_timeout_seconds": {
+        "category": "oauth2",
+        "label": "CIMD connect timeout (seconds)",
+        "restart_required": False,
+    },
+    "cimd_total_timeout_seconds": {
+        "category": "oauth2",
+        "label": "CIMD total timeout (seconds)",
+        "restart_required": False,
+    },
+    "cimd_max_response_bytes": {
+        "category": "oauth2",
+        "label": "CIMD max document bytes",
+        "restart_required": False,
+    },
+    "cimd_cache_default_ttl": {
+        "category": "oauth2",
+        "label": "CIMD cache default TTL (seconds)",
+        "restart_required": False,
+    },
+    "cimd_cache_min_ttl": {
+        "category": "oauth2",
+        "label": "CIMD cache min TTL (seconds)",
+        "restart_required": False,
+    },
+    "cimd_cache_max_ttl": {
+        "category": "oauth2",
+        "label": "CIMD cache max TTL (seconds)",
+        "restart_required": False,
+    },
+    "cimd_cache_stale_if_error_seconds": {
+        "category": "oauth2",
+        "label": "CIMD stale-if-error grace (seconds)",
+        "restart_required": False,
+    },
+    "cimd_default_allowed_scopes": {
+        "category": "oauth2",
+        "label": "CIMD default allowed scopes",
+        "restart_required": False,
+    },
     "cimd_protected_identifiers": {
         "category": "oauth2",
         "label": "CIMD protected identifiers",

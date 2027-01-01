@@ -279,6 +279,30 @@ unique constraint in the same migration that creates the table:
   transaction; `list_for_webhook` returns newest-first by `seq desc` with the
   requested limit.
 
+### MCP authorization — Resource Servers and URI registry (`0014_mcp_resource_servers`)
+
+- **`resource_servers`**: `resource_server_id` PK, unique `resource_uri`, name,
+  description, kind (`mcp_server`/`api`), `client_access_policy`
+  (`restricted`/`any_client`/`disabled`), optional introspection client FK
+  (`SET NULL`), consent metadata URLs, optional `access_token_lifetime`
+  (300–86400), `is_active`, UTC timestamps and audit actor columns.
+- **`resource_server_scopes`**: ordered child rows keyed by
+  `(resource_server_id, name)` with display name and description. Removing a
+  scope leaves existing tokens to live-policy checks.
+- **`resource_uris`**: permanent canonical resource URI registry/tombstone
+  keyed by `canonical_uri`, state `active|tombstoned`, historical
+  `resource_server_id` with **no restrictive FK** (so tombstones survive
+  Resource Server deletion), timestamps and tombstone actor. Rows are never
+  deleted.
+- **`resource_server_client_grants`**: explicit grants unique on
+  `(resource_server_id, client_id)` across active and revoked rows; `status`
+  (`active|revoked`), `revoked_at`, `revoked_by`, `revoked_reason`, flow flags
+  and scopes. Revocation is a soft tombstone removed only with the Resource
+  Server.
+- Migration also widens `client_id` columns to `TEXT` for URL-shaped client
+  IDs and adds nullable `resource_server_id`/`resource_uri` binding columns to
+  consents and persisted flow entities (legacy rows stay `NULL`).
+
 ## Migrations
 
 - Alembic config: `backend/alembic.ini`, async env `backend/migrations/env.py`

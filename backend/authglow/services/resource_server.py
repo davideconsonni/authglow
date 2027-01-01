@@ -210,7 +210,7 @@ class ResourceServerService:
             policy_uri=data.policy_uri,
             tos_uri=data.tos_uri,
             access_token_lifetime=data.access_token_lifetime,
-            is_active=True,
+            is_active=data.is_active,
             created_at=now,
             updated_at=now,
             created_by=created_by,
@@ -312,6 +312,18 @@ class ResourceServerService:
         active_consents = await self._consent_repo.list_for_resource_server(
             resource_server_id, active_only=True
         )
+        if not active_consents:
+            # Defensive lookup for consents that carry only the canonical URI
+            # snapshot (e.g. imported/legacy rows): they still block deletion.
+            now = utcnow()
+            for consent in await self._consent_repo.list_all(limit=10_000, offset=0):
+                if consent.resource_uri != existing.resource_uri:
+                    continue
+                if consent.revoked:
+                    continue
+                if consent.expires_at is not None and consent.expires_at <= now:
+                    continue
+                active_consents.append(consent)
         if active_consents:
             raise ResourceServerInUseError(
                 "resource_server_in_use: active consents reference this Resource Server; "

@@ -63,6 +63,21 @@ const UNRESERVED = /^[A-Za-z0-9\-._~]$/
 const HEX2 = /^[0-9a-fA-F]{2}$/
 const HOST_RE = /^[a-z0-9.-]+$/
 
+function hasControlCharacters(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i)
+    if (code <= 0x1f || code === 0x7f) return true
+  }
+  return false
+}
+
+function hasNonAscii(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    if (value.charCodeAt(i) > 0x7f) return true
+  }
+  return false
+}
+
 function removeDotSegments(path: string): string {
   let input = path
   const output: string[] = []
@@ -141,7 +156,7 @@ export function canonicalizeResourceUri(
     if (!raw) throw new Error('Resource URI is required')
     if (raw.length > 2048) throw new Error('Resource URI must be at most 2048 characters')
     if (raw !== raw.trim()) throw new Error('Resource URI must not have leading or trailing whitespace')
-    if (/[\x00-\x1f\x7f]/.test(raw)) throw new Error('Resource URI contains control characters')
+    if (hasControlCharacters(raw)) throw new Error('Resource URI contains control characters')
     if (raw.includes('\\')) throw new Error('Resource URI must not contain backslashes')
     if (/\s/.test(raw)) throw new Error('Resource URI must not contain whitespace')
     if (raw.includes('#')) throw new Error('Resource URI must not contain a fragment')
@@ -184,7 +199,7 @@ export function canonicalizeResourceUri(
       }
       host = hostRaw.toLowerCase()
       if (!host) throw new Error('Resource URI is missing a host')
-      if (/[^\x00-\x7f]/.test(host)) throw new Error('Resource URI host must be ASCII/punycode')
+      if (hasNonAscii(host)) throw new Error('Resource URI host must be ASCII/punycode')
       if (!HOST_RE.test(host)) throw new Error('Invalid host')
     }
     if (port !== null && (port < 1 || port > 65535)) throw new Error('Port out of range')

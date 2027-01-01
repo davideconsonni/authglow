@@ -154,6 +154,7 @@ class ResourceServerCreate(BaseModel):
     policy_uri: Optional[str] = None
     tos_uri: Optional[str] = None
     access_token_lifetime: Optional[int] = Field(None, ge=300, le=86400)
+    is_active: bool = True
 
     @model_validator(mode="after")
     def _default_policy(self) -> "ResourceServerCreate":

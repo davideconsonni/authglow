@@ -30,7 +30,7 @@ Concrete Implementation (repositories/file/<entity>.py)
 
 ## Protocol Contracts
 
-All storage operations are governed by 36 Protocol contracts defined in the `authglow/repositories/protocols/` package. Each Protocol specifies async methods:
+All storage operations are governed by 39 Protocol contracts defined in the `authglow/repositories/protocols/` package. Each Protocol specifies async methods:
 
 - `get(id: str) -> Optional[Entity]`
 - `create(entity: Entity) -> Entity`

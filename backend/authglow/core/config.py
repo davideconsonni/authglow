@@ -154,9 +154,9 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 30
     refresh_token_expire_days: int = 7
 
-    @field_validator("cimd_protected_identifiers", mode="before")
+    @field_validator("cimd_protected_identifiers", "cimd_allowed_hosts", mode="before")
     @classmethod
-    def _parse_cimd_protected_identifiers(cls, v: Any) -> List[str]:
+    def _parse_csv_list(cls, v: Any) -> List[str]:
         if v is None:
             return []
         if isinstance(v, str):
@@ -282,6 +282,19 @@ class Settings(BaseSettings):
     # Resource Server canonicalization: HTTPS-only unless an explicit
     # non-production dev mode allows loopback HTTP (localhost / 127.0.0.1 / ::1).
     resource_uri_allow_loopback_http: bool = False
+    # CIMD (Client ID Metadata Document) opt-in settings (spec §3.10).
+    cimd_enabled: bool = False
+    cimd_mode: Literal["allowlist", "open"] = "allowlist"
+    cimd_allowed_hosts: List[str] = Field(default_factory=list)
+    cimd_allow_loopback: bool = False
+    cimd_connect_timeout_seconds: int = Field(default=3, ge=1, le=60)
+    cimd_total_timeout_seconds: int = Field(default=5, ge=1, le=120)
+    cimd_max_response_bytes: int = Field(default=5120, ge=1, le=1048576)
+    cimd_cache_default_ttl: int = Field(default=300, ge=0, le=86400)
+    cimd_cache_min_ttl: int = Field(default=60, ge=0, le=86400)
+    cimd_cache_max_ttl: int = Field(default=3600, ge=0, le=86400)
+    cimd_cache_stale_if_error_seconds: int = Field(default=86400, ge=0, le=604800)
+    cimd_default_allowed_scopes: str = "openid profile email read"
     # Additional identifiers that must never become a CIMD client_id or a
     # Resource Server canonical resource URI.
     cimd_protected_identifiers: List[str] = Field(default_factory=list)
