@@ -501,9 +501,12 @@ class BatchRunner:
         max_minutes: int = 300,
         initial_timeout: int = 1500,
         repair_timeout: int = 900,
+        push_enabled: bool = True,
     ) -> None:
         self.repo_root = repo_root.resolve()
         self.factory_dir = factory_dir
+        self.push_enabled = push_enabled
+        self.result_file = self.factory_dir / "result.json"
         self.root = spec_issue
         self.base_ref = base_ref
         self.epic_branch = epic_branch or f"factory/epic-{spec_issue}"
@@ -548,7 +551,22 @@ class BatchRunner:
     def _current_branch(self) -> str:
         return self._git_ok("rev-parse", "--abbrev-ref", "HEAD").strip()
 
+    def _write_result(self, status: str, message: str = "") -> None:
+        self.factory_dir.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "status": status,
+            "issue": str(self.root),
+            "branch": self.epic_branch,
+            "message": message[:2000],
+        }
+        self.result_file.write_text(
+            json.dumps(payload, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+
     def _push_epic(self) -> None:
+        if not self.push_enabled:
+            print("Epic push disabled in agent/gate job.", flush=True)
+            return
         result = self._git("push", "origin", f"HEAD:refs/heads/{self.epic_branch}")
         if result.returncode != 0:
             raise BatchError(
@@ -797,6 +815,141 @@ class BatchRunner:
             f"- #{child} {node.title}: integrated into `{self.epic_branch}`"
         )
         return "ok"
+
+    def run_child_agent(self, child: int) -> int:
+        """Run one planned child's agent loop locally without publishing."""
+        try:
+            self.graph = fetch_graph(self.root, self.gh)
+            self._merge_origin_main()
+            self.integrated = self._integrated_from_epic()
+            resumable, needs_info_resume = self._resume_sets()
+            action = plan_next(
+                self.graph,
+                self.integrated,
+                resumable=resumable,
+                resume_needs_info=needs_info_resume,
+            )
+            if action.kind not in ("start", "resume") or action.issue != child:
+                raise BatchError(
+                    f"Factory child #{child}: not the next planned action; refusing to run."
+                )
+            child_dir = self.factory_dir / "children" / str(child)
+            child_dir.mkdir(parents=True, exist_ok=True)
+            self.factory_dir = child_dir
+            self.result_file = child_dir / "result.json"
+            prepare_issue_context(child, child_dir, self.gh)
+            child_branch = self._child_branch(child)
+            remote_children = self._remote_child_branches()
+            if child in remote_children:
+                fetch = self._git(
+                    "fetch", "origin", f"{child_branch}:refs/remotes/origin/{child_branch}"
+                )
+                if fetch.returncode != 0:
+                    raise BatchError(f"Could not fetch {child_branch}:\n{fetch.stderr}")
+                checkout = self._git("checkout", "-B", child_branch, f"origin/{child_branch}")
+            else:
+                checkout = self._git("checkout", "-b", child_branch, self.epic_branch)
+            if checkout.returncode != 0:
+                raise BatchError(f"Could not check out {child_branch}:\n{checkout.stderr}")
+            loop = factory_loop.FactoryLoop(
+                repo_root=self.repo_root,
+                factory_dir=child_dir,
+                issue_number=str(child),
+                base_ref=self.epic_branch,
+                branch=child_branch,
+                max_repairs=self.max_repairs,
+                resume_needs_info=action.resume_needs_info,
+                initial_timeout=self.initial_timeout,
+                repair_timeout=self.repair_timeout,
+                codegraph_warmup=not self._batch_warmup_done,
+                push_enabled=False,
+            )
+            self._batch_warmup_done = True
+            return loop.run()
+        except BatchError as exc:
+            self._failure_summary(str(exc))
+            self._write_result("failed", str(exc))
+            print(f"::error::{exc}", file=sys.stderr)
+            return 1
+
+    def finish_gate(self) -> int:
+        """Read-only full gate for a completed batch; writes result + summary."""
+        try:
+            self.graph = fetch_graph(self.root, self.gh)
+            if not self.graph.order:
+                message = f"Factory batch: la issue #{self.root} non ha sub-issue."
+                self._failure_summary(message)
+                self._write_result("failed", message)
+                return 1
+            self.integrated = self._integrated_from_epic()
+            resumable, needs_info_resume = self._resume_sets()
+            action = plan_next(
+                self.graph,
+                self.integrated,
+                resumable=resumable,
+                resume_needs_info=needs_info_resume,
+            )
+            if action.kind != "done":
+                if action.kind == "cycle":
+                    nodes_text = ", ".join(f"#{n}" for n in action.cycle_nodes)
+                    message = f"Factory batch: ciclo di dipendenze rilevato tra {nodes_text}."
+                elif action.kind == "wait":
+                    waiting = ", ".join(f"#{n}" for n in action.waiting_blockers)
+                    message = f"Factory batch in pausa: in attesa dei blocker ({waiting})."
+                else:
+                    message = (
+                        "Factory batch in pausa: il piano non e' completo "
+                        f"(prossimo passo: #{action.issue}, {action.kind})."
+                    )
+                self._failure_summary(message)
+                self._write_result("failed", message)
+                return 1
+            self.child_summaries = [
+                f"- #{number} {self.graph.nodes[number].title}: "
+                f"integrated into `{self.epic_branch}`"
+                for number in self.graph.order
+                if number in self.integrated
+            ]
+            ok, summary = self._run_final_gate()
+            if not ok:
+                digest = self.factory_dir / "verify-failure.md"
+                detail = (
+                    digest.read_text(encoding="utf-8", errors="replace")
+                    if digest.exists()
+                    else summary
+                )
+                message = f"Factory batch final gate failed:\n{detail[:4000]}"
+                self._failure_summary(message)
+                self._write_result("failed", message)
+                return 1
+            verification_lines = [
+                f"Batch epic #{self.root}: {len(self.integrated)} child issue(s) "
+                f"integrated into `{self.epic_branch}`.",
+                "",
+                *self.child_summaries,
+                "",
+                "Final checks:",
+                summary.strip(),
+            ]
+            self.factory_dir.mkdir(parents=True, exist_ok=True)
+            (self.factory_dir / "verification.md").write_text(
+                "\n".join(verification_lines) + "\n", encoding="utf-8"
+            )
+            summary_text = (
+                f"Factory batch completed for spec #{self.root}: "
+                f"integrated {', '.join(f'#{n}' for n in sorted(self.integrated))} "
+                f"into `{self.epic_branch}`; final full gate passed."
+            )
+            (self.factory_dir / "agent-summary.md").write_text(
+                summary_text + "\n", encoding="utf-8"
+            )
+            self._write_result("green")
+            return 0
+        except BatchError as exc:
+            self._failure_summary(str(exc))
+            self._write_result("failed", str(exc))
+            print(f"::error::{exc}", file=sys.stderr)
+            return 1
 
     def _run_final_gate(self) -> tuple[bool, str]:
         verify_script = self.repo_root / "backend" / "scripts" / "verify.py"
@@ -1166,6 +1319,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         action="store_true",
         help="verify the plan is done, run the final full gate and prepare the PR",
     )
+    mode.add_argument(
+        "--child-agent",
+        type=int,
+        default=None,
+        metavar="N",
+        help="run one child's agent loop locally without publishing",
+    )
+    mode.add_argument(
+        "--finish-gate",
+        action="store_true",
+        help="read-only full gate for a completed batch",
+    )
     args = parser.parse_args(argv)
     runner = BatchRunner(
         repo_root=args.repo_root,
@@ -1186,6 +1351,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return runner.run_child(args.child)
     if args.finish:
         return runner.finish()
+    if args.child_agent is not None:
+        runner.push_enabled = False
+        return runner.run_child_agent(args.child_agent)
+    if args.finish_gate:
+        runner.push_enabled = False
+        return runner.finish_gate()
     return runner.run()
 
 

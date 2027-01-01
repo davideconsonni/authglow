@@ -24,6 +24,8 @@ FILES: dict[str, str] = {
     ".github/workflows/factory-child.yml": "github/workflows/factory-child.yml",
     "backend/scripts/factory_loop.py": "scripts/factory_loop.py",
     "backend/scripts/factory_batch.py": "scripts/factory_batch.py",
+    "backend/scripts/factory_policy.py": "scripts/factory_policy.py",
+    "backend/scripts/factory_publish.py": "scripts/factory_publish.py",
     "backend/scripts/verify.py": "scripts/verify.py",
     "backend/scripts/affected_tests.py": "scripts/affected_tests.py",
     "backend/scripts/factory_result_check.py": "scripts/factory_result_check.py",
@@ -38,6 +40,7 @@ FILES: dict[str, str] = {
     "backend/tests/unit/test_factory_credentials.py": "tests/test_factory_credentials.py",
     "backend/tests/unit/test_factory_result_check.py": "tests/test_factory_result_check.py",
     "backend/tests/unit/test_factory_codegraph.py": "tests/test_factory_codegraph.py",
+    "backend/tests/unit/test_factory_publish.py": "tests/test_factory_publish.py",
     "backend/tests/unit/test_verify_script.py": "tests/test_verify_script.py",
 }
 

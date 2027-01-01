@@ -18,6 +18,8 @@ into your repo and adapt it there.
 | `github/workflows/factory-child.yml` | `.github/workflows/factory-child.yml` | Same as above for the per-child reusable workflow (also `concurrency` group naming). |
 | `scripts/factory_loop.py` | e.g. `scripts/factory_loop.py` | `PROTECTED_PATHS`, `AGENT`/`MODEL`, prompt text referencing repo docs/skills, `verify.py` path (`backend/scripts/verify.py`), CodeGraph MCP config expectations. |
 | `scripts/factory_batch.py` | `scripts/factory_batch.py` | `verify.py` path (`backend/scripts/verify.py`), issue wording; branch conventions `factory/issue-N`, `factory/epic-N`, `factory/epic-N-issue-M` can stay. |
+| `scripts/factory_policy.py` | `scripts/factory_policy.py` | The single denylist of files factory branches may not touch; adapt paths/globs to your repo. |
+| `scripts/factory_publish.py` | `scripts/factory_publish.py` | Trusted publish step (bundle verification, denylist, issue rebuild, result check, push/PR/questions/failure); adapt `backend/scripts/factory_result_check.py` path, labels and wording. |
 | `scripts/verify.py` | `scripts/verify.py` | The whole gate: lane commands (`full`/`affected`/`delta`), components, services/env vars, parsers for your test runner, migrations dry-run, docs check. |
 | `scripts/affected_tests.py` | `scripts/affected_tests.py` | Mapping rules (imports/names), FULL triggers, targeted allowlist, CodeGraph union (opt-in via env). |
 | `scripts/factory_result_check.py` | `scripts/factory_result_check.py` | Acceptance/plan validation rules matching your issue template. |
@@ -30,6 +32,7 @@ into your repo and adapt it there.
 | `tests/test_factory_batch.py` | your test suite | Imports (`from scripts import ...`), branch names, prompt text assertions. |
 | `tests/test_factory_loop_flow.py` | your test suite | Imports and fixture layout. |
 | `tests/test_factory_credentials.py` | your test suite | `WORKFLOW`/`CHILD_WORKFLOW` paths, env var names (`AUTHGLOW_TEST_DATABASE_URL`), workflow assertions (step names, job names). |
+| `tests/test_factory_publish.py` | your test suite | Bundle/ref/denylist rejection and status dispatch tests for the publish job. |
 | `tests/test_factory_result_check.py` | your test suite | Issue template/acceptance rules asserted. |
 | `tests/test_factory_codegraph.py` | your test suite | Config paths and tool names. |
 | `tests/test_verify_script.py` | your test suite | Gate flags, workflow/agent prompt assertions. |

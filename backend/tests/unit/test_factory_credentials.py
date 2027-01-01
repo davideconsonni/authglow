@@ -494,10 +494,11 @@ def test_workflow_scopes_tokens_to_needed_steps() -> None:
     assert "FACTORY_GIT_TOKEN" in prepare
     assert "GIT_CONFIG_VALUE_0" in prepare
 
-    pr = _step_block("Push branch and open pull request")
-    assert "GH_TOKEN" in pr
-    assert "FACTORY_GIT_TOKEN" in pr
-    assert "GIT_CONFIG_VALUE_0" in pr
+    publish = _step_block("Publish result")
+    assert "GH_TOKEN" in publish
+    assert "FACTORY_GIT_TOKEN" in publish
+    assert "OPENCODE_API_KEY" not in publish
+    assert "factory_publish.py" in publish
 
 
 def test_workflow_issue_context_filters_untrusted_comments() -> None:
@@ -537,19 +538,53 @@ def test_workflow_premerges_base_before_running_factory_scripts() -> None:
     )
 
 
-def test_workflow_pr_creation_retries_and_reuses_existing_pr() -> None:
-    pr = _step_block("Push branch and open pull request")
-    assert 'gh pr list --head "$BRANCH" --state open' in pr
-    assert 'while [ -z "$pr_url" ] && [ "$attempt" -le 3 ]' in pr
-    assert "sleep $((attempt * 15))" in pr
-    assert "gh pr create --base" in pr
-    # Both the single-mode job and the batch finalize job open the PR.
-    assert WORKFLOW.read_text(encoding="utf-8").count("sleep $((attempt * 15))") == 2
+def test_workflow_pr_creation_is_owned_by_publish_script() -> None:
+    # PR creation moved from Bash to the trusted Python publish step.
+    publish = _step_block("Publish result")
+    assert "factory_publish.py" in publish
+    assert "gh pr create" not in WORKFLOW.read_text(encoding="utf-8")
+    finalize_publish = _job_block("finalize_publish")
+    assert "factory_publish.py" in finalize_publish
+    assert "OPENCODE_API_KEY" not in finalize_publish
+    child_publish = _job_block("publish", CHILD_WORKFLOW)
+    assert "factory_publish.py" in child_publish
+    assert "--kind child" in child_publish
+    assert "OPENCODE_API_KEY" not in child_publish
+
+
+def test_agent_jobs_have_no_write_permissions() -> None:
+    for name, workflow in (
+        ("agent", WORKFLOW),
+        ("agent", CHILD_WORKFLOW),
+    ):
+        block = _job_block(name, workflow)
+        assert "contents: read" in block
+        assert "issues: read" in block
+        assert "id-token: write" in block
+        for forbidden in (
+            "contents: write",
+            "issues: write",
+            "pull-requests: write",
+        ):
+            assert forbidden not in block
+        assert "OPENCODE_API_KEY" in block
+
+
+def test_publish_jobs_run_main_scripts_without_opencode() -> None:
+    publish = _job_block("publish")
+    assert "factory_publish.py" in publish
+    assert "persist-credentials: false" in publish
+    assert "OPENCODE_API_KEY" not in publish
+    assert "npm ci" not in publish
+    finalize_publish = _job_block("finalize_publish")
+    assert "--kind epic" in finalize_publish
+    assert "OPENCODE_API_KEY" not in finalize_publish
+    assert "npm ci" not in finalize_publish
 
 
 def test_workflow_batch_is_plan_then_sequential_matrix_then_finalize() -> None:
     implement_if = "if: needs.guard.outputs.skip != 'true' && needs.guard.outputs.mode == 'single'"
-    assert implement_if in _job_block("implement")
+    assert implement_if in _job_block("agent")
 
     child = _job_block("child")
     assert "uses: ./.github/workflows/factory-child.yml" in child
@@ -566,11 +601,16 @@ def test_workflow_batch_is_plan_then_sequential_matrix_then_finalize() -> None:
     assert "needs: [guard, plan, child]" in finalize
     assert "needs.plan.result == 'success'" in finalize
     assert "needs.plan.outputs.blocked != 'true'" in finalize
-    assert "--finish" in finalize
-    assert "steps.finish.outputs.blocked != 'true'" in finalize
-    assert "Install OpenCode CLI" in finalize
-    assert "OPENCODE_API_KEY: ${{ steps.opencode_auth.outputs.token }}" in finalize
-    assert "check_codegraph_mcp.py" in finalize
+    assert "--finish-gate" in finalize
+    assert "contents: read" in finalize
+    assert "contents: write" not in finalize
+    assert "OPENCODE_API_KEY" not in finalize
+    assert "actions/upload-artifact@v4" in finalize
+
+    finalize_publish = _job_block("finalize_publish")
+    assert "needs: [guard, plan, child, finalize]" in finalize_publish
+    assert "factory_publish.py" in finalize_publish
+    assert "--kind epic" in finalize_publish
 
     child_workflow = CHILD_WORKFLOW.read_text(encoding="utf-8")
     assert "  workflow_call:\n" in child_workflow
@@ -578,3 +618,4 @@ def test_workflow_batch_is_plan_then_sequential_matrix_then_finalize() -> None:
     assert "--child" in child_workflow
     assert child_workflow.count("if: steps.decide.outputs.run == 'true'") >= 8
     assert "actions/upload-artifact@v4" in child_workflow
+    assert "actions/download-artifact@v4" in child_workflow

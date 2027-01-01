@@ -124,9 +124,28 @@ optional `Plan item: <ID>` (`[A-Z][A-Z0-9]+-\d+`). Template: Appendix A.
 
 Git invariants:
 
-- Push after every attempt; auto-commit agent leftovers (`chore(factory): ... issue #N
-  (attempt K)`); no commits ahead = failure. Configure git identity (`user.name`/`user.email`)
-  before any automatic commit/merge.
+- The `agent` job commits after every attempt locally (auto-commit agent leftovers
+  `chore(factory): ... issue #N (attempt K)`; no commits ahead = failure) and never pushes.
+  Configure git identity (`user.name`/`user.email`) before any automatic commit/merge.
+- The `agent` job uploads an artifact (always, including failures/timeouts) with a git bundle
+  of `origin/<base>..HEAD`, `result.json` (`green` | `needs-info` | `failed` | `wip`),
+  `pr-body.md`, `acceptance.md`, `needs-info.md`, verification summary and logs. Its agent
+  step timeout is lower than the job timeout so upload still runs. Push now happens once at
+  the end of the job in `publish`, not after every attempt.
+- A separate `publish` job on a fresh runner checks out main and runs only main scripts; it
+  treats the artifact as untrusted input: `git bundle verify`, only the expected ref, the
+  remote branch must be an ancestor of the new HEAD, reject denylisted diffs, rebuild issue
+  text from GitHub (never from the artifact), bound text lengths, neutralize
+  `Closes/Fixes/Resolves #N` written by the agent, and re-run plan/acceptance with the main
+  copy of `factory_result_check.py`. Only then it merges base if needed, pushes, and opens
+  the PR / posts questions / marks failure according to `status`. No job that executes
+  agent-written code has a write token.
+- The agent job's model key (`OPENCODE_API_KEY`) remains a residual limit: the agent job
+  has no GitHub write token, but the model credential is necessary for the agent to run.
+- The gate inside the `agent` job is only a repair signal (the agent could tamper with it).
+  The authoritative verification is the PR CI. With the current `test.yml` `paths` filters,
+  changes limited to docs (`*.md` outside backend/frontend and other `.github` files),
+  `.github/workflows/factory*.yml`, `.opencode/**` or `opencode.json` do not trigger CI.
 - **WIP on agent failure** (timeout, error, non-zero exit): abort any merge in progress,
   commit dirty leftovers (or an empty commit when the agent already committed) with trailer
   `Factory-State: wip`, and push only when no protected path is touched. An error while
@@ -149,9 +168,11 @@ Git invariants:
   abort if markers remain; preserve branch for manual resolution. The batch scheduler reuses
   the same attempt (`FactoryLoop.resolve_in_progress_conflict`) whenever merging
   `origin/<base>` into the epic branch conflicts.
-- **Protected paths** (gate scripts, guard, agent profile): compare changed files to base;
-  any match → fatal error telling operator to merge gate changes to base via human review.
-  Check before agent and after every attempt.
+- **Protected paths/denylist** live in one file on main (`scripts/factory_policy.py`):
+  `backend/scripts/{verify,affected_tests,check_docs,factory_*,codegraph_warmup,export_factory_kit}.py`,
+  `.github/**`, `.opencode/**`, `opencode.json`. The loop refuses protected changes locally
+  and the `publish` job rejects any bundle whose diff to base touches the denylist; merge
+  denylist changes to base via human review before running the factory again.
 - **Restart** deletes only the factory branch and starts from base; batch child branches are
   deleted only after integration into epic with trailer.
 - **State files** live in a per-run directory (e.g. `/tmp/factory`), ephemeral; remote branch
@@ -188,7 +209,9 @@ explicit runtime auth key). Helper subprocesses (`build_command_env`) get neithe
 tokens nor runtime auth. Tests spawn a probe agent that inspects shell/Python/curl env and
 `.git/config`, and must prove credentials are unusable (e.g. 401 from a token-protected local
 server). Limit: application-level isolation for the normal flow, not a sandbox against a
-deliberately malicious same-user agent. Command shape:
+deliberately malicious same-user agent. The model credential remains in the `agent` job;
+all GitHub write credentials live only in the separate `publish` job, which runs main
+scripts only and never executes branch code. Command shape:
 `<agent> run --standalone --auto --agent <profile> --model <model> --format json
 [--session <id> | --archived] [--file issue.md] [--file digest] <prompt>`.
 Use `--standalone` (ignore user/global config), `--archived` when no session exists,
@@ -364,9 +387,11 @@ sequenceDiagram
 ```
 
 - Attempt timeout: initial 2700 s, repair 1200 s (CLI/env configurable; propagated to batch
-  children); gate subprocess 2400 s; batch max 300 min; job timeouts: single 350 min (> batch
-  cap + setup), batch `plan` 15 min, each matrix child 120 min, `finalize` 120 min.
-  Timeouts raised from 1500/900 because real attempts exceeded old limits.
+  children); gate subprocess 2400 s; batch max 300 min; job timeouts: agent job 340 min with
+  a 300 min agent step (so artifact upload still runs), publish jobs 30 min, batch `plan`
+  15 min, each matrix child agent 120 min (agent step 105 min) plus its publish job 30 min,
+  `finalize` gate 120 min. Timeouts raised from 1500/900 because real attempts exceeded old
+  limits.
 - Lifecycle specifics: issue file always attached, digest on repair; timeout kills process
   and fails; stream events live; parse summary/errors/session; needs-info checked before
   auto-commit; conflict markers checked after conflict attempt (abort/fail if present);
@@ -462,9 +487,10 @@ exists until it finishes):
 flowchart LR
     G["guard"] --> P["plan job<br/>--plan: map + step summary + tickets"]
     P --> M["child matrix (max-parallel 1, fail-fast false)<br/>factory (148) → factory (149) → ..."]
-    M --> F["finalize job<br/>--finish: plan done? final full gate + one PR"]
+    M --> F["finalize job (read-only)<br/>--finish-gate: plan done? final full gate"]
+    F --> FP["finalize_publish job<br/>publish script from main: one PR or failure"]
     P -.->|blocked: wait / cycle / empty| X["no child, no finalize"]
-    M -.->|child paused or failed| F2["finalize: incomplete, no PR"]
+    M -.->|child paused or failed| F2["finalize gate reports: incomplete, no PR"]
 ```
 
 Scheduler logic (shared by `plan`, `--decide-child`, `--child` and `finalize`):
@@ -502,12 +528,14 @@ flowchart TD
   `GITHUB_STEP_SUMMARY` and posted as a comment on the spec issue.
 - Workflow shape for batch: `plan` job (publish map, emit ordered `tickets`); `child` job as
   GitHub job matrix (`factory (148)`, …) with `max-parallel: 1`, `fail-fast: false`, calling
-  reusable `factory-child.yml` (light `--decide-child N` guard skips unless N is the next
-  planned action, then setup + `--child N`); `finalize` job (`--finish`, with the same
-  agent toolchain setup as a child: OpenCode CLI, CodeGraph index/MCP check, OIDC sign-in)
-  validates the plan is done, runs the final full gate and opens the single PR (no PR when
-  a child paused or failed). Child branches are siblings `factory/epic-<N>-issue-<M>` so
-  they coexist with `refs/heads/factory/epic-<N>`.
+  reusable `factory-child.yml` (read-only `agent` job with light `--decide-child N` guard
+  skipping unless N is the next planned action, then setup + `--child-agent N`, artifact;
+  `publish` job from main verifies the artifact, integrates the child into the epic with
+  trailer `Factory-Issue: #N`, pushes, and comments/labels); `finalize` read-only job
+  (`--finish-gate`) validates the plan is done and runs the final full gate;
+  `finalize_publish` from main opens the single PR or reports failure (no PR when a child
+  paused or failed). Child branches are siblings `factory/epic-<N>-issue-<M>` so they
+  coexist with `refs/heads/factory/epic-<N>`.
 - Child context dir `children/<child>/`; remove child `needs-info`/`factory-failed` before
   resume. External open blockers pause with comment. Time cap `FACTORY_BATCH_MAX_MINUTES`
   (default 300) pauses; next run recomputes state.
@@ -526,23 +554,27 @@ flowchart TD
 ### 2.8 Workflow, auth, secrets
 
 **Workflow**: triggers `issues: labeled` + `workflow_dispatch` (`issue_number`, `restart`);
-permissions `contents: write`, `issues: write`, `pull-requests: write`, `id-token: write`
-(OIDC only); concurrency per issue non-cancelling; job timeouts: single 350 min, batch
-`plan` 15 min, matrix child 120 min, `finalize` 120 min; service containers
-matching CI. Steps: checkout default branch (fetch-depth 0, `persist-credentials: false`) →
-install deps (same as CI, cached) → prepare branch (resume or create; pre-merge origin/base
-on resume so orchestrator scripts are current) + issue context
-(issue.md, issue-body.md, issue-spec.md with human comments only) → git identity → build
-CodeGraph index → preflight → agent auth → single: run loop → handle needs-info
-(comment/fix labels/set blocked) → App token (if configured and not blocked) → push + build
-PR body + open PR + comment URL → upload attempts artifact (always) → failure comment
-(`failure() && !cancelled()`). Batch mode splits in three jobs: `plan` (`--plan`, tickets +
-map), `child` matrix (`max-parallel: 1`, reusable `factory-child.yml`: prepare epic +
-pre-merge, `--decide-child N`, setup, `--child N`, artifact), `finalize` (prepare epic +
-pre-merge → agent toolchain setup + CodeGraph + OIDC sign-in → `--finish`, which resolves a
-conflicting `origin/<base>` merge with a `conflict` agent attempt before the final gate →
-App token → PR → failure comment; conflict attempts upload under the finalize artifact).
-Skeleton: Appendix F.
+permissions are scoped per job: `guard`/`plan` write issues, the `agent` job has only
+`contents: read`, `issues: read`, `id-token: write`, and every publish step has
+`contents: write`, `issues: write`, `pull-requests: write`, `actions: read`; concurrency
+per issue non-cancelling; job timeouts as above; service containers matching CI.
+Single mode: `agent` job checks out default branch (fetch-depth 0,
+`persist-credentials: false`), installs deps (same as CI, cached), prepares branch locally
+(resume or create; pre-merge origin/base locally, no push) + issue context
+(issue.md, issue-body.md, issue-spec.md with filtered comments) → git identity → build
+CodeGraph index → verify MCP → OpenCode sign-in → `factory_loop.py --no-push` (writes
+result.json and local commits) → package artifact (always: result fallback, bundle of
+`origin/<base>..HEAD`) → upload artifact (always). Then `publish` job on a fresh runner:
+checkout main → download artifact → App token (if configured) → `factory_publish.py` from
+main, which verifies the untrusted artifact, rebuilds the issue from GitHub, re-runs the
+plan/acceptance check with main scripts, merges base if needed, pushes, and opens the PR /
+posts needs-info / marks failure according to `status`. Batch mode: `plan` (`--plan`,
+tickets + map), `child` matrix (`max-parallel: 1`, reusable `factory-child.yml`: read-only
+`agent` with prepare epic + pre-merge, `--decide-child N`, setup, `--child-agent N`,
+artifact; then `publish` from main verifies, integrates `Factory-Issue: #N` into the epic,
+pushes, and comments/labels or pauses the parent), `finalize` read-only job runs the final
+full gate (`--finish-gate`), and `finalize_publish` from main opens the single PR (or
+reports failure) via `factory_publish.py --kind epic`. Skeleton: Appendix F.
 
 Token scoping: `GH_TOKEN` only on steps calling `gh`; `FACTORY_GIT_TOKEN` only on steps doing
 remote git; `OPENCODE_API_KEY` only on loop/batch steps (from a masked sign-in step output,
@@ -927,121 +959,101 @@ jobs:
         # blocked_by summary skip; clear factory-failed/needs-info
         # needs_info_resume = single && had needs-info && branch_exists
         # outputs skip, branch_exists, needs_info_resume, mode, branch
-  implement:                       # single mode only
+  agent:                           # single mode, read-only
     needs: guard
     if: needs.guard.outputs.skip != 'true' && needs.guard.outputs.mode == 'single'
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 340
+    permissions: { contents: read, issues: read, id-token: write }
     services:
       # same test DB / service containers as CI
     env:
       ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
       BASE_REF: ${{ github.event.repository.default_branch }}
       BRANCH: ${{ needs.guard.outputs.branch }}
-      MODE: ${{ needs.guard.outputs.mode }}
       BRANCH_EXISTS: ${{ needs.guard.outputs.branch_exists }}
       NEEDS_INFO_RESUME: ${{ needs.guard.outputs.needs_info_resume }}
       MAX_REPAIR_ATTEMPTS: "2"
       FACTORY_INITIAL_TIMEOUT_SECONDS: "2700"
       FACTORY_REPAIR_TIMEOUT_SECONDS: "1200"
-      FACTORY_BATCH_MAX_MINUTES: "300"
       FACTORY_CODEGRAPH_WARMUP: "1"
       VERIFY_CODEGRAPH_AFFECTED: "1"
       FACTORY_AGENT_ENV_ALLOWLIST: "<test-env-var-name>"   # e.g. test DB URL
-      # dedicated test service env vars; never prod-like DATABASE_URL globally
     steps:
       - checkout default branch (fetch-depth 0, persist-credentials: false)
-      - install project deps (same as CI, cached)
-      - install pinned agent CLI
-      - install pinned CodeGraph CLI + language servers (print versions)
-      - prepare branch: resume `origin/<branch>` if branch_exists else create from
-        `origin/<base>`; non-persistent git auth env from FACTORY_GIT_TOKEN; git config
-        user.name/email; on resume when behind base: `git merge --no-edit origin/<base>` and
-        push (abort on conflict, the loop resolves it); write issue.md/issue-body.md/issue-spec.md
+      - install project deps (same as CI, cached), agent CLI, CodeGraph CLI + language servers
+      - prepare branch locally (resume origin/<branch> or create from origin/<base>;
+        pre-merge origin/<base> without push; git identity; filtered issue.md/issue-spec.md)
       - codegraph init -y; preflight check_codegraph_mcp
-      - authenticate agent (GitHub OIDC token-exchange, masked, step output token; or secret)
-      - run factory loop env: FACTORY_GIT_TOKEN + OPENCODE_API_KEY (no GH_TOKEN)
-      - handle blocking questions (single) env GH_TOKEN: if needs-info non-empty comment
-        (4k cap), remove factory add needs-info, set blocked=true
-      - create GitHub App token if var configured and not blocked
-        (actions/create-github-app-token@v3; client-id, private-key, owner, repositories,
-        permission-contents: read, permission-issues: write, permission-pull-requests: write)
-      - push branch (FACTORY_GIT_TOKEN + non-persistent header) and open PR:
-        GH_TOKEN = app token || github.token; build PR body (closes, issue spec, validated
-        pr-body/fallback, changed files, diff shortstat, commits, verification, run link);
-        reuse open PR for branch if any, else gh pr create retried 3x with 15 s / 30 s
-        backoff (re-check open PR after each failure); comment resolved PR URL on issue
-      - upload attempts artifact (always; ignore missing; retention 7d)
-      - report failure on issue (failure() && !cancelled()) env GH_TOKEN: add factory-failed;
-        comment run link + failure-summary (2.5k cap); claim branch preserved only if remote
-        ref exists
+      - authenticate agent (GitHub OIDC token-exchange, masked, STEP OUTPUT token)
+      - run factory loop with --no-push, env FACTORY_GIT_TOKEN (read) + OPENCODE_API_KEY
+        # writes local commits + result.json (green|needs-info|failed|wip)
+      - package artifact (always: result fallback + git bundle origin/<base>..HEAD) and
+        upload /tmp/factory artifact (always, retention 7d)
+  publish:                         # fresh runner, main scripts only, write token
+    needs: [guard, agent]
+    if: always() && !cancelled() && mode == 'single'
+    permissions: { contents: write, issues: write, pull-requests: write, actions: read }
+    steps:
+      - checkout default branch; set up python
+      - create GitHub App token if var configured
+      - download agent artifact (continue-on-error)
+      - run backend/scripts/factory_publish.py --kind issue (GH_TOKEN app||github,
+        FACTORY_GIT_TOKEN write): verifies untrusted bundle, validates denylist/ancestor,
+        rebuilds issue from GitHub, re-runs main factory_result_check, merges base if needed,
+        pushes, and opens PR / posts questions / marks failure by status
   plan:                              # batch mode: map + ordered matrix tickets
     needs: guard
-    if: needs.guard.outputs.skip != 'true' && needs.guard.outputs.mode == 'batch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    outputs: { tickets: ${{ steps.plan.outputs.tickets }}, blocked: ${{ steps.plan.outputs.blocked }} }
+    if: mode == 'batch'
+    permissions: { contents: read, issues: write }
     steps:
-      - checkout default branch (fetch-depth 0, persist-credentials: false); set up python
-      - fetch origin/<branch> when branch_exists
-      - compute batch plan env GH_TOKEN + FACTORY_GIT_TOKEN:
-        python3 backend/scripts/factory_batch.py --spec-issue N --base-ref <base> \
-          --epic-branch <branch> --repo-root "$GITHUB_WORKSPACE" --factory-dir /tmp/factory --plan
-        # publishes map (log, step summary, comment); writes tickets=[...] and blocked
-  child:                             # one visible matrix job per planned child, sequential
+      - checkout default branch; fetch origin/<branch>; run factory_batch.py --plan
+  child:                             # matrix of factory-child.yml (max-parallel: 1)
     needs: [guard, plan]
-    if: tickets not empty && plan.blocked != 'true'
-    permissions: { contents: write, issues: write, pull-requests: write, id-token: write }
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix: { issue: ${{ fromJSON(needs.plan.outputs.tickets) }} }
     uses: ./.github/workflows/factory-child.yml
-    with: { spec_issue: N, issue_number: ${{ matrix.issue }}, base_ref: <base>, epic_branch: <branch> }
     secrets: inherit
-  finalize:
+  finalize:                          # read-only full gate
     needs: [guard, plan, child]
-    if: always() && !cancelled() && mode == 'batch' && needs.plan.result == 'success'
-        && needs.plan.outputs.blocked != 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    services:
-      # same test DB / service containers as CI
+    permissions: { contents: read, issues: read }
+    env: { services: same as CI }
     steps:
-      - checkout default branch; set up python/uv/node; install backend + frontend deps
-      - prepare epic branch (resume/create from base; pre-merge origin/<base>; push)
-      - run batch finish env GH_TOKEN + FACTORY_GIT_TOKEN:
-        python3 backend/scripts/factory_batch.py ... --finish
-        # requires plan done; runs final full gate; writes verification/closes/summary +
-        # issue-spec for the spec; blocked=true when a child paused/failed
-      - create GitHub App token if var configured and finish.blocked != 'true'
-      - push branch and open PR (same body/reuse/retry logic as single) when blocked != 'true'
-      - report failure on issue (same as single)
+      - checkout default branch; prepare epic branch locally; install deps/toolchain
+      - run factory_batch.py --finish-gate (writes result.json + verification/failure)
+      - upload /tmp/factory artifact (always)
+  finalize_publish:                  # fresh runner, main scripts only
+    needs: [guard, plan, child, finalize]
+    permissions: { contents: write, issues: write, pull-requests: write, actions: read }
+    steps:
+      - checkout default branch; set up python; App token; download epic artifact
+      - run factory_publish.py --kind epic: verifies denylist/remote epic, merges base if
+        needed, pushes, opens the single PR (or comments failure)
 
 # factory-child.yml (reusable workflow_call: spec_issue, issue_number, base_ref, epic_branch)
 jobs:
-  child:
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    services:
-      # same test DB / service containers as CI
+  agent:                             # read-only
+    permissions: { contents: read, issues: read, id-token: write }
     steps:
-      - checkout default branch; set up python
-      - prepare epic branch (resume/create from base; pre-merge origin/<base>; push)
-      - decide env GH_TOKEN: python3 backend/scripts/factory_batch.py ... --decide-child N
-        # outputs run=true only when N is the next planned action (start/resume)
+      - checkout default branch; set up python; prepare epic branch locally (no push)
+      - decide env GH_TOKEN: factory_batch.py --decide-child N (outputs run)
       - setup uv/node/deps/CLIs/CodeGraph/warmup/sign-in   # all if: steps.decide.outputs.run == 'true'
-      - run factory child env GH_TOKEN + FACTORY_GIT_TOKEN + OPENCODE_API_KEY:
-        python3 backend/scripts/factory_batch.py ... --child N
-      - upload /tmp/factory/children/N/attempts artifact (always, only if run)
+      - run factory child env GH_TOKEN (read) + FACTORY_GIT_TOKEN (read) + OPENCODE_API_KEY:
+        factory_batch.py --child-agent N (writes child result.json + local commits, no push)
+      - package child artifact (result fallback + child bundle) and upload (always if run)
+  publish:                           # fresh runner, main scripts only, write token
+    needs: agent
+    permissions: { contents: write, issues: write, pull-requests: write, actions: read }
+    steps:
+      - checkout default branch; set up python; download child artifact
+      - run factory_publish.py --kind child: verifies bundle/denylist, re-runs result
+        check, integrates child into epic with Factory-Issue: #N trailer, pushes, deletes
+        child branch, comments; or posts needs-info/failure and pauses the parent
 ```
 
-Guard/prepare/plan/decide/PR/failure steps receive `GH_TOKEN` only where they call `gh`;
-git push/fetch steps use `FACTORY_GIT_TOKEN`; the single loop and `--child` get
-`OPENCODE_API_KEY` from the sign-in step output (`--plan`, `--decide-child` and `--finish`
-never see it). Agent and helper subprocess envs are allowlisted by the orchestrator
-(no GitHub/App/OIDC/git credentials); residual limit: same-user runner introspection needs
-stronger sandboxing and is out of scope.
+Agent jobs never push or comment and have only read permissions plus `id-token: write` for
+agent sign-in. Publish jobs checkout main, run only main scripts, never install/test/build
+branch code, and hold the write token. The model credential stays in the agent job
+(residual limit). The gate inside the agent job is only a repair signal; the authoritative
+check is PR CI (note the `test.yml` `paths` filters).
 
 ## Appendix G. Config, env, CLI reference
 
@@ -1052,7 +1064,7 @@ stronger sandboxing and is out of scope.
 | `FACTORY_REPAIR_TIMEOUT_SECONDS` / `--repair-timeout` | CLI 900; workflow 1200 | Repair rounds |
 | `FACTORY_BATCH_MAX_MINUTES` / `--max-minutes` | `300` | Batch pause cap |
 | Gate timeout | `2400` s | Per gate subprocess |
-| Job timeouts | single `350` min; batch `plan` `15`; matrix child `120`; `finalize` `120` | Single > batch cap + setup + margin |
+| Job timeouts | single agent `340` min (agent step `300`); publish `30`; batch `plan` `15`; matrix child agent `120` (step `105`) + publish `30`; `finalize` `120` | Agent step timeout lower than job so artifact upload runs |
 | `FACTORY_CODEGRAPH_WARMUP` | `0` local, `1` CI | Warmup on the first attempt (single) or in each child job (batch) |
 | `VERIFY_CODEGRAPH_AFFECTED` | `0` default, `1` factory | Add-only union in affected |
 | CodeGraph affected depth | `3` | Tunable; validate on real changes |
@@ -1068,9 +1080,10 @@ stronger sandboxing and is out of scope.
 | Labels | `factory`, `needs-info`, `factory-failed` | Single trigger |
 | Branches | `factory/issue-N`, `factory/epic-N`, `factory/epic-N-issue-M` | Durable state |
 | Agent profile/model | repo-specific | Passed to CLI |
-| Protected paths | repo-specific list | Gate scripts/guard/profile |
-| `factory_loop` CLI | `--issue-number`, `--base-ref`, `--branch`, `--factory-dir`, `--repo-root`, `--max-repairs`, `--resume-needs-info`, `--initial-timeout`, `--repair-timeout` | Single runs |
-| `factory_batch` CLI | `--spec-issue`, `--base-ref`, `--epic-branch`, `--repo-root`, `--factory-dir`, `--max-repairs`, `--max-minutes`, `--initial-timeout`, `--repair-timeout`; modes `--plan`, `--decide-child N`, `--child N`, `--finish` (default: full sequential loop) | Batch runs |
+| Protected paths/denylist | `backend/scripts/factory_policy.py` | Single file on main; publish rejects diffs touching it |
+| `factory_loop` CLI | `--issue-number`, `--base-ref`, `--branch`, `--factory-dir`, `--repo-root`, `--max-repairs`, `--resume-needs-info`, `--no-push`, `--initial-timeout`, `--repair-timeout` | Single runs |
+| `factory_batch` CLI | `--spec-issue`, `--base-ref`, `--epic-branch`, `--repo-root`, `--factory-dir`, `--max-repairs`, `--max-minutes`, `--initial-timeout`, `--repair-timeout`; modes `--plan`, `--decide-child N`, `--child N`, `--child-agent N`, `--finish`, `--finish-gate` (default: full sequential loop) | Batch runs |
+| `factory_publish` CLI | `--kind issue|child|epic`, `--issue-number`, `--spec-issue`, `--base-ref`, `--branch`, `--epic-branch`, `--artifact-dir`, `--repo-root`, `--run-url` | Trusted publish job only |
 | `verify.py` flags | `--mode`, `--base`, `--from`, `--to`, `--component`, `--coverage`, `--failed-nodes(-out)`, `--digest-out`, `--summary-out`, `--log-dir` | Shared gate |
 | `affected_tests.py` flags | `--run`, `--base`, `--files` | Local/agent selection |
 

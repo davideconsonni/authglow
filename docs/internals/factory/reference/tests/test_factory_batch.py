@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
 from typing import ClassVar
@@ -501,6 +502,25 @@ def test_batch_finish_runs_final_gate_when_plan_done(
     closes = (tmp_path / "factory" / "closes-lines.txt").read_text(encoding="utf-8").splitlines()
     assert closes == ["Closes #138", "Closes #147"]
     assert (tmp_path / "factory" / "verification.md").exists()
+
+
+def test_finish_gate_writes_result_without_publish(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    graph = _graph([(147, "closed", ())], root=138)
+    monkeypatch.setattr(batch, "fetch_graph", lambda root, gh: graph)
+    runner = batch.BatchRunner(repo_root=tmp_path, factory_dir=tmp_path / "factory", spec_issue=138)
+    runner.gh = _FakeGh()  # type: ignore[assignment]
+    _stub_git_output(runner)
+    runner._run_final_gate = lambda: (True, "- All checks passed")  # type: ignore[method-assign]
+
+    assert runner.finish_gate() == 0
+
+    result = json.loads((tmp_path / "factory" / "result.json").read_text(encoding="utf-8"))
+    assert result["status"] == "green"
+    assert (tmp_path / "factory" / "verification.md").exists()
+    assert runner.gh.comments == []  # type: ignore[attr-defined]
+    assert runner.gh.label_edits == []  # type: ignore[attr-defined]
 
 
 def _conflict_runner(
