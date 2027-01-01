@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, List, Optional
@@ -141,6 +142,59 @@ def parse_events(events_path: Path) -> tuple[List[str], Optional[str], str]:
     return errors, session_id, summary
 
 
+def parse_usage(events_path: Path) -> Optional[dict[str, Any]]:
+    """Extract tokens/cost from OpenCode ``step_finish`` events when exposed.
+
+    Only values actually present in the event stream are reported; nothing is
+    estimated. Returns ``None`` when OpenCode emitted no usage information.
+    """
+    if not events_path.exists():
+        return None
+    tokens = {
+        "input": 0,
+        "output": 0,
+        "reasoning": 0,
+        "cache_read": 0,
+        "cache_write": 0,
+    }
+    cost: Optional[float] = None
+    reported = False
+    for line in events_path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if not line.strip():
+            continue
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(event, dict):
+            continue
+        part = event.get("part") if isinstance(event.get("part"), dict) else event
+        if not isinstance(part, dict):
+            continue
+        part_type = str(part.get("type") or "")
+        if event.get("type") != "step_finish" and part_type not in ("step-finish", "step_finish"):
+            continue
+        raw_tokens = part.get("tokens")
+        if isinstance(raw_tokens, dict):
+            reported = True
+            cache = raw_tokens.get("cache")
+            cache = cache if isinstance(cache, dict) else {}
+            for key in ("input", "output", "reasoning"):
+                value = raw_tokens.get(key)
+                if isinstance(value, (int, float)):
+                    tokens[key] += int(value)
+            for key, cache_key in (("cache_read", "read"), ("cache_write", "write")):
+                value = cache.get(cache_key)
+                if isinstance(value, (int, float)):
+                    tokens[key] += int(value)
+        if "cost" in part and isinstance(part.get("cost"), (int, float)):
+            reported = True
+            cost = (cost or 0.0) + float(part["cost"])
+    if not reported:
+        return None
+    return {"tokens": tokens, "cost_usd": cost}
+
+
 def _template(name: str) -> str:
     return (PROMPTS_DIR / name).read_text(encoding="utf-8").strip()
 
@@ -161,8 +215,9 @@ def build_prompt(
     codegraph_context: str,
     digest_path: Optional[Path],
     continue_reason: str,
+    codegraph_enabled: bool = True,
 ) -> str:
-    completion = _template("completion.md")
+    completion = _template("completion.md" if codegraph_enabled else "completion_no_codegraph.md")
     common = {
         "issue_number": issue_number,
         "acceptance_file": str(acceptance_file),
@@ -189,7 +244,8 @@ def build_prompt(
             situation = _template("continue_needs_info.md")
         return _render(_template("continue.md"), situation=situation, **common)
     if kind == "conflict":
-        return _render(_template("conflict.md"), **common)
+        template = "conflict.md" if codegraph_enabled else "conflict_no_codegraph.md"
+        return _render(_template(template), **common)
     if kind == "repair":
         digest_hint = (
             f"Read the attached {digest_path} file (failing commands and output)."
@@ -212,6 +268,7 @@ def invoke_agent(
 
     from scripts.factory import git
 
+    started = time.monotonic()
     attempt_dir = loop.attempts_dir / f"{attempt_no:02d}-{kind}"  # type: ignore[attr-defined]
     attempt_dir.mkdir(parents=True, exist_ok=True)
     events_path = attempt_dir / "events.jsonl"
@@ -289,6 +346,17 @@ def invoke_agent(
     if stderr_path.exists() and stderr_path.stat().st_size:
         print(stderr_path.read_text(encoding="utf-8", errors="replace"))
     errors, found_session, summary = parse_events(events_path)
+    loop._agent_seconds += time.monotonic() - started  # type: ignore[attr-defined]
+    usage = parse_usage(events_path)
+    if usage is not None:
+        loop._usage_reported = True  # type: ignore[attr-defined]
+        if loop._tokens is None:  # type: ignore[attr-defined]
+            loop._tokens = dict(usage["tokens"])  # type: ignore[attr-defined]
+        else:
+            for key, value in usage["tokens"].items():
+                loop._tokens[key] = loop._tokens.get(key, 0) + value  # type: ignore[attr-defined]
+        if usage["cost_usd"] is not None:
+            loop._cost_usd = (loop._cost_usd or 0.0) + usage["cost_usd"]  # type: ignore[attr-defined]
     if found_session and loop.session_id is None:  # type: ignore[attr-defined]
         loop.session_id = found_session  # type: ignore[attr-defined]
     if not summary:

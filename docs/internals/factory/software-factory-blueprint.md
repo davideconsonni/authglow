@@ -178,6 +178,24 @@ Git invariants:
 - **State files** live in a per-run directory (e.g. `/tmp/factory`), ephemeral; remote branch
   is durable. See Appendix E.
 
+**Metrics, review, test-diff signals and CodeGraph toggle**
+
+- `result.json` records `status` (outcome), `setup_seconds`, `agent_seconds`, `gate_seconds`,
+  `repairs`, `attempts`, and `tokens`/`cost_usd` only if OpenCode emits usage in
+  `step_finish` events (`part.tokens`/`part.cost`); otherwise those fields are `null` and
+  no values are estimated. `publish` renders these metrics to `GITHUB_STEP_SUMMARY`.
+- The PR body includes a deterministic, non-blocking test-diff report (removed assertion
+  lines, new `skip`/`xfail` markers, deleted test files).
+- Green runs trigger a read-only review job on a fresh runner: the `factory-review` agent
+  (derived from `authglow-review.md`, no edit/shell/question capability) receives the
+  rebuilt issue and the branch diff and writes a Markdown report that `publish` attaches
+  to the PR body.
+- CodeGraph can be disabled by setting repository variable
+  `FACTORY_CODEGRAPH_ENABLED=false`: composite setup skips CodeGraph install/index/MCP
+  preflight, the loop skips context/warmup/sync (and uses no-CodeGraph prompts), the guard
+  plugin becomes a no-op, and the affected-test CodeGraph union returns empty. Keep
+  CodeGraph installed; use the variable to compare runs with and without it first.
+
 **Observability**
 
 - Stream agent stdout JSONL live to Actions log: `[agent] text` lines, `[tool] name: detail`

@@ -18,6 +18,7 @@ class FactoryConfig:
     initial_timeout_seconds: int
     repair_timeout_seconds: int
     gate_timeout_seconds: int
+    review_timeout_seconds: int
     batch_max_minutes: int
     job_timeouts_minutes: dict[str, int]
 
@@ -36,6 +37,7 @@ def load_config(path: Path = CONFIG_PATH) -> FactoryConfig:
         initial_timeout_seconds=int(data["initial_timeout_seconds"]),
         repair_timeout_seconds=int(data["repair_timeout_seconds"]),
         gate_timeout_seconds=int(data["gate_timeout_seconds"]),
+        review_timeout_seconds=int(data.get("review_timeout_seconds", 600)),
         batch_max_minutes=int(data["batch_max_minutes"]),
         job_timeouts_minutes={
             str(key): int(value)

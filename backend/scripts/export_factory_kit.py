@@ -33,10 +33,16 @@ FILES: dict[str, str] = {
     "backend/scripts/factory/gate.py": "scripts/factory/gate.py",
     "backend/scripts/factory/github.py": "scripts/factory/github.py",
     "backend/scripts/factory/batch_plan.py": "scripts/factory/batch_plan.py",
+    "backend/scripts/factory/metrics.py": "scripts/factory/metrics.py",
+    "backend/scripts/factory/test_diff.py": "scripts/factory/test_diff.py",
+    "backend/scripts/factory/review.py": "scripts/factory/review.py",
     "backend/scripts/factory/loop.py": "scripts/factory/loop.py",
     "backend/scripts/factory/batch.py": "scripts/factory/batch.py",
     "backend/scripts/factory/publish.py": "scripts/factory/publish.py",
     "backend/scripts/factory/prompts/completion.md": "scripts/factory/prompts/completion.md",
+    "backend/scripts/factory/prompts/completion_no_codegraph.md": (
+        "scripts/factory/prompts/completion_no_codegraph.md"
+    ),
     "backend/scripts/factory/prompts/implement.md": "scripts/factory/prompts/implement.md",
     "backend/scripts/factory/prompts/continue.md": "scripts/factory/prompts/continue.md",
     "backend/scripts/factory/prompts/continue_needs_info.md": (
@@ -45,7 +51,11 @@ FILES: dict[str, str] = {
     "backend/scripts/factory/prompts/continue_wip.md": "scripts/factory/prompts/continue_wip.md",
     "backend/scripts/factory/prompts/continue_both.md": "scripts/factory/prompts/continue_both.md",
     "backend/scripts/factory/prompts/conflict.md": "scripts/factory/prompts/conflict.md",
+    "backend/scripts/factory/prompts/conflict_no_codegraph.md": (
+        "scripts/factory/prompts/conflict_no_codegraph.md"
+    ),
     "backend/scripts/factory/prompts/repair.md": "scripts/factory/prompts/repair.md",
+    "backend/scripts/factory/prompts/review.md": "scripts/factory/prompts/review.md",
     "backend/scripts/verify.py": "scripts/verify.py",
     "backend/scripts/affected_tests.py": "scripts/affected_tests.py",
     "backend/scripts/factory_result_check.py": "scripts/factory_result_check.py",
@@ -54,6 +64,7 @@ FILES: dict[str, str] = {
     ".github/scripts/check_codegraph_mcp.py": "scripts/check_codegraph_mcp.py",
     "opencode.json": "opencode/opencode.json",
     ".opencode/agents/factory.md": "opencode/agents/factory.md",
+    ".opencode/agents/factory-review.md": "opencode/agents/factory-review.md",
     ".opencode/plugins/codegraph-guard.ts": "opencode/plugins/codegraph-guard.ts",
     "backend/tests/unit/test_factory_batch.py": "tests/test_factory_batch.py",
     "backend/tests/unit/test_factory_loop_flow.py": "tests/test_factory_loop_flow.py",
@@ -61,6 +72,7 @@ FILES: dict[str, str] = {
     "backend/tests/unit/test_factory_result_check.py": "tests/test_factory_result_check.py",
     "backend/tests/unit/test_factory_codegraph.py": "tests/test_factory_codegraph.py",
     "backend/tests/unit/test_factory_publish.py": "tests/test_factory_publish.py",
+    "backend/tests/unit/test_factory_observability.py": "tests/test_factory_observability.py",
     "backend/tests/unit/test_verify_script.py": "tests/test_verify_script.py",
 }
 

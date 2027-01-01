@@ -51,6 +51,7 @@ def _agent_ok(summary: str = "fixed") -> factory_loop.AgentResult:
 
 def test_repair_loop_succeeds_after_one_repair(tmp_path: Path) -> None:
     loop = _loop(tmp_path)
+    (loop.factory_dir / "setup-seconds.txt").write_text("12\n", encoding="utf-8")
     loop.history = []
     loop.attempt_no = 1
     calls: list[str] = []
@@ -76,6 +77,13 @@ def test_repair_loop_succeeds_after_one_repair(tmp_path: Path) -> None:
     assert "Attempt 2 (repair): passed" in verification
     result = json.loads(loop.result_file.read_text(encoding="utf-8"))
     assert result["status"] == "green"
+    assert result["setup_seconds"] == 12.0
+    assert result["repairs"] == 1
+    assert result["attempts"] == 2
+    assert result["tokens"] is None
+    assert result["cost_usd"] is None
+    assert "agent_seconds" in result
+    assert "gate_seconds" in result
 
 
 def test_repair_loop_stops_when_no_progress(tmp_path: Path) -> None:

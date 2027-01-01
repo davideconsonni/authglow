@@ -50,6 +50,7 @@ AGENT_ENV_SAFE = frozenset(
     }
 )
 AGENT_ENV_RUNTIME_AUTH = frozenset({"OPENCODE_API_KEY"})
+AGENT_ENV_FACTORY_FLAGS = frozenset({"FACTORY_CODEGRAPH_ENABLED"})
 _AGENT_ENV_DENIED_PREFIXES = (
     "GH_",
     "GITHUB_",
@@ -76,7 +77,7 @@ def has_wip_trailer(message: str) -> bool:
 
 def _agent_env_name_forbidden(name: str) -> bool:
     upper = name.upper()
-    if upper in AGENT_ENV_RUNTIME_AUTH:
+    if upper in AGENT_ENV_RUNTIME_AUTH or upper in AGENT_ENV_FACTORY_FLAGS:
         return False
     if upper.startswith(_AGENT_ENV_DENIED_PREFIXES):
         return True
@@ -94,7 +95,7 @@ def _extra_env_names(source: dict[str, str]) -> set[str]:
 
 
 def _sanitized_env(source: dict[str, str], *, include_runtime_auth: bool) -> dict[str, str]:
-    allowed = set(AGENT_ENV_SAFE) | _extra_env_names(source)
+    allowed = set(AGENT_ENV_SAFE) | _extra_env_names(source) | AGENT_ENV_FACTORY_FLAGS
     if include_runtime_auth:
         allowed |= AGENT_ENV_RUNTIME_AUTH
     return {name: source[name] for name in sorted(allowed) if name in source}

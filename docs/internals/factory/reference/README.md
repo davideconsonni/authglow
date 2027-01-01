@@ -22,6 +22,9 @@ into your repo and adapt it there.
 | `scripts/factory/agent.py` | `scripts/factory/agent.py` | Agent event parsing, prompt template rendering; prompts in `prompts/*.md`. |
 | `scripts/factory/gate.py` | `scripts/factory/gate.py` | Plan/acceptance result check and adaptive gate invocation. |
 | `scripts/factory/github.py` | `scripts/factory/github.py` | GitHub CLI wrapper, issue graph discovery and trusted issue context (comment filter). |
+| `scripts/factory/metrics.py` | `scripts/factory/metrics.py` | `result.json` metrics (durations, repairs, OpenCode tokens/cost when exposed) and step-summary rendering. |
+| `scripts/factory/test_diff.py` | `scripts/factory/test_diff.py` | Non-blocking deterministic test-diff signals (removed assertions, new skips/xfails, deleted test files). |
+| `scripts/factory/review.py` | `scripts/factory/review.py` | Read-only review job helpers: prepare issue+diff, run review agent, save report. |
 | `scripts/factory/batch_plan.py` | `scripts/factory/batch_plan.py` | Pure dependency graph and next-action planning. |
 | `scripts/factory/batch.py` | `scripts/factory/batch.py` | Batch scheduler and single-issue-as-batch-of-one CLI modes. |
 | `scripts/factory/__init__.py` | `scripts/factory/__init__.py` | Package marker. |
@@ -31,13 +34,16 @@ into your repo and adapt it there.
 | `scripts/factory/publish.py` | `scripts/factory/publish.py` | Trusted publish step (untrusted artifact handling, issue rebuild, result check, push/PR/questions/failure); adapt `backend/scripts/factory_result_check.py` path, labels and wording. |
 | `scripts/factory/prompts/*.md` | `scripts/factory/prompts/` | Prompt templates; adapt repo docs/skills references. |
 | `scripts/factory/prompts/completion.md` | `scripts/factory/prompts/completion.md` | Shared unattended-agent and CodeGraph constraints. |
+| `scripts/factory/prompts/completion_no_codegraph.md` | `scripts/factory/prompts/completion_no_codegraph.md` | Completion prompt when CodeGraph is disabled by variable. |
 | `scripts/factory/prompts/implement.md` | `scripts/factory/prompts/implement.md` | Fresh implementation prompt. |
 | `scripts/factory/prompts/continue.md` | `scripts/factory/prompts/continue.md` | Resume prompt wrapper (needs-info or interrupted WIP). |
 | `scripts/factory/prompts/continue_needs_info.md` | `scripts/factory/prompts/continue_needs_info.md` | Resume after needs-info answers. |
 | `scripts/factory/prompts/continue_wip.md` | `scripts/factory/prompts/continue_wip.md` | Resume interrupted WIP attempt. |
 | `scripts/factory/prompts/continue_both.md` | `scripts/factory/prompts/continue_both.md` | Resume with both needs-info answers and WIP. |
 | `scripts/factory/prompts/conflict.md` | `scripts/factory/prompts/conflict.md` | Merge conflict resolution prompt. |
+| `scripts/factory/prompts/conflict_no_codegraph.md` | `scripts/factory/prompts/conflict_no_codegraph.md` | Conflict prompt when CodeGraph is disabled. |
 | `scripts/factory/prompts/repair.md` | `scripts/factory/prompts/repair.md` | Gate failure repair prompt. |
+| `scripts/factory/prompts/review.md` | `scripts/factory/prompts/review.md` | Read-only review prompt. |
 | `scripts/factory/errors.py` | `scripts/factory/errors.py` | Domain errors (`LoopError`, `BatchError`, `PublishError`). |
 | `scripts/verify.py` | `scripts/verify.py` | The whole gate: lane commands (`full`/`affected`/`delta`), components, services/env vars, parsers for your test runner, migrations dry-run, docs check. |
 | `scripts/affected_tests.py` | `scripts/affected_tests.py` | Mapping rules (imports/names), FULL triggers, targeted allowlist, CodeGraph union (opt-in via env). |
@@ -47,11 +53,13 @@ into your repo and adapt it there.
 | `scripts/check_codegraph_mcp.py` | `.github/scripts/check_codegraph_mcp.py` | Expected MCP server config and tool names. |
 | `opencode/opencode.json` | `opencode.json` | CodeGraph MCP command/version and tool names. |
 | `opencode/agents/factory.md` | `.opencode/agents/factory.md` | Skills and docs it references (AuthGlow `.claude/skills/...`, `AGENTS.md`, `TESTING.md`, `docs/agents/...`); agent permissions; repo conventions. |
+| `opencode/agents/factory-review.md` | `.opencode/agents/factory-review.md` | Read-only unattended review profile derived from `authglow-review.md`; no shell/edit tools. |
 | `opencode/plugins/codegraph-guard.ts` | `.opencode/plugins/codegraph-guard.ts` | Code-path prefixes, blocked extensions, exact CodeGraph tool names. |
 | `tests/test_factory_batch.py` | your test suite | Imports (`from scripts.factory import ...`), branch names, prompt text assertions. |
 | `tests/test_factory_loop_flow.py` | your test suite | Imports and fixture layout. |
 | `tests/test_factory_credentials.py` | your test suite | `WORKFLOW`/`CHILD_WORKFLOW` paths, env var names (`AUTHGLOW_TEST_DATABASE_URL`), workflow assertions (step names, job names). |
 | `tests/test_factory_publish.py` | your test suite | Bundle/ref/denylist rejection and status dispatch tests for the publish job. |
+| `tests/test_factory_observability.py` | your test suite | Metrics/usage, test-diff signals, review helper and CodeGraph toggle tests. |
 | `tests/test_factory_result_check.py` | your test suite | Issue template/acceptance rules asserted. |
 | `tests/test_factory_codegraph.py` | your test suite | Config paths and tool names. |
 | `tests/test_verify_script.py` | your test suite | Gate flags, workflow/agent prompt assertions. |

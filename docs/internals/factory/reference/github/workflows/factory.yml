@@ -253,6 +253,7 @@ jobs:
       BASE_REF: ${{ github.event.repository.default_branch }}
       BRANCH: ${{ needs.guard.outputs.branch }}
       PYTHONPATH: ${{ github.workspace }}/backend
+      FACTORY_CODEGRAPH_ENABLED: ${{ vars.FACTORY_CODEGRAPH_ENABLED || 'true' }}
       AUTHGLOW_TEST_DATABASE_URL: postgresql://postgres@localhost:5432/authglow_test
       FACTORY_CODEGRAPH_WARMUP: "1"
       FACTORY_AGENT_ENV_ALLOWLIST: AUTHGLOW_TEST_DATABASE_URL
@@ -307,10 +308,25 @@ jobs:
             fi
           fi
 
+      - name: Start setup timer
+        shell: bash
+        run: |
+          mkdir -p /tmp/factory
+          date +%s > /tmp/factory/setup-start
+
       - name: Factory setup
         uses: ./.github/actions/factory-setup
         with:
           install_agent: "false"
+          enable_codegraph: ${{ vars.FACTORY_CODEGRAPH_ENABLED != 'false' }}
+
+      - name: Record setup duration
+        shell: bash
+        run: |
+          mkdir -p /tmp/factory
+          end=$(date +%s)
+          start=$(cat /tmp/factory/setup-start 2>/dev/null || echo "$end")
+          echo $((end - start)) > /tmp/factory/setup-seconds.txt
 
       - name: Run batch finish gate
         id: finish
@@ -337,9 +353,98 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  review:
+    name: Batch review (read-only)
+    needs: [guard, plan, child, finalize]
+    if: |
+      always() && !cancelled() &&
+      needs.guard.outputs.skip != 'true' &&
+      needs.guard.outputs.mode == 'batch' &&
+      needs.plan.result == 'success' &&
+      needs.plan.outputs.blocked != 'true' &&
+      needs.finalize.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: read
+      id-token: write
+      actions: read
+    env:
+      ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
+      BASE_REF: ${{ github.event.repository.default_branch }}
+      BRANCH: ${{ needs.guard.outputs.branch }}
+      PYTHONPATH: ${{ github.workspace }}/backend
+      FACTORY_CODEGRAPH_ENABLED: ${{ vars.FACTORY_CODEGRAPH_ENABLED || 'true' }}
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Factory setup
+        uses: ./.github/actions/factory-setup
+        with:
+          install_agent: "true"
+          enable_codegraph: ${{ vars.FACTORY_CODEGRAPH_ENABLED != 'false' }}
+
+      - name: Prepare review input
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FACTORY_GIT_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -m scripts.factory.review prepare \
+            --kind epic \
+            --repo-root "$GITHUB_WORKSPACE" \
+            --artifact-dir /tmp/factory \
+            --base-ref "$BASE_REF" \
+            --branch "$BRANCH" \
+            --issue-number "$ISSUE_NUMBER" \
+            --out-dir /tmp/review
+
+      - name: Sign in to OpenCode
+        id: opencode_auth
+        env:
+          AUDIENCE: https://opencode.ai/console
+        run: |
+          oidc=$(curl -sSf --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -r .value)
+          # Public OpenCode CLI client id (from the provider's CLI docs).
+          client_id="<opencode-cli-client-id>"
+          token=$(curl -sSf https://opencode.ai/console/auth/oauth/token \
+            -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+            -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
+            -d client_id="$client_id" \
+            -d subject_token="$oidc" | jq -r .access_token)
+          echo "::add-mask::$token"
+          echo "token=$token" >> "$GITHUB_OUTPUT"
+
+      - name: Run review agent
+        shell: bash
+        env:
+          OPENCODE_API_KEY: ${{ steps.opencode_auth.outputs.token }}
+        run: |
+          set -euo pipefail
+          python3 -m scripts.factory.review run \
+            --repo-root "$GITHUB_WORKSPACE" \
+            --out-dir /tmp/review
+
+      - name: Upload review report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-epic-review-artifact-${{ github.run_id }}
+          path: /tmp/review/review.md
+          if-no-files-found: ignore
+          retention-days: 7
+
   finalize_publish:
     name: Publish batch pull request
-    needs: [guard, plan, child, finalize]
+    needs: [guard, plan, child, finalize, review]
     if: |
       always() && !cancelled() &&
       needs.guard.outputs.skip != 'true' &&
@@ -391,6 +496,13 @@ jobs:
           name: factory-epic-artifact-${{ github.run_id }}
           path: /tmp/factory
 
+      - name: Download review report
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: factory-epic-review-artifact-${{ github.run_id }}
+          path: /tmp/review
+
       - name: Publish batch result
         shell: bash
         env:
@@ -408,5 +520,6 @@ jobs:
             --branch "$BRANCH" \
             --epic-branch "$BRANCH" \
             --artifact-dir /tmp/factory \
+            --review-file /tmp/review/review.md \
             --repo-root "$GITHUB_WORKSPACE" \
             --run-url "$RUN_URL"

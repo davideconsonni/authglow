@@ -595,7 +595,7 @@ def test_workflow_batch_is_plan_then_sequential_matrix_then_finalize() -> None:
     assert "actions/upload-artifact@v4" in finalize
 
     finalize_publish = _job_block("finalize_publish")
-    assert "needs: [guard, plan, child, finalize]" in finalize_publish
+    assert "needs: [guard, plan, child, finalize, review]" in finalize_publish
     assert "scripts.factory.publish" in finalize_publish
     assert "--kind epic" in finalize_publish
 
@@ -608,6 +608,41 @@ def test_workflow_batch_is_plan_then_sequential_matrix_then_finalize() -> None:
     assert "actions/upload-artifact@v4" in child_workflow
     assert "actions/download-artifact@v4" in child_workflow
     assert "Prepare factory" not in child_workflow
+
+
+def test_review_jobs_are_read_only_and_reports_attached() -> None:
+    for workflow in (WORKFLOW, CHILD_WORKFLOW):
+        review_job = _job_block("review", workflow)
+        assert "contents: read" in review_job
+        assert "issues: read" in review_job
+        for forbidden in ("contents: write", "issues: write", "pull-requests: write"):
+            assert forbidden not in review_job
+        assert "factory-review.md" not in review_job
+    child_publish = _step_block("Publish result", CHILD_WORKFLOW)
+    assert "--review-file /tmp/review/review.md" in child_publish
+    assert "factory-review-artifact" in CHILD_WORKFLOW.read_text(encoding="utf-8")
+    assert "factory-epic-review-artifact" in WORKFLOW.read_text(encoding="utf-8")
+
+
+def test_codegraph_is_toggleable_with_repository_variable() -> None:
+    child = CHILD_WORKFLOW.read_text(encoding="utf-8")
+    main = WORKFLOW.read_text(encoding="utf-8")
+    assert "vars.FACTORY_CODEGRAPH_ENABLED" in child
+    assert "vars.FACTORY_CODEGRAPH_ENABLED" in main
+    action = (REPO_ROOT / ".github" / "actions" / "factory-setup" / "action.yml").read_text(
+        encoding="utf-8"
+    )
+    assert "enable_codegraph" in action
+    assert "inputs.enable_codegraph == 'true'" in action
+
+
+def test_workflows_record_setup_duration() -> None:
+    child = CHILD_WORKFLOW.read_text(encoding="utf-8")
+    main = WORKFLOW.read_text(encoding="utf-8")
+    assert "setup-seconds.txt" in child
+    assert "setup-seconds.txt" in main
+    assert "Start setup timer" in child
+    assert "Record setup duration" in child
 
 
 def test_setup_is_shared_in_composite_action() -> None:

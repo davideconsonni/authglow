@@ -26,9 +26,15 @@ export function isForbiddenShellRead(command: string): boolean {
   return false
 }
 
+function codegraphEnabled(): boolean {
+  const raw = String(process.env.FACTORY_CODEGRAPH_ENABLED ?? "true").trim().toLowerCase()
+  return !["0", "false", "no", "off"].includes(raw)
+}
+
 export default Plugin.define({
   id: "factory-codegraph-guard",
   async setup(ctx) {
+    if (!codegraphEnabled()) return
     await ctx.session.hook("context", (event) => {
       delete event.tools.read
       delete event.tools.glob

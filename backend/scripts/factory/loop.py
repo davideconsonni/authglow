@@ -21,12 +21,13 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import List, Optional, Sequence, Union
 
 from scripts.factory import agent as agent_mod
 from scripts.factory import gate as gate_mod
-from scripts.factory import git
+from scripts.factory import git, metrics
 from scripts.factory.agent import (  # noqa: F401
     AgentResult,
     _short,
@@ -91,11 +92,14 @@ class FactoryLoop:
         self.session_id: Optional[str] = None
         self.attempt_no = 0
         self.history: List[str] = []
+        self.codegraph_enabled = os.environ.get(
+            "FACTORY_CODEGRAPH_ENABLED", "true"
+        ).strip().lower() not in {"0", "false", "no", "off"}
         self.codegraph_warmup_enabled = (
             codegraph_warmup
             if codegraph_warmup is not None
             else os.environ.get("FACTORY_CODEGRAPH_WARMUP", "0") == "1"
-        )
+        ) and self.codegraph_enabled
         self._warmup_done = False
         self.codegraph_context = ""
         self.issue_file = self.factory_dir / "issue.md"
@@ -111,6 +115,12 @@ class FactoryLoop:
         self.push_enabled = push_enabled
         self._wip_saved = False
         self.result_file = self.factory_dir / "result.json"
+        self._agent_seconds = 0.0
+        self._gate_seconds = 0.0
+        self._repairs = 0
+        self._tokens: Optional[dict[str, int]] = None
+        self._cost_usd: Optional[float] = None
+        self._usage_reported = False
 
     # ------------------------------------------------------------------ git
 
@@ -133,13 +143,16 @@ class FactoryLoop:
         return git.head_is_wip(self)
 
     def _load_codegraph_context(self) -> None:
-        agent_mod.load_codegraph_context(self)
+        if self.codegraph_enabled:
+            agent_mod.load_codegraph_context(self)
 
     def _warmup_codegraph(self) -> None:
-        agent_mod.warmup_codegraph(self)
+        if self.codegraph_enabled:
+            agent_mod.warmup_codegraph(self)
 
     def _sync_codegraph(self) -> None:
-        agent_mod.sync_codegraph(self)
+        if self.codegraph_enabled:
+            agent_mod.sync_codegraph(self)
 
     def _protected_changes(self) -> List[str]:
         return git.protected_changes(self._git, self.base_ref)
@@ -216,6 +229,7 @@ class FactoryLoop:
             codegraph_context=self.codegraph_context,
             digest_path=digest_path,
             continue_reason=self._continue_reason,
+            codegraph_enabled=self.codegraph_enabled,
         )
 
     def _invoke_agent(
@@ -241,23 +255,34 @@ class FactoryLoop:
         delta_from: Optional[str],
         previous_failed_nodes: Optional[Path],
     ) -> GateOutcome:
-        return gate_mod.evaluate_gates(
-            self,
-            attempt_no,
-            delta_from=delta_from,
-            previous_failed_nodes=previous_failed_nodes,
-        )
+        started = time.monotonic()
+        try:
+            return gate_mod.evaluate_gates(
+                self,
+                attempt_no,
+                delta_from=delta_from,
+                previous_failed_nodes=previous_failed_nodes,
+            )
+        finally:
+            self._gate_seconds += time.monotonic() - started
 
     # ----------------------------------------------------------- lifecycle
 
     def _write_result(self, status: str, message: str = "") -> None:
         self.factory_dir.mkdir(parents=True, exist_ok=True)
-        payload = {
-            "status": status,
-            "issue": self.issue_number,
-            "branch": self.branch,
-            "message": message[:2000],
-        }
+        payload = metrics.build_result(
+            status=status,
+            issue=self.issue_number,
+            branch=self.branch,
+            message=message,
+            setup_seconds=metrics.read_setup_seconds(self.factory_dir),
+            agent_seconds=self._agent_seconds,
+            gate_seconds=self._gate_seconds,
+            repairs=self._repairs,
+            attempts=self.attempt_no,
+            tokens=self._tokens,
+            cost_usd=self._cost_usd,
+        )
         self.result_file.write_text(
             json.dumps(payload, ensure_ascii=False) + "\n", encoding="utf-8"
         )
@@ -351,6 +376,7 @@ class FactoryLoop:
         while repairs_left > 0:
             repairs_left -= 1
             self.attempt_no += 1
+            self._repairs += 1
             prev_head = self._head()
             acceptance_before = (
                 self.acceptance_file.read_bytes() if self.acceptance_file.exists() else b""
