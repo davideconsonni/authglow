@@ -27,7 +27,12 @@ from authglow.api.oauth_errors import (
 from authglow.core.config import get_settings
 from authglow.core.json_types import JsonDict
 from authglow.models.oauth_client import OAuth2Client
+from authglow.services.cimd import CIMDResolutionError
 from authglow.services.client_jwt_auth import verify_client_assertion
+from authglow.services.oauth.client_resolver import (
+    cimd_error_to_oauth,
+    resolve_protocol_client,
+)
 from authglow.services.oauth2 import OAuth2Service
 from authglow.services.oauth_client import first_party_oauth_client
 
@@ -195,11 +200,21 @@ async def authenticate_client(
             status_code=400,
         )
 
+    settings = get_settings()
+
     if has_assertion:
         if not resolved_client_id:
             # JWT-Bearer needs a registered client to find the key.
             raise OAuth2Error(INVALID_REQUEST, "Missing client_id", status_code=400)
-        client = await oauth2_service.client_storage.get_client(resolved_client_id)
+        try:
+            resolved = await resolve_protocol_client(
+                settings,
+                resolved_client_id,
+                storage=oauth2_service.client_storage,
+            )
+        except CIMDResolutionError as exc:
+            raise cimd_error_to_oauth(exc) from exc
+        client = resolved.client if resolved is not None else None
         if not client or not client.is_active:
             raise OAuth2Error(
                 INVALID_CLIENT,
@@ -218,8 +233,10 @@ async def authenticate_client(
             client_assertion_type=client_assertion_type,
             client_assertion=client_assertion,
         )
-        # Update last_used asynchronously — same as legacy path.
-        await oauth2_service.client_storage.update_last_used(client.client_id)
+        # Update last_used asynchronously — same as legacy path (never for
+        # ephemeral CIMD clients, which are not persisted).
+        if resolved is None or resolved.source != "cimd":
+            await oauth2_service.client_storage.update_last_used(client.client_id)
         return client
 
     # Secret-based path. We need to know whether the client is
@@ -229,9 +246,16 @@ async def authenticate_client(
     # ``is_confidential=False`` do not need a secret.
     if not resolved_client_id:
         return None
-    client = await oauth2_service.client_storage.get_client(resolved_client_id)
-    settings = get_settings()
-    is_fallback = False
+    try:
+        resolved = await resolve_protocol_client(
+            settings,
+            resolved_client_id,
+            storage=oauth2_service.client_storage,
+        )
+    except CIMDResolutionError as exc:
+        raise cimd_error_to_oauth(exc) from exc
+    client = resolved.client if resolved is not None else None
+    is_fallback = resolved is not None and resolved.source == "first_party"
     if client is None and resolved_client_id == settings.oauth2_client_id:
         client = first_party_oauth_client(settings)
         is_fallback = True

@@ -23,8 +23,13 @@ from authglow.models.audit_events import AuditEventType
 from authglow.models.audit_metadata import ConsentMetadata
 from authglow.models.user import User
 from authglow.services.audit import AuditService
+from authglow.services.cimd import CIMDResolutionError
 from authglow.services.dpop import extract_dpop_proof
 from authglow.services.oauth.authorize_flow import build_consent_payload
+from authglow.services.oauth.client_resolver import (
+    cimd_error_to_oauth,
+    resolve_protocol_client,
+)
 from authglow.services.oauth.resource_binding import (
     INVALID_TARGET,
     BoundResourceDecision,
@@ -112,9 +117,17 @@ async def get_authorize_info(
     client_storage: OAuth2ClientStorage = Depends(get_client_storage),
 ) -> dict:
     """Return public client info for the OAuth authorize page."""
-    client = await client_storage.get_client(client_id)
-    if client is None and client_id == get_settings().oauth2_client_id:
-        client = _first_party_oauth_client(get_settings())
+    settings = _runtime_settings()
+    try:
+        resolved = await resolve_protocol_client(
+            settings,
+            client_id,
+            storage=client_storage,
+            first_party_builder=_first_party_oauth_client,
+        )
+    except CIMDResolutionError as exc:
+        raise cimd_error_to_oauth(exc) from exc
+    client = resolved.client if resolved is not None else None
     if not client or not client.is_active:
         raise HTTPException(status_code=400, detail="Invalid client_id")
 
@@ -164,7 +177,13 @@ async def check_consent_auto(
     if bound:
         if not getattr(user, "is_active", True):
             raise HTTPException(status_code=400, detail="Inactive user")
-        client = await client_storage.get_client(session["client_id"])
+        try:
+            resolved_client = await resolve_protocol_client(
+                _runtime_settings(), session["client_id"], storage=client_storage
+            )
+        except CIMDResolutionError as exc:
+            raise cimd_error_to_oauth(exc) from exc
+        client = resolved_client.client if resolved_client is not None else None
 
     decision = await _validate_bound_consent_transaction(
         session=session,
@@ -241,7 +260,13 @@ async def check_consent_auto(
         }
         return payload
 
-    client = await client_storage.get_client(session["client_id"])
+    try:
+        resolved_client = await resolve_protocol_client(
+            _runtime_settings(), session["client_id"], storage=client_storage
+        )
+    except CIMDResolutionError as exc:
+        raise cimd_error_to_oauth(exc) from exc
+    client = resolved_client.client if resolved_client is not None else None
     request_scopes = [
         {"name": s, "description": SCOPE_DESCRIPTIONS.get(s, f"Access to {s}")}
         for s in requested_scopes
@@ -294,7 +319,15 @@ async def process_consent(
         user = await user_storage.get_user(session["user_id"])
         if not user or not getattr(user, "is_active", False):
             raise HTTPException(status_code=400, detail="Inactive user")
-        client = await oauth2_service.client_storage.get_client(session["client_id"])
+        try:
+            resolved_client = await resolve_protocol_client(
+                _runtime_settings(),
+                session["client_id"],
+                storage=oauth2_service.client_storage,
+            )
+        except CIMDResolutionError as exc:
+            raise cimd_error_to_oauth(exc) from exc
+        client = resolved_client.client if resolved_client is not None else None
 
     decision = await _validate_bound_consent_transaction(
         session=session,
@@ -439,7 +472,14 @@ async def list_my_consents(
     client_storage = OAuth2ClientStorage()
     items: List[JsonDict] = []
     for consent in consents:
-        client = await client_storage.get_client(consent.client_id)
+        client = None
+        try:
+            resolved_client = await resolve_protocol_client(
+                settings, consent.client_id, storage=client_storage
+            )
+            client = resolved_client.client if resolved_client is not None else None
+        except CIMDResolutionError:
+            client = None
         client_name = client.client_name if client else consent.client_id
         items.append(await build_consent_view(settings, consent, client_name=client_name))
     return items

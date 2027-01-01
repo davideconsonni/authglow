@@ -445,10 +445,18 @@ async def federated_consent_check(
         extract_bound_binding,
         reject_bound_dpop,
     )
+    from authglow.services.cimd import CIMDResolutionError
+    from authglow.services.oauth.client_resolver import resolve_protocol_client
     from authglow.services.oauth_client import OAuth2ClientStorage
 
     client_storage = OAuth2ClientStorage()
-    client = await client_storage.get_client(session["client_id"])
+    try:
+        resolved_client = await resolve_protocol_client(
+            _runtime_settings(), session["client_id"], storage=client_storage
+        )
+    except CIMDResolutionError:
+        resolved_client = None
+    client = resolved_client.client if resolved_client is not None else None
     if not client or not client.is_active:
         await session_service.delete_consent_session(session_token)
         return {"consent_required": False}

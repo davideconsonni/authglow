@@ -585,35 +585,22 @@ async def userinfo(
 
 
 async def _is_valid_oidc_audience(aud: str, settings: Settings) -> bool:
-    """Whether *aud* resolves to a valid OIDC client for UserInfo."""
-    if aud == getattr(settings, "oauth2_client_id", None):
-        return True
-    from authglow.services.resource_uri_namespace import ResourceUriNamespace
+    """Whether *aud* resolves to a valid OIDC client for UserInfo.
 
-    namespace = ResourceUriNamespace(settings=settings)
+    Single resolver precedence: persisted client -> first-party client ->
+    CIMD (only when enabled) -> unknown. Reserved URI/namespace collisions
+    are rejected before any branch (including before any CIMD fetch).
+    """
+    from authglow.services.cimd import CIMDResolutionError
+    from authglow.services.oauth.client_resolver import resolve_protocol_client
+
     try:
-        if await namespace.is_reserved_resource_uri(aud):
-            return False
-    except Exception:
+        resolved = await resolve_protocol_client(settings, aud)
+    except CIMDResolutionError:
         return False
-
-    from authglow.services.oauth_client import OAuth2ClientStorage
-
-    client = await OAuth2ClientStorage(settings=settings).get_client(aud)
-    if client is not None and getattr(client, "is_active", False):
-        return True
-
-    if getattr(settings, "cimd_enabled", False):
-        from authglow.services import cimd as cimd_module
-
-        resolver = cimd_module.get_cimd_resolver(settings)
-        try:
-            document = await resolver.resolve_client(aud)
-        except Exception:
-            document = None
-        if isinstance(document, dict):
-            return True
-    return False
+    if resolved is None:
+        return False
+    return bool(getattr(resolved.client, "is_active", False))
 
 
 async def _revoke_session_tokens(

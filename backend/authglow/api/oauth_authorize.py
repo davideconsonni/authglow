@@ -9,7 +9,7 @@ keeps ``auth.router`` the public aggregator used by the tests and by
 from typing import Annotated, FrozenSet, List, Optional, Tuple, Union
 
 from fastapi import Depends, Form, HTTPException, Request, Response, status
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 
 from authglow.api.dependencies import get_refresh_token_service, get_settings_dep
 from authglow.api.oauth_authorize_request import (
@@ -151,6 +151,16 @@ async def authorize_post(
             return {"redirect_url": redirect.headers["location"]}
         return redirect
     except AuthorizeHttpError as exc:
+        if exc.error:
+            headers = {"Cache-Control": "no-store"} if exc.status_code == 503 else None
+            return JSONResponse(
+                status_code=exc.status_code,
+                content={
+                    "error": exc.error,
+                    "error_description": exc.error_description,
+                },
+                headers=headers,
+            )
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
     user, session_acr, session_amr = await _session_user(

@@ -37,6 +37,7 @@ from authglow.services.rate_limit_config import (
 from authglow.services.settings_override import (
     InvalidSettingUpdateError,
     SettingsOverrideService,
+    _scalar_type_name,
     pristine_value,
 )
 
@@ -312,6 +313,72 @@ _FIELD_META: Dict[str, JsonDict] = {
     "dcr_max_request_bytes": {
         "category": "oauth2",
         "label": "DCR maximum request size (bytes)",
+        "restart_required": False,
+    },
+    # Client ID Metadata Documents (CIMD) — opt-in, defaults per spec §3.10.
+    "cimd_enabled": {
+        "category": "oauth2",
+        "label": "Enable Client ID Metadata Documents (CIMD)",
+        "restart_required": False,
+    },
+    "cimd_mode": {
+        "category": "oauth2",
+        "label": "CIMD host policy mode (allowlist/open)",
+        "restart_required": False,
+    },
+    "cimd_allowed_hosts": {
+        "category": "oauth2",
+        "label": "CIMD allowed metadata hosts (list)",
+        "restart_required": False,
+    },
+    "cimd_allow_loopback": {
+        "category": "oauth2",
+        "label": "CIMD allow loopback (dev only)",
+        "restart_required": False,
+    },
+    "cimd_connect_timeout_seconds": {
+        "category": "oauth2",
+        "label": "CIMD connect/TLS timeout (seconds)",
+        "restart_required": False,
+    },
+    "cimd_total_timeout_seconds": {
+        "category": "oauth2",
+        "label": "CIMD total fetch timeout (seconds)",
+        "restart_required": False,
+    },
+    "cimd_max_response_bytes": {
+        "category": "oauth2",
+        "label": "CIMD maximum response size (bytes)",
+        "restart_required": False,
+    },
+    "cimd_cache_default_ttl": {
+        "category": "oauth2",
+        "label": "CIMD cache default TTL (seconds)",
+        "restart_required": False,
+    },
+    "cimd_cache_min_ttl": {
+        "category": "oauth2",
+        "label": "CIMD cache minimum TTL (seconds)",
+        "restart_required": False,
+    },
+    "cimd_cache_max_ttl": {
+        "category": "oauth2",
+        "label": "CIMD cache maximum TTL (seconds)",
+        "restart_required": False,
+    },
+    "cimd_cache_stale_if_error_seconds": {
+        "category": "oauth2",
+        "label": "CIMD stale-if-error grace (seconds)",
+        "restart_required": False,
+    },
+    "cimd_default_allowed_scopes": {
+        "category": "oauth2",
+        "label": "CIMD default allowed scopes (when document omits scope)",
+        "restart_required": False,
+    },
+    "cimd_protected_identifiers": {
+        "category": "oauth2",
+        "label": "CIMD protected client identifiers (list)",
         "restart_required": False,
     },
     "issuer": {"category": "oauth2", "label": "OIDC Issuer URL", "restart_required": True},
@@ -715,22 +782,8 @@ _EXCLUDED_FIELDS = frozenset(
         "frontend_dist_dir",
         # Connection URLs may embed DB credentials; env-only, restart required.
         "database_url",
-        # Resource Server / CIMD namespace controls: env-only deployment
-        # settings (not runtime-editable from the admin UI).
+        # Resource Server namespace control: env-only deployment setting.
         "resource_server_allow_loopback_http",
-        "cimd_protected_identifiers",
-        "cimd_enabled",
-        "cimd_mode",
-        "cimd_allowed_hosts",
-        "cimd_allow_loopback",
-        "cimd_connect_timeout_seconds",
-        "cimd_total_timeout_seconds",
-        "cimd_max_response_bytes",
-        "cimd_cache_default_ttl",
-        "cimd_cache_min_ttl",
-        "cimd_cache_max_ttl",
-        "cimd_cache_stale_if_error_seconds",
-        "cimd_default_allowed_scopes",
     }
 )
 
@@ -761,7 +814,7 @@ def _get_settings_fields(
                 "label": meta["label"],
                 "category": meta["category"],
                 "restart_required": meta["restart_required"],
-                "editable": True,
+                "editable": _scalar_type_name(raw_value) != "other",
                 "overridden": overridden,
                 "env_value": pristine_value(field_name, raw_value),
             }
