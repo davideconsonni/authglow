@@ -243,6 +243,14 @@ def build_plan(
             if mode == "full":
                 checks.append(
                     Check(
+                        name="frontend-build",
+                        label="Frontend production build",
+                        cmd=[_npm_bin(), "run", "build"],
+                        cwd=REPO_ROOT / "frontend",
+                    )
+                )
+                checks.append(
+                    Check(
                         name="frontend-tests",
                         label="Frontend Vitest tests (full suite)",
                         cmd=_frontend_test_cmd(coverage),
