@@ -178,18 +178,17 @@ def test_factory_prompts_forbid_full_suite_and_confirmation(tmp_path: Path) -> N
     assert "do not ask for confirmation" in implement
     assert "never run the full repository suite" in implement
     assert "verify.py --mode affected" not in implement
-    assert "Use CodeGraph first" in implement
-    assert 'tools["codegraph"].codegraph_explore' in implement
-    assert "Never call bare" in implement
+    assert "CodeGraph is mandatory" in implement
+    assert "codegraph_codegraph_explore" in implement
+    assert "codegraph_codegraph_node" in implement
     repair = loop._prompt_for("repair", tmp_path / "verify-failure.md")
     assert "Do not delete or weaken" in repair
     assert "not the full suite" in repair
-    assert "Use CodeGraph first" in repair
-    assert 'tools["codegraph"].codegraph_explore' in repair
+    assert "codegraph_codegraph_explore" in repair
     conflict = loop._prompt_for("conflict", None)
     assert "Resolve all conflicts" in conflict
     assert "Do not modify the gate scripts" in conflict
-    assert 'tools["codegraph"].codegraph_explore' in conflict
+    assert "codegraph_codegraph_explore" in conflict
 
 
 def test_format_event_for_log_renders_agent_and_tool_lines() -> None:
