@@ -74,6 +74,9 @@ class OAuth2ClientStorage:
         (use ``generate_client_secret`` to obtain a plaintext
         secret for the API response).
         """
+        from authglow.services.resource_uri_namespace import ResourceUriNamespace
+
+        await ResourceUriNamespace(settings=self.settings).validate_client_id(client.client_id)
         client.client_secret = await hash_password_async(plaintext_secret)
         await self._repository.create(client)
         return client
@@ -99,6 +102,9 @@ class OAuth2ClientStorage:
 
     async def update_client(self, client: OAuth2Client) -> OAuth2Client:
         """Update an existing client (CAS-protected)."""
+        from authglow.services.resource_uri_namespace import ResourceUriNamespace
+
+        await ResourceUriNamespace(settings=self.settings).validate_client_id(client.client_id)
         await self._repository.update(client)
         await oauth_client_cache.delete(client.client_id)
         return client

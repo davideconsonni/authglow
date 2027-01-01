@@ -792,6 +792,9 @@ class ClientRegistrationRequest(BaseModel):
     """
 
     redirect_uris: List[str] = Field(..., min_length=1)
+    # Accepted only so the namespace guard rejects a reserved URI before
+    # persistence; normal DCR continues to use a server-generated ID.
+    client_id: Optional[str] = Field(None, min_length=1, max_length=2048)
     client_name: Optional[str] = Field(None, max_length=100)
     client_uri: Optional[str] = None
     logo_uri: Optional[str] = None
@@ -918,6 +921,20 @@ async def register_oauth_client(
             "to register.",
         )
 
+    if payload.client_id is not None:
+        from authglow.core.config import get_settings
+        from authglow.core.resource_uri import ResourceUriReservedError
+        from authglow.services.resource_uri_namespace import ResourceUriNamespace
+
+        try:
+            await ResourceUriNamespace(settings=get_settings()).validate_client_id(
+                payload.client_id
+            )
+        except ResourceUriReservedError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+            ) from exc
+
     allowed_grant_types = (
         payload.grant_types
         if payload.grant_types is not None
@@ -965,6 +982,9 @@ async def register_oauth_client(
     # can keep the JWK and switch the method later, and clients can
     # experiment. The token endpoint enforces the method/key
     # consistency at first use.
+    dcr_client_kwargs = {}
+    if payload.client_id is not None:
+        dcr_client_kwargs["client_id"] = payload.client_id
     client = OAuth2Client(
         client_name=payload.client_name or "Dynamically Registered Client",
         client_secret=plaintext_secret,
@@ -989,9 +1009,17 @@ async def register_oauth_client(
             if plaintext_jwt_key is not None
             else None
         ),
+        **dcr_client_kwargs,
     )
 
-    await storage.create_client(client, plaintext_secret)
+    try:
+        await storage.create_client(client, plaintext_secret)
+    except Exception as exc:
+        from authglow.core.resource_uri import ResourceUriReservedError
+
+        if isinstance(exc, ResourceUriReservedError):
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        raise
 
     issued_at = int(client.created_at.timestamp())
 
@@ -1186,6 +1214,25 @@ async def update_oauth_client_registration(
     client = await _authenticate_client_for_dcr(request, storage, client_id)
 
     update_dict = update.model_dump(exclude_unset=True)
+    requested_client_id = update_dict.pop("client_id", None)
+    if requested_client_id is not None:
+        from authglow.services.resource_uri_namespace import ResourceUriNamespace
+
+        try:
+            await ResourceUriNamespace(settings=storage.settings).validate_client_id(
+                requested_client_id
+            )
+        except Exception as exc:
+            from authglow.core.resource_uri import ResourceUriReservedError
+
+            if isinstance(exc, ResourceUriReservedError):
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+            raise
+        if requested_client_id != client.client_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="client_id is immutable and cannot be changed on update",
+            )
     for field, value in update_dict.items():
         setattr(client, field, value)
 
@@ -1195,7 +1242,21 @@ async def update_oauth_client_registration(
             detail="token_endpoint_auth_method='private_key_jwt' requires 'public_jwk'.",
         )
 
-    await storage.update_client(client)
+    try:
+        from authglow.core.config import get_settings
+        from authglow.core.resource_uri import ResourceUriReservedError
+        from authglow.services.resource_uri_namespace import ResourceUriNamespace
+
+        await ResourceUriNamespace(settings=get_settings()).validate_client_id(
+            client.client_id
+        )
+        await storage.update_client(client)
+    except Exception as exc:
+        from authglow.core.resource_uri import ResourceUriReservedError
+
+        if isinstance(exc, ResourceUriReservedError):
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        raise
 
     await audit_service.log_event(
         event_type="oauth_client_updated_dcr",

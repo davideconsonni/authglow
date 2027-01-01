@@ -17,6 +17,8 @@ Permissions follow a clean, section-based vocabulary mapped to administrative fu
 | `users.manage` | Users | CRUD, MFA, passwords, suspend/activate, bulk actions, invites |
 | `sessions.manage` | Sessions | Active sessions, Consents, Device Authorizations, Password Resets |
 | `clients.manage` | Clients | OAuth Clients, Claim Policies, Playground, Federation, Webhooks |
+| `resource_servers.read` | Resource Servers | View Resource Server catalog, scopes, grants and lifecycle state |
+| `resource_servers.manage` | Resource Servers | Manage Resource Servers, scopes, client grants and lifecycle |
 | `keys.manage` | Keys | API Keys administration, JWK rotation/revocation |
 | `system.manage` | System | System settings, Dynamic rate limit configuration |
 | `roles.manage` | Roles | RBAC role, permission, and assignment management |

@@ -43,6 +43,9 @@ const AdminUsersPage = lazy(() =>
 const AdminOAuthClientsPage = lazy(() =>
   import('./pages/admin/AdminOAuthClientsPage').then((m) => ({ default: m.AdminOAuthClientsPage })),
 )
+const AdminResourceServersPage = lazy(() =>
+  import('./pages/admin/AdminResourceServersPage').then((m) => ({ default: m.AdminResourceServersPage })),
+)
 const AdminSessionsPage = lazy(() =>
   import('./pages/admin/AdminSessionsPage').then((m) => ({ default: m.AdminSessionsPage })),
 )
@@ -238,6 +241,7 @@ function App() {
             <Route path={ROUTES.ADMIN.DASHBOARD} element={<LazyPage><AdminDashboardPage /></LazyPage>} />
             <Route path={ROUTES.ADMIN.USERS} element={<LazyPage><AdminUsersPage /></LazyPage>} />
             <Route path={ROUTES.ADMIN.OAUTH_CLIENTS} element={<LazyPage><AdminOAuthClientsPage /></LazyPage>} />
+            <Route path={ROUTES.ADMIN.RESOURCE_SERVERS} element={<LazyPage><AdminResourceServersPage /></LazyPage>} />
             <Route path={ROUTES.ADMIN.SESSIONS} element={<LazyPage><AdminSessionsPage /></LazyPage>} />
             <Route path={ROUTES.ADMIN.CONSENTS} element={<LazyPage><AdminConsentsPage /></LazyPage>} />
             <Route path={ROUTES.ADMIN.API_KEYS} element={<LazyPage><AdminApiKeysPage /></LazyPage>} />

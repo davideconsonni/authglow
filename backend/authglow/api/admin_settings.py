@@ -705,6 +705,22 @@ _EXCLUDED_FIELDS = frozenset(
         "frontend_dist_dir",
         # Connection URLs may embed DB credentials; env-only, restart required.
         "database_url",
+        # Resource Server / CIMD namespace controls: env-only deployment
+        # settings (not runtime-editable from the admin UI).
+        "resource_server_allow_loopback_http",
+        "cimd_protected_identifiers",
+        "cimd_enabled",
+        "cimd_mode",
+        "cimd_allowed_hosts",
+        "cimd_allow_loopback",
+        "cimd_connect_timeout_seconds",
+        "cimd_total_timeout_seconds",
+        "cimd_max_response_bytes",
+        "cimd_cache_default_ttl",
+        "cimd_cache_min_ttl",
+        "cimd_cache_max_ttl",
+        "cimd_cache_stale_if_error_seconds",
+        "cimd_default_allowed_scopes",
     }
 )
 

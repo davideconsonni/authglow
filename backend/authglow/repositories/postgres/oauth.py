@@ -55,6 +55,9 @@ class PostgresOAuth2ClientRepository(PostgresRepository, OAuth2ClientRepository)
         return client.model_dump(mode="python")
 
     async def create(self, client: OAuth2Client) -> None:
+        from authglow.services.resource_uri_namespace import ResourceUriNamespace
+
+        await ResourceUriNamespace(settings=self.settings).validate_client_id(client.client_id)
         values = self._values(client)
         values["version"] = 0
         async with session_scope() as session:
@@ -83,6 +86,9 @@ class PostgresOAuth2ClientRepository(PostgresRepository, OAuth2ClientRepository)
         return OAuth2Client(**data)
 
     async def update(self, client: OAuth2Client) -> None:
+        from authglow.services.resource_uri_namespace import ResourceUriNamespace
+
+        await ResourceUriNamespace(settings=self.settings).validate_client_id(client.client_id)
         values = self._values(client)
         values.pop("client_id", None)
         async with session_scope() as session:
@@ -157,12 +163,15 @@ class PostgresOAuth2ConsentRepository(PostgresRepository, OAuth2ConsentRepositor
         values = consent.model_dump(mode="python")
         stmt = pg_insert(oauth2_consents_table).values(**values)
         update_cols = {
-            col: stmt.excluded[col] for col in values if col not in ("user_id", "client_id")
+            col: stmt.excluded[col]
+            for col in values
+            if col not in ("user_id", "client_id", "resource_server_id")
         }
         stmt = stmt.on_conflict_do_update(
             index_elements=[
                 oauth2_consents_table.c.user_id,
                 oauth2_consents_table.c.client_id,
+                oauth2_consents_table.c.resource_server_id,
             ],
             set_=update_cols,
         )
@@ -185,7 +194,22 @@ class PostgresOAuth2ConsentRepository(PostgresRepository, OAuth2ConsentRepositor
         return self._consent_from_row(row) if row is not None else None
 
     async def get_for_user_client(self, user_id: str, client_id: str) -> Optional[OAuth2Consent]:
+        return await self._get_consent(user_id, client_id, None)
+
+    async def get_for_user_client_resource(
+        self, user_id: str, client_id: str, resource_server_id: str
+    ) -> Optional[OAuth2Consent]:
+        return await self._get_consent(user_id, client_id, resource_server_id)
+
+    async def _get_consent(
+        self, user_id: str, client_id: str, resource_server_id: Optional[str]
+    ) -> Optional[OAuth2Consent]:
         now = utcnow()
+        resource_condition = (
+            oauth2_consents_table.c.resource_server_id.is_(None)
+            if resource_server_id is None
+            else oauth2_consents_table.c.resource_server_id == resource_server_id
+        )
         async with session_scope() as session:
             row = (
                 (
@@ -194,6 +218,7 @@ class PostgresOAuth2ConsentRepository(PostgresRepository, OAuth2ConsentRepositor
                             and_(
                                 oauth2_consents_table.c.user_id == user_id,
                                 oauth2_consents_table.c.client_id == client_id,
+                                resource_condition,
                             )
                         )
                     )
@@ -212,16 +237,48 @@ class PostgresOAuth2ConsentRepository(PostgresRepository, OAuth2ConsentRepositor
                         and_(
                             oauth2_consents_table.c.user_id == user_id,
                             oauth2_consents_table.c.client_id == client_id,
+                            resource_condition,
                         )
                     )
                 )
                 return None
             return consent
 
+    async def list_active_for_resource_server(
+        self, resource_server_id: str
+    ) -> List[OAuth2Consent]:
+        now = utcnow()
+        async with session_scope() as session:
+            rows = (
+                (
+                    await session.execute(
+                        select(oauth2_consents_table).where(
+                            and_(
+                                oauth2_consents_table.c.resource_server_id == resource_server_id,
+                                oauth2_consents_table.c.revoked.is_(False),
+                                or_(
+                                    oauth2_consents_table.c.expires_at.is_(None),
+                                    oauth2_consents_table.c.expires_at > now,
+                                ),
+                            )
+                        )
+                    )
+                )
+                .mappings()
+                .all()
+            )
+        return [self._consent_from_row(row) for row in rows]
+
     async def update(self, consent: OAuth2Consent) -> None:
         values = consent.model_dump(mode="python")
         values.pop("user_id", None)
         values.pop("client_id", None)
+        values.pop("resource_server_id", None)
+        resource_condition = (
+            oauth2_consents_table.c.resource_server_id.is_(None)
+            if consent.resource_server_id is None
+            else oauth2_consents_table.c.resource_server_id == consent.resource_server_id
+        )
         async with session_scope() as session:
             await session.execute(
                 update(oauth2_consents_table)
@@ -229,6 +286,7 @@ class PostgresOAuth2ConsentRepository(PostgresRepository, OAuth2ConsentRepositor
                     and_(
                         oauth2_consents_table.c.user_id == consent.user_id,
                         oauth2_consents_table.c.client_id == consent.client_id,
+                        resource_condition,
                     )
                 )
                 .values(**values)

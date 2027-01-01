@@ -6,7 +6,7 @@ import secrets
 import warnings
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal, Optional
+from typing import Any, List, Literal, Optional
 from urllib.parse import urlparse
 
 import structlog
@@ -268,6 +268,26 @@ class Settings(BaseSettings):
     oauth2_first_party_redirect_uri: str = "http://localhost:5173/auth/callback"
     oauth2_reject_unknown_scopes: bool = False
     enforce_pkce: bool = True
+    # Resource Server catalog (MCP authorization, spec §2.6/§13.5).
+    # Loopback http:// Resource URIs are accepted only when this explicit
+    # non-production dev switch is enabled; production always requires https.
+    resource_server_allow_loopback_http: bool = False
+    # Protected client identifiers for CIMD / namespace collision checks
+    # (spec §3.10): client IDs must not equal any of these exact strings.
+    cimd_protected_identifiers: List[str] = Field(default_factory=list)
+    # Client ID Metadata Documents (CIMD) — opt-in, defaults per spec §3.10.
+    cimd_enabled: bool = False
+    cimd_mode: Literal["allowlist", "open"] = "allowlist"
+    cimd_allowed_hosts: List[str] = Field(default_factory=list)
+    cimd_allow_loopback: bool = False
+    cimd_connect_timeout_seconds: float = 3
+    cimd_total_timeout_seconds: float = 5
+    cimd_max_response_bytes: int = 5120
+    cimd_cache_default_ttl: int = 300
+    cimd_cache_min_ttl: int = 60
+    cimd_cache_max_ttl: int = 3600
+    cimd_cache_stale_if_error_seconds: int = 86400
+    cimd_default_allowed_scopes: str = "openid profile email read"
     # Minimum length accepted for the OAuth2 ``state`` parameter
     # (VAPT-044 / RFC 6819 §4.4.1.8 hardening). Default 16 chars; lower it
     # only for interoperability testing (e.g. the OpenID conformance

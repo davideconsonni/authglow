@@ -20,6 +20,9 @@ class OAuth2Consent(BaseModel):
     expires_at: Optional[datetime] = None  # None = never expires
     revoked: bool = False
     revoked_at: Optional[datetime] = None
+    # Resource-bound consent key (spec §2.4). None = legacy flow.
+    resource_server_id: Optional[str] = None
+    resource_uri: Optional[str] = None
 
 
 class ConsentRequest(BaseModel):
