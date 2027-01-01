@@ -33,6 +33,8 @@ prints the matching ``npx vitest related --run`` hint for them.
 from __future__ import annotations
 
 import argparse
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -137,6 +139,91 @@ def is_test_file(rel: str) -> bool:
 
 def stem(rel: str) -> str:
     return Path(rel).stem
+
+
+def parse_codegraph_affected_output(output: str) -> Set[str]:
+    """Normalize ``codegraph affected -q`` paths to backend-relative test files."""
+    selected: Set[str] = set()
+    for raw in output.splitlines():
+        line = raw.strip().replace("\\", "/")
+        if not line:
+            continue
+        if "/backend/" in line:
+            line = line.split("/backend/", 1)[1]
+        elif line.startswith("backend/"):
+            line = line[len("backend/") :]
+        line = line.lstrip("./")
+        if not line.startswith("tests/") or not line.endswith(".py"):
+            continue
+        parts = line.split("/")
+        if len(parts) < 2:
+            continue
+        if parts[1] in ("performance", "load"):
+            continue
+        filename = parts[-1]
+        if filename == "conftest.py" or not filename.startswith("test_"):
+            continue
+        selected.add(line)
+    return selected
+
+
+def codegraph_affected_tests(
+    files: List[str],
+    *,
+    depth: int = 3,
+    repo_root: Optional[Path] = None,
+    runner: object = None,
+) -> Set[str]:
+    """Graph-derived test selection (add-only signal, opt-in via env).
+
+    Enabled with ``VERIFY_CODEGRAPH_AFFECTED=1`` when ``.codegraph/`` exists.
+    Failures are non-fatal: the heuristic mapping remains authoritative.
+    """
+    if os.environ.get("VERIFY_CODEGRAPH_AFFECTED", "0") != "1":
+        return set()
+    root = (repo_root or REPO_ROOT).resolve()
+    if not (root / ".codegraph").is_dir():
+        return set()
+    source_files = [
+        rel
+        for rel in files
+        if rel.startswith("backend/") and rel.endswith(".py") and not is_test_file(rel)
+    ]
+    if not source_files:
+        return set()
+    executable = shutil.which("codegraph")
+    if not executable:
+        print("note: codegraph CLI not found; skipping codegraph affected", file=sys.stderr)
+        return set()
+    run = runner or subprocess.run
+    try:
+        proc = run(  # type: ignore[operator]
+            [
+                executable,
+                "affected",
+                "--path",
+                str(root),
+                "--depth",
+                str(depth),
+                "--stdin",
+                "--quiet",
+            ],
+            input="\n".join(source_files) + "\n",
+            cwd=root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"note: codegraph affected skipped: {exc}", file=sys.stderr)
+        return set()
+    if getattr(proc, "returncode", 1) != 0:
+        detail = (getattr(proc, "stderr", "") or "").strip()[:300]
+        print(f"note: codegraph affected failed ({proc.returncode}): {detail}", file=sys.stderr)
+        return set()
+    return parse_codegraph_affected_output(getattr(proc, "stdout", "") or "")
 
 
 def map_files(

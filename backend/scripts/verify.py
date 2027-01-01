@@ -153,6 +153,8 @@ def _backend_paths(
         scope, selections, _frontend, _ignored = affected.map_files(
             list(files), include_it_scope=not compact_full
         )
+        if not compact_full and scope != "FULL":
+            selections |= affected.codegraph_affected_tests(list(files))
     if compact_full:
         # Delta is fast feedback for repairs: only directly mapped tests and
         # changed test files, plus previously failing node IDs. The full gate

@@ -85,6 +85,69 @@ def test_nested_conftest_triggers_full() -> None:
     assert scope == "FULL"
 
 
+def test_parse_codegraph_affected_output_normalizes_and_filters() -> None:
+    output = "\n".join(
+        [
+            "backend/tests/unit/test_rbac.py",
+            "/home/runner/work/authglow/authglow/backend/tests/integration/test_x.py",
+            "backend/tests/conftest.py",
+            "backend/tests/performance/test_jwt_singleton.py",
+            "backend/tests/load/test_load.py",
+            "frontend/src/App.test.tsx",
+            "backend/authglow/services/rbac.py",
+            "tests/unit/test_direct.py",
+        ]
+    )
+    assert affected.parse_codegraph_affected_output(output) == {
+        "tests/unit/test_rbac.py",
+        "tests/integration/test_x.py",
+        "tests/unit/test_direct.py",
+    }
+
+
+def test_codegraph_affected_tests_disabled_by_default(monkeypatch) -> None:
+    monkeypatch.delenv("VERIFY_CODEGRAPH_AFFECTED", raising=False)
+    called: list[object] = []
+
+    def runner(*args: object, **kwargs: object) -> object:
+        called.append(args)
+        raise AssertionError("codegraph affected must not run when disabled")
+
+    assert (
+        affected.codegraph_affected_tests(["backend/authglow/services/rbac.py"], runner=runner)
+        == set()
+    )
+    assert called == []
+
+
+def test_codegraph_affected_tests_enabled_filters_input(monkeypatch, tmp_path: Path) -> None:
+    (tmp_path / ".codegraph").mkdir()
+    monkeypatch.setenv("VERIFY_CODEGRAPH_AFFECTED", "1")
+    monkeypatch.setattr(affected.shutil, "which", lambda name: "codegraph")
+    recorded: dict[str, object] = {}
+
+    class Result:
+        returncode = 0
+        stdout = "backend/tests/unit/test_admin_settings.py\n"
+        stderr = ""
+
+    def runner(cmd: list[str], **kwargs: object) -> Result:
+        recorded["cmd"] = cmd
+        recorded["input"] = kwargs["input"]
+        return Result()
+
+    selected = affected.codegraph_affected_tests(
+        ["backend/authglow/services/rbac.py", "backend/tests/unit/test_y.py"],
+        repo_root=tmp_path,
+        runner=runner,
+    )
+    assert selected == {"tests/unit/test_admin_settings.py"}
+    assert recorded["cmd"][:2] == ["codegraph", "affected"]  # type: ignore[index]
+    assert "--depth" in recorded["cmd"]  # type: ignore[operator]
+    assert "backend/authglow/services/rbac.py" in str(recorded["input"])
+    assert "backend/tests/unit/test_y.py" not in str(recorded["input"])
+
+
 def test_every_backend_test_directory_is_classified() -> None:
     tests_dir = Path(affected.BACKEND_ROOT) / "tests"
     actual = {
