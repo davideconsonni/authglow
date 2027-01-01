@@ -1,12 +1,12 @@
 ---
 type: plan
-status: active
+status: ready
 ids: MCP-AUTH-NNN
 ---
 
 # AuthGlow as MCP Authorization Server — Implementation Specification
 
-> **Status**: revised specification — two blocking design corrections applied; four open decisions in §13 must be resolved before implementation starts.
+> **Status**: implementation-ready specification — all §13 decisions resolved; no production code written.
 > **Destination**: AuthGlow acts as the OAuth 2.1 / OIDC authorization server for external MCP servers following the **MCP Authorization specification 2026-07-28**.
 > **Decision record**: wayfinder map [#127](https://github.com/davideconsonni/authglow/issues/127) and resolved tickets [#128](https://github.com/davideconsonni/authglow/issues/128) · [#129](https://github.com/davideconsonni/authglow/issues/129) · [#130](https://github.com/davideconsonni/authglow/issues/130) · [#131](https://github.com/davideconsonni/authglow/issues/131) · [#132](https://github.com/davideconsonni/authglow/issues/132) · [#133](https://github.com/davideconsonni/authglow/issues/133) · [#134](https://github.com/davideconsonni/authglow/issues/134) · [#135](https://github.com/davideconsonni/authglow/issues/135) · [#137](https://github.com/davideconsonni/authglow/issues/137).
 > **Repository map**: see [ARCHITECTURE.md](../../../../ARCHITECTURE.md) for where backend/frontend modules live.
@@ -92,7 +92,7 @@ Add nullable resource binding (`resource_server_id`, canonical `resource_uri`; l
 - `DeviceAuthorization`
 - `RefreshToken` / `RefreshTokenFamily` (rotation preserves the binding)
 
-`NULL` binding means legacy mode. No backfill of existing rows. Legacy flows leave the binding `NULL`; bound flows persist it on every entity in the chain. A persisted binding is immutable: the token endpoint cannot switch legacy → bound or bound → another resource. Add `grant_id` only after §13.2 is decided; do not assume it exists today.
+`NULL` binding means legacy mode. No backfill of existing rows. Legacy flows leave the binding `NULL`; bound flows persist it on every entity in the chain. A persisted binding is immutable: the token endpoint cannot switch legacy → bound or bound → another resource. No token `grant_id` is introduced in v1 (resolved decision §13.2): revocation stops refresh and live introspection, while already-issued access tokens remain valid until `exp` for signature-only verifiers (documented).
 
 Repository contracts gain the fields for both file and Postgres implementations. Postgres migration **`0014`** adds:
 
@@ -227,9 +227,9 @@ Canonicalization test vectors (normative):
 - `aud` MUST be the canonical resource URI string (never `client_id` or `authglow-internal` for resource-bound tokens).
 - For resource-bound access tokens, `client_id` is authoritative client identity for ownership/revocation (ownership falls back to `aud` only for legacy tokens without this claim, see §3.8); `azp` retained for compatibility; both equal the OAuth client.
 - `scope` contains only resource scopes actually granted (no `openid`/`offline_access` leakage); do not add unconditional `email`; PII only via explicit claim policy.
-- **Lifetime**: Resource Server `access_token_lifetime` → client `access_token_lifetime` → **15-minute default** for resource-bound tokens. `expires_in` and audit reflect the resolved lifetime. **Open decision §13.1**: the current client model defaults to 3600s and is ignored; do not implement the precedence in a way that makes the 15-minute default unreachable.
+- **Lifetime**: for resource-bound tokens the lifetime is the Resource Server `access_token_lifetime` when set, otherwise **15 minutes**. `OAuth2Client.access_token_lifetime` is ignored for bound tokens; no migration is needed. `exp`, `expires_in` and audit reflect the resolved lifetime. Legacy tokens keep current behavior (resolved decision §13.1).
 - Legacy access tokens keep the current contract (`aud=client_id` or `authglow-internal`, existing scope list, existing email behavior). ID tokens remain unchanged OIDC semantics (`aud=client_id`, `azp=client_id`, `typ=JWT`); resource servers reject ID tokens.
-- `TokenData` adds typed `client_id` (and `grant_id` only after §13.2); reserved claims protect `client_id`/`grant_id` from override. Bound access tokens and legacy `client_credentials` tokens carry `client_id`; internal session tokens do not. `TokenData.email` MUST be optional and `decode_token` MUST accept missing `email` (same change shipped with bound-token support).
+- `TokenData` adds typed `client_id`; no token `grant_id` in v1; reserved claims protect `client_id` from override. Bound access tokens and legacy `client_credentials` tokens carry `client_id`; internal session tokens do not. `TokenData.email` MUST be optional and `decode_token` MUST accept missing `email` (same change shipped with bound-token support).
 - **`/oauth2/userinfo` boundary:**
   - MUST reject access tokens whose JOSE header has `typ=at+jwt` (resource-bound tokens), in addition to rejecting tokens without `openid`.
   - Accepts only legacy OIDC access tokens (`token_type=access`, `openid` scope) whose `aud` resolves to a valid OIDC client under the same resolution precedence as protocol paths: repository client (must be active) → configured first-party client → CIMD client resolved through the CIMD resolver when CIMD is enabled.
@@ -252,14 +252,14 @@ Existing legacy revocation/introspection behavior for tokens with `aud=client_id
 **Revocation RFC 7009:**
 
 - Refresh ownership by refresh token `client_id` (existing behavior). Access-token ownership: if the token carries the `client_id` claim (bound access tokens and newly minted `client_credentials` tokens), use `client_id`; if the token lacks `client_id` (legacy access tokens), use the token's `aud`, preserving current behavior. Do not replace the legacy fallback with a missing claim. A legacy access token revoked by its owning client MUST actually be invalidated (blacklisted) so subsequent use fails.
-- Revoking a refresh token or consent cascades to derived access tokens per open decision §13.2 (`grant_id` does not exist today); until decided, existing refresh-family/token-id behavior remains. Unknown/foreign tokens still return HTTP 200.
+- Revoking a refresh token or consent blocks future refresh and live introspection (`active:false`), but does not introduce a `grant_id` cascade in v1: already-issued access tokens remain valid until their `exp` for verifiers that only check the signature/offline JWTs. This limitation MUST be documented. Existing refresh-family/reuse-detection behavior remains. Unknown/foreign tokens still return HTTP 200.
 - Disabled Resource Server/revoked grant/consent blocks bound refresh and bound introspection (`active:false`); legacy flows keep existing behavior.
 
 **Introspection RFC 7662 (resource-bound):**
 
 - Caller authenticates as the Resource Server's linked confidential client (`introspection_client_id`). No linked client → introspection disabled for that resource (JWKS only).
 - Active only when token is a valid access token, not expired/blacklisted, `aud` equals the resource URI, Resource Server active, and live client grant/consent policy permits.
-- Response MUST include: `active`, `scope`, `client_id` (token's OAuth client, never `aud`), `token_type` (`Bearer` or `DPoP`), `exp`, `iat`, `sub`, `aud`, `iss`, `jti`. `email`/`username` inclusion is open decision §13.3 (bound tokens omit `email` by default and `client_credentials` has no user).
+- Response MUST include: `active`, `scope`, `client_id` (token's OAuth client, never `aud`), `token_type` (`Bearer` or `DPoP`), `exp`, `iat`, `sub`, `aud`, `iss`, `jti`. For bound tokens `email` and `username` MUST be omitted (the MCP server identifies the user with `sub`, resolved decision §13.3); legacy introspection behavior is unchanged.
 - Unauthorized/inactive/refresh token for RS caller → `{"active": false}` with HTTP 200. Missing/invalid caller credentials → 401.
 - Audit every introspection with resource and caller context (no token value logging).
 
@@ -269,7 +269,7 @@ Existing legacy revocation/introspection behavior for tokens with `aud=client_id
 - DCR **enabled by default**, disableable by settings.
 - Anonymous DCR registers **public clients only**: `token_endpoint_auth_method=none`, `require_pkce=true`, `require_consent=true` (**breaking hardening**, not additive).
 - Confidential clients are admin-created only (not anonymous DCR). Existing repository clients (including previously DCR-registered confidential clients) remain manageable by admins/RFC 7592; new anonymous confidential registrations are rejected.
-- Default auth method when the request omits `token_endpoint_auth_method` is an **open decision §13.4** (current model defaults to `client_secret_basic` and returns a secret, conflicting with public-only DCR).
+- Default auth method when the request omits `token_endpoint_auth_method` is `none`: the client registers as public and no `client_secret` is returned. Explicit requests for shared-secret/confidential auth methods are rejected (resolved decision §13.4).
 - Redirect URI validation: HTTPS or RFC 8252 loopback HTTP, exact matching; request size limits; conservative default allowed scopes (resource scopes are never gated by `OAuth2Client.allowed_scopes`).
 - Per-IP rate limit on registration; audit every registration (client id, outcome, reason; no secrets). `client_secret` is not returned for public `none` clients.
 - RFC 7592 management only for repository clients; CIMD clients are not mutable/deletable through DCR endpoints.
@@ -487,7 +487,7 @@ Must cover:
 6. MCP Inspector walkthrough and expected trace.
 7. **OpenCode** client walkthrough (real-client acceptance gate) and expected flow.
 8. Failure-case table (wrong/absent `aud`, wrong `iss`, expired, bad signature, wrong `typ`, missing scope, revoked-but-unexpired, JWKS unreachable).
-9. Security notes (exact redirects, no token passthrough, HTTPS, no `offline_access` in PRM scopes, short TTL, audience mandatory).
+9. Security notes (exact redirects, no token passthrough, HTTPS, no `offline_access` in PRM scopes, short TTL, audience mandatory, no `grant_id` revocation cascade: revoked refresh/consent stops refresh and live introspection, already-issued offline JWT valid until `exp`).
 10. Legacy vs bound modes: ordinary OIDC login without `resource` + `/userinfo`; bound MCP flow with `resource`/PKCE S256; `/userinfo` rejection of `at+jwt`; CIMD client behavior; DCR public-only and PKCE migration; `client_credentials` boundary (cannot call AuthGlow APIs).
 11. Migration note (from old `aud=client_id` expectations to resource-bound audience; additive vs breaking changes).
 
@@ -496,12 +496,12 @@ Must cover:
 ## 10. Implementation phases and gates
 
 - [ ] **MCP-AUTH-01 — Phase 1: Protocol and storage core**
-  - Resolve all §13 open decisions before starting implementation.
+  - Implement the resolved §13 decisions (bound lifetime, no `grant_id`, no bound introspection email/username, DCR default `none`).
   - ResourceServer/Scope/ClientGrant models, repositories (file + Postgres), migration `0014`, canonicalization helper, `invalid_target` error.
   - Opt-in `resource` binding through authorize/SPA/PAR/device/consent/MFA/federation/codes/refresh/token/client_credentials; legacy path preserved when `resource` absent; no binding downgrade/upgrade; strict PKCE S256 all clients; strict scopes for bound flows.
   - `client_credentials` distinction from internal API gate: reserved `client_id` claim on legacy/bound client_credentials tokens; gate rejects `aud=authglow-internal` with `client_id` present (external legacy token behavior preserved).
-  - RFC 9068 access-token claims (`typ=at+jwt`, `aud=resource_uri`, `client_id`, `azp`, resource-only scope, lifetime per §13.1); legacy token and ID-token contracts preserved; `/userinfo` boundary (reject `at+jwt`, resolve repository/first-party/CIMD audience); introspection/revocation ownership and response fixes; RFC 8414 + OIDC discovery metadata; DCR public-only hardening + rate limits + audit; resource audit fields.
-  - **Gate**: automated protocol/security/unit/integration tests pass, including legacy compatibility regression tests, negative internal API `client_credentials` test, FastMCP `JWTVerifier` accepts bound token and rejects legacy/wrong-aud token, existing first-party/internal tests unaffected. DCR/PKCE breaking behavior covered by tests.
+  - RFC 9068 access-token claims (`typ=at+jwt`, `aud=resource_uri`, `client_id`, `azp`, resource-only scope, bound lifetime RS value else 15 min with client field ignored); legacy token and ID-token contracts preserved; `/userinfo` boundary (reject `at+jwt`, resolve repository/first-party/CIMD audience); introspection/revocation ownership and response fixes (bound introspection omits email/username; no `grant_id`); RFC 8414 + OIDC discovery metadata; DCR public-only hardening (omitted auth method = `none`) + rate limits + audit; resource audit fields.
+  - **Gate**: automated protocol/security/unit/integration tests pass, including legacy compatibility regression tests, negative internal API `client_credentials` test, lifetime resolution tests, introspection PII-absence tests, DCR default/confidential rejection tests, FastMCP `JWTVerifier` accepts bound token and rejects legacy/wrong-aud token, existing first-party/internal tests unaffected. DCR/PKCE breaking behavior covered by tests.
 
 - [ ] **MCP-AUTH-02 — Phase 2: CIMD opt-in**
   - CIMD resolver with feature flag/allowlist/open modes, URL validation, SSRF/DNS-rebinding-safe fetch, document/redirect/scope/auth-method validation, cache/stale/error semantics, discovery flag, audit; storage hardening for URL client IDs; 40+ deterministic tests with mocked transport/DNS.
@@ -532,11 +532,11 @@ Must cover:
 6. PKCE S256 mandatory for all clients on authorization_code; non-S256 rejected at authorize/PAR. Bound `client_credentials` requires resource + explicit grant, no refresh token, `sub=client_id`; legacy client_credentials keep existing external behavior but cannot call AuthGlow APIs.
 7. `any_client` still requires user consent; `restricted` requires explicit grant; `disabled` denies all new bound auth; explicit grant narrows `any_client`; legacy client policy unchanged.
 8. Bound consent stored/checked per (user, client, resource) with granted scopes; consent screen shows resource name/URI/description/policy links/scope descriptions + client/redirect host display; consent for one resource never covers another/legacy; `prompt=none` returns `consent_required` when missing. Legacy consent unchanged.
-9. Bound introspection requires linked confidential client; active only for matching `aud` and live policy; response includes `active`, `scope`, `client_id` (token client), `token_type` (`Bearer`/`DPoP`), `exp`, `iat`, `sub`, `aud`, `iss`, `jti`; `email`/`username` per §13.3; inactive/unauthorized → `{"active":false}` 200. Legacy introspection/revocation unchanged.
-10. Access-token revocation ownership uses token `client_id` when the claim is present (bound tokens and `client_credentials`) and falls back to token `aud` for legacy access tokens without `client_id` (existing behavior); revocation of a legacy access token by its owning client actually invalidates it; unknown/foreign returns 200; bound refresh/consent cascade per §13.2; disabled resource/revoked consent/grant blocks bound refresh; bound offline JWTs bounded by resolved lifetime (§13.1). Legacy refresh unchanged.
+9. Bound introspection requires linked confidential client; active only for matching `aud` and live policy; response includes `active`, `scope`, `client_id` (token client), `token_type` (`Bearer`/`DPoP`), `exp`, `iat`, `sub`, `aud`, `iss`, `jti` and MUST omit `email`/`username` for bound tokens; inactive/unauthorized → `{"active":false}` 200. Legacy introspection/revocation unchanged.
+10. Access-token revocation ownership uses token `client_id` when the claim is present (bound tokens and `client_credentials`) and falls back to token `aud` for legacy access tokens without `client_id` (existing behavior); revocation of a legacy access token by its owning client actually invalidates it; unknown/foreign returns 200; no `grant_id` cascade in v1—revoking refresh/consent blocks future refresh and live introspection while already-issued offline access tokens remain valid until `exp` for signature-only verifiers (documented); disabled resource/revoked consent/grant blocks bound refresh; bound access tokens use lifetime = RS override else 15 minutes (client field ignored, legacy unchanged). Legacy refresh unchanged.
 11. Audit captures Resource Server/grant/CIMD/token/refresh/revocation/introspection/consent events with resource context and denial reasons; no tokens/secrets.
 12. JWKS public and serves active+verifying keys; discovery issuer matches `iss`; RFC 8414 and OIDC discovery consistent; `client_id_metadata_document_supported` only when CIMD enabled.
-13. DCR anonymous registrations are public-only `none` + PKCE + consent (per §3.9, default auth method per §13.4), rate-limited/audited; CIMD opt-in protections and error semantics per §3.10; no outbound fetch when CIMD disabled.
+13. DCR anonymous registrations are public-only: omitted `token_endpoint_auth_method` defaults to `none`, explicit shared-secret/confidential methods are rejected, no `client_secret` returned; PKCE/consent required, rate-limited/audited; CIMD opt-in protections and error semantics per §3.10; no outbound fetch when CIMD disabled.
 14. Existing first-party/internal flows, legacy OIDC login + `/userinfo`, legacy M2M `client_credentials` (external use), existing refresh tokens, and ID-token OIDC behaviour pass existing tests; first-party dashboard remains internal audience.
 
 ### 11.2 Automated CI tests (release gate)
@@ -545,7 +545,10 @@ Must cover:
 - Compatibility regressions: no-resource OIDC login + `/userinfo`; legacy refresh rotation/revocation; legacy `client_credentials` external use; existing DCR repository clients still manageable.
 - Legacy access-token revocation regression: an access token without `client_id` (`aud=client_id`) revoked by its owning OAuth client is actually invalidated/blacklisted (subsequent bearer use rejected), while a foreign client cannot revoke it and still receives 200 no-op.
 - Negative/security boundary: `client_credentials` token (legacy `aud=internal` with `client_id` claim and bound `aud=resource`) rejected by `/api/*`; internal session token `aud=internal` without `client_id` still accepted; first-party session `aud=oauth2_client_id` still accepted; `/userinfo` rejects `typ=at+jwt`; `/userinfo` accepts active repository/first-party client and CIMD client via resolver when enabled; CIMD unresolved/disabled rejected.
-- Mode mismatch matrix (legacy↔bound across authorize/PAR/device/code/refresh) leaves code/refresh intact; DCR rejects confidential anonymous registration; PKCE plain/missing rejected at authorize/PAR; bound client_credentials requires grant.
+- Mode mismatch matrix (legacy↔bound across authorize/PAR/device/code/refresh) leaves code/refresh intact; DCR omits auth method → registers public `none` without secret, explicit confidential/shared-secret requests rejected; PKCE plain/missing rejected at authorize/PAR; bound client_credentials requires grant.
+- Lifetime tests: bound token uses Resource Server override when set, else 15 minutes; `OAuth2Client.access_token_lifetime` ignored for bound tokens; `exp`, `expires_in` and audit match; legacy token lifetime unchanged.
+- Introspection PII tests: bound response omits `email`/`username`; legacy response retains existing behavior.
+- Revocation v1 tests: revoking refresh/consent blocks refresh and bound introspection; no `grant_id` cascade — an already-issued access token remains accepted offline until `exp` (documented behavior).
 - CIMD suite with mocked DNS/HTTP: URL syntax, allowlist/open/loopback policy, SSRF/DNS-rebinding/redirect/size/timeout/content-type, document/auth validation, redirect loopback matching, cache/TTL/stale/terminal/transient, metadata-change consent, DCR coexistence.
 - Discovery contract tests: OIDC + RFC 8414 equality and CIMD flag; JWKS contract against FastMCP `JWTVerifier` (valid token accepted; wrong/absent `aud`, wrong `iss`, expired, wrong `typ`, bad signature, missing scope failure cases).
 - Frontend tests: authorize param forwarding (only when present), consent resource card/scope descriptions, admin Resource Servers form/grants/introspection link, RBAC, Playground resource picker/custom URI/Verify with JWKS/OIDC RFC 8414 display.
@@ -558,9 +561,9 @@ Using `examples/mcp-fastmcp-authglow/` + MCP Inspector + **OpenCode**:
 1. Legacy smoke test first: ordinary OIDC client without `resource` logs in and `/userinfo` returns 200; legacy M2M token works externally and gets 401 on `/api/*`.
 2. Start AuthGlow, create Resource Server (`kind=mcp_server`, canonical URI `http://localhost:<port>/mcp` in dev or HTTPS), scopes `mcp:tools`.
 3. Discovery checks: OIDC + RFC 8414, `jwks_uri`, PKCE S256, issuer.
-4. DCR public client registration (and opt-in CIMD if enabled) → authorize → consent resource card → code + PKCE → token with `aud=resource URI`, `typ=at+jwt`.
+4. DCR public client registration with omitted auth method (expects public `none`, no secret; explicit confidential rejected) and opt-in CIMD if enabled → authorize → consent resource card → code + PKCE → token with `aud=resource URI`, `typ=at+jwt`, lifetime RS override or 15 minutes.
 5. MCP Inspector and OpenCode connect to FastMCP server; tools/list succeeds; missing scope yields 403 `insufficient_scope`; wrong audience/expired/bad signature rejected (401). Verify `/userinfo` rejects the MCP token (`typ=at+jwt`) and bound admin subject token gets 401 on `/api/*`.
-6. Refresh rotation keeps resource binding; revocation/disable behavior verified; introspection via linked confidential client returns expected claims (per §13.3); Playground Verify with JWKS passes/fails as expected.
+6. Refresh rotation keeps resource binding; revocation/disable behavior verified (revoking refresh stops refresh/introspection; already-issued JWT remains valid until `exp` per no-`grant_id` v1 behavior, documented); introspection via linked confidential client returns minimal bound claims without `email`/`username`; Playground Verify with JWKS passes/fails as expected.
 7. Record commands, screenshots/trace excerpts, and results in PR/issue evidence.
 
 ### 11.4 Compatibility matrix
@@ -576,28 +579,28 @@ Using `examples/mcp-fastmcp-authglow/` + MCP Inspector + **OpenCode**:
 
 ## 12. Decision completeness
 
-Open decisions in §13 are blocking: MCP-AUTH-01 must not start until all four are closed and recorded here. Any change to scope or normative rules requires reopening the map ticket.
+All §13 decisions are resolved and recorded below. Any change to scope or normative rules requires reopening the map ticket.
 
 ---
 
-## 13. Open decisions (blocking)
+## 13. Resolved decisions (v1)
 
 ### 13.1 Access-token lifetime resolution / 15-minute default
 
-- **Problem:** `OAuth2Client.access_token_lifetime` exists with default `3600` (seconds) but is not applied by token minting; JWT expiry/`expires_in` use global `access_token_expire_minutes` (`30`). The plan's precedence Resource Server → client → 15-minute default is therefore unreachable/dead (`client.access_token_lifetime` is never null) and does not match current behavior.
-- **Decide:** model semantics (Optional/explicit-set flag/new field), migration of existing client values, legacy vs bound default, and consistency of `exp`, response `expires_in`, cookie `max_age`, audit metadata and refresh behavior. Until decided, do not claim the 15-minute default is implemented.
+- **Decision:** for resource-bound tokens, use the Resource Server `access_token_lifetime` when set; otherwise use **15 minutes**. Ignore `OAuth2Client.access_token_lifetime` for bound tokens. No migration; legacy tokens keep current behavior.
+- **Consequences:** bound minting must actually apply the resolved lifetime to `exp`, `expires_in` and audit metadata; the 15-minute default is reachable and covered by tests. No change to the legacy global lifetime.
 
 ### 13.2 Stable grant identifier (`grant_id`)
 
-- **Problem:** the plan references `grant_id` for token ownership, revocation cascade and audit, but current models (`TokenData`, `RefreshToken`, refresh families, blacklist/audit) do not have `grant_id`; existing code relies on token id/family/token lookup.
-- **Decide:** add a new `grant_id` (UUID) and where to persist/propagate it with migration/backward compatibility, or use existing refresh-family/token identifiers. Resolve before implementing revocation/consent cascade (§3.7/§3.8/§11.1.10).
+- **Decision:** do not introduce a token `grant_id` in v1 (the admin `ResourceServerClientGrant.grant_id` remains an entity id only).
+- **Consequences:** revoking a refresh token or consent stops future refresh and live introspection, but an already-issued access token remains valid until its `exp` for verifiers that only check the signature/offline JWTs. This limitation must be documented in the product guide and security notes; no `grant_id` schema/claim/migration is added.
 
 ### 13.3 `email`/`username` in introspection
 
-- **Problem:** §3.8 requires retaining `email`/`username`, but resource-bound access tokens omit `email` by default and `client_credentials` has no user; current introspection builds these from token/user.
-- **Decide:** omit PII for resource-bound introspection, include only if present in token/claim policy, or resolve via user lookup (with data-minimization/authorization implications). Update §3.8, invariant 9 and tests accordingly.
+- **Decision:** omit `email` and `username` from resource-bound introspection responses. The MCP server identifies the user by `sub`. Legacy introspection behavior is unchanged.
+- **Consequences:** bound response contains only the required RFC 7662 fields (`active`, `scope`, `client_id`, `token_type`, `exp`, `iat`, `sub`, `aud`, `iss`, `jti`); adding PII later is a compatible extension. Tests assert absence for bound tokens and unchanged legacy responses.
 
 ### 13.4 Default `token_endpoint_auth_method` in DCR
 
-- **Problem:** anonymous DCR becomes public-only (`none`), but RFC 7591/current model default to `client_secret_basic` and current DCR issues a secret; behavior when the field is omitted is undefined/conflicting.
-- **Decide:** require explicit `none`, default omitted value to `none`, or reject omitted/other methods; specify response fields and interaction with existing clients/RFC 7592. Update §3.9, §3.10 (CIMD default already `none`), invariant 13 and tests.
+- **Decision:** when `token_endpoint_auth_method` is omitted, default to `none` (public client, no secret returned). Explicit requests for confidential/shared-secret auth methods are rejected for anonymous DCR.
+- **Consequences:** clients omitting the field register without friction and receive no `client_secret`; RFC 7591 default `client_secret_basic` is not used for anonymous DCR; existing repository clients remain manageable; tests cover omitted → `none` and explicit confidential rejection.
