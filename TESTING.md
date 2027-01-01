@@ -158,7 +158,8 @@ Postgres service and runs `factory/loop.py`, which:
    `OWNER`/`MEMBER`/`COLLABORATOR` or `github-actions` authors before entering
    the prompt;
 4. a fresh-runner `publish` job checks out `main`, runs only main scripts, treats
-   the artifact as untrusted (verify bundle/ref/ancestor, reject denylist paths,
+   the artifact as untrusted (verify bundle/ref/ancestor, reject denylist paths
+   using `git diff --no-renames -z` so renames and non-ASCII paths are checked,
    rebuild issue text from GitHub, bound and neutralize agent closing keywords,
    re-run plan/acceptance), merges base if needed, pushes, and opens the PR or
    posts questions/failure labels;
@@ -181,7 +182,9 @@ The branch is durable state: failures never delete it. Re-applying the
 the existing branch; if the gate is already green it opens the PR without
 another agent call, unless the last non-merge commit carries
 `Factory-State: wip` (interrupted attempt): in that case the agent is called
-with `continue` to finish the partial work. `needs-info` pauses the run and
+with `continue` to finish the partial work. If that branch also conflicts with
+base, the `conflict` agent resolves the merge first and `continue` still runs
+before a green result. `needs-info` pauses the run and
 the same resume path continues after you answer. Use `workflow_dispatch` with `restart: true` to
 discard the branch and start from `main`; use a human merge to resolve
 `main` conflicts if the agent cannot.
@@ -236,8 +239,11 @@ implemented directly).
   is the next planned action. `factory-child.yml` runs a read-only `agent` job
   plus a `publish` job from main that integrates the child into the epic with
   `Factory-Issue: #N` (or pauses the parent on needs-info/failure). `finalize`
-  is a read-only job that runs the final full gate on the epic branch, and
-  `finalize_publish` opens the single PR from main.
+  is a read-only job that runs the final full gate on the epic branch; on an
+  incomplete plan it writes status `paused` and exits 0, skipping `review` and
+  `finalize_publish`, while `publish --kind epic` is a no-op for `paused` (no
+  `factory-failed`, no comment). Otherwise `finalize_publish` opens the single
+  PR from main.
 - `needs-info`, child failure, external open blockers or the run time cap
   (`FACTORY_BATCH_MAX_MINUTES`, default 300) pause the batch with a comment
   on the spec; re-applying `factory` resumes from the epic branch and the
@@ -262,6 +268,9 @@ implemented directly).
   metrics table to `GITHUB_STEP_SUMMARY`.
 - A deterministic, non-blocking check reports removed assertions, new
   `skip`/`xfail` markers and deleted test files in the PR body (signal only).
+- The PR body labels the agent verification as
+  `Verification (agent job, non verificata da publish)` and states that the
+  authoritative check is the PR CI.
 - Green runs get a read-only review in a fresh job (`factory-review.md` agent
   profile derived from `authglow-review.md`, issue + diff inputs, no write
   token); `publish` attaches its report to the PR body.
@@ -321,6 +330,8 @@ refuses to run the gate on, and the publish job refuses to push, a branch that m
 - `.github/**`, `.opencode/**`, `opencode.json`
 
 Changes to the gate or factory itself go through normal human review on `main` first.
+Denylist diffs use `git diff --no-renames -z`, so renames cannot hide a protected
+path and non-ASCII paths are matched without git quoting.
 
 Note on CI triggers: `test.yml` only runs for paths matching `backend/**`, `frontend/**`,
 `Dockerfile`, `.dockerignore`, `app.json` and `.github/workflows/test.yml`. A PR that

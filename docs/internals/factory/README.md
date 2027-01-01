@@ -29,7 +29,9 @@ Model, timeouts and limits live in `scripts/factory/config.json`; shared setup
 lives in `.github/actions/factory-setup/action.yml`. Green runs get a read-only
 review job whose report and deterministic test-diff signals are attached to the
 PR; metrics (durations, repairs, OpenCode tokens/cost when exposed) are written
-to `result.json` and the step summary. Set `FACTORY_CODEGRAPH_ENABLED=false` to
+to `result.json` and the step summary. An incomplete batch plan is recorded as
+`paused` (not failed): it skips review and final publish and adds no
+`factory-failed` label or comment. Set `FACTORY_CODEGRAPH_ENABLED=false` to
 compare runs without CodeGraph (do not remove CodeGraph).
 
 - [`software-factory-blueprint.md`](software-factory-blueprint.md): the portable spec.

@@ -610,6 +610,16 @@ def test_workflow_batch_is_plan_then_sequential_matrix_then_finalize() -> None:
     assert "Prepare factory" not in child_workflow
 
 
+def test_batch_review_and_publish_skip_paused_batches() -> None:
+    finalize = _job_block("finalize")
+    assert "outputs:" in finalize
+    assert "steps.finish.outputs.status" in finalize
+    review = _job_block("review")
+    assert "needs.finalize.outputs.status == 'green'" in review
+    finalize_publish = _job_block("finalize_publish")
+    assert "needs.finalize.outputs.status != 'paused'" in finalize_publish
+
+
 def test_review_jobs_are_read_only_and_reports_attached() -> None:
     for workflow in (WORKFLOW, CHILD_WORKFLOW):
         review_job = _job_block("review", workflow)

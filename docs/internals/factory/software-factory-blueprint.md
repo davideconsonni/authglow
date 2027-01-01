@@ -128,13 +128,14 @@ Git invariants:
   `chore(factory): ... issue #N (attempt K)`; no commits ahead = failure) and never pushes.
   Configure git identity (`user.name`/`user.email`) before any automatic commit/merge.
 - The `agent` job uploads an artifact (always, including failures/timeouts) with a git bundle
-  of `origin/<base>..HEAD`, `result.json` (`green` | `needs-info` | `failed` | `wip`),
+  of `origin/<base>..HEAD`, `result.json` (`green` | `needs-info` | `failed` | `wip` | `paused`),
   `pr-body.md`, `acceptance.md`, `needs-info.md`, verification summary and logs. Its agent
   step timeout is lower than the job timeout so upload still runs. Push now happens once at
   the end of the job in `publish`, not after every attempt.
 - A separate `publish` job on a fresh runner checks out main and runs only main scripts; it
   treats the artifact as untrusted input: `git bundle verify`, only the expected ref, the
-  remote branch must be an ancestor of the new HEAD, reject denylisted diffs, rebuild issue
+  remote branch must be an ancestor of the new HEAD, reject denylisted diffs (computed with
+  `git diff --no-renames -z` so renames and non-ASCII paths are both checked), rebuild issue
   text from GitHub (never from the artifact), bound text lengths, neutralize
   `Closes/Fixes/Resolves #N` written by the agent, and re-run plan/acceptance with the main
   copy of `factory_result_check.py`. Only then it merges base if needed, pushes, and opens
@@ -152,8 +153,9 @@ Git invariants:
   saving WIP never hides the original agent failure. Work is not lost when the agent dies.
 - **Resume with WIP**: when the last non-merge commit ahead of base carries
   `Factory-State: wip`, skip the gate-first shortcut and run the `continue` prompt so the
-  agent completes the interrupted work. A batch child with a WIP commit is never integrated
-  into the epic branch.
+  agent completes the interrupted work. If the branch also conflicts with base, the
+  `conflict` resolution runs first and the `continue` prompt still runs before a green
+  result. A batch child with a WIP commit is never integrated into the epic branch.
 - **No persisted credentials**: checkout uses `persist-credentials: false`. Remote git
   operations receive a non-persistent auth header from `FACTORY_GIT_TOKEN` via `GIT_CONFIG_*`
   in the git subprocess environment (never in `.git/config` or argv). Verification, result
@@ -165,7 +167,8 @@ Git invariants:
   push; on conflict abort merge, best-effort push current branch to preserve work, fail.
   Prevents stale-branch workflow-file push rejection.
 - **Conflict at start**: merge base into branch; on conflicts run `conflict` agent prompt;
-  abort if markers remain; preserve branch for manual resolution. The batch scheduler reuses
+  abort if markers remain; preserve branch for manual resolution. A WIP branch runs the
+  `continue` prompt after conflict resolution before declaring success. The batch scheduler reuses
   the same attempt (`FactoryLoop.resolve_in_progress_conflict`) whenever merging
   `origin/<base>` into the epic branch conflicts.
 - **Protected paths/denylist** live in one file on main (`scripts/factory/policy.py`):
@@ -550,9 +553,11 @@ flowchart TD
   skipping unless N is the next planned action, then setup + `--child-agent N`, artifact;
   `publish` job from main verifies the artifact, integrates the child into the epic with
   trailer `Factory-Issue: #N`, pushes, and comments/labels); `finalize` read-only job
-  (`--finish-gate`) validates the plan is done and runs the final full gate;
-  `finalize_publish` from main opens the single PR or reports failure (no PR when a child
-  paused or failed). Child branches are siblings `factory/epic-<N>-issue-<M>` so they
+  (`--finish-gate`) validates the plan is done and runs the final full gate; an incomplete
+  plan writes status `paused` (exit 0), skips `review` and `finalize_publish`, and never
+  labels/comments the spec as failed; a real gate failure writes `failed`;
+  `finalize_publish` from main opens the single PR or reports failure. Child branches are
+  siblings `factory/epic-<N>-issue-<M>` so they
   coexist with `refs/heads/factory/epic-<N>`.
 - Child context dir `children/<child>/`; remove child `needs-info`/`factory-failed` before
   resume. External open blockers pause with comment. Time cap `FACTORY_BATCH_MAX_MINUTES`
@@ -597,8 +602,10 @@ tickets + map), `child` matrix (`max-parallel: 1`, reusable `factory-child.yml`:
 `agent` with prepare epic + pre-merge, `--decide-child N`, setup, `--child-agent N`,
 artifact; then `publish` from main verifies, integrates `Factory-Issue: #N` into the epic,
 pushes, and comments/labels or pauses the parent), `finalize` read-only job runs the final
-full gate (`--finish-gate`), and `finalize_publish` from main opens the single PR (or
-reports failure) via `factory/publish.py --kind epic`. Skeleton: Appendix F.
+full gate (`--finish-gate`); an incomplete plan records `paused` and skips review and
+`finalize_publish`, and `publish --kind epic` is a no-op for `paused` (no labels/comments);
+`finalize_publish` from main opens the single PR (or reports failure) via
+`factory/publish.py --kind epic`. Skeleton: Appendix F.
 
 Token scoping: `GH_TOKEN` only on steps calling `gh`; `FACTORY_GIT_TOKEN` only on steps doing
 remote git; `OPENCODE_API_KEY` only on loop/batch steps (from a masked sign-in step output,

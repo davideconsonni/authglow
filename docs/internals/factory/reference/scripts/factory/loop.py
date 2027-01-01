@@ -370,7 +370,18 @@ class FactoryLoop:
     def _node_ids_for_previous(self, outcome: GateOutcome) -> Optional[Path]:
         return outcome.failed_nodes_path if outcome.failed_nodes_path.exists() else None
 
-    def _repair_loop(self, failure: GateOutcome, last_kind: str) -> int:
+    def _run_continue(self, reason: str) -> int:
+        self._continue_reason = reason
+        code, outcome = self._run_initial_agent("continue")
+        if outcome is None:
+            return code
+        if outcome.ok:
+            return self._record_success(self.attempt_no, "continue", outcome)
+        return self._repair_loop(outcome, "continue")
+
+    def _repair_loop(
+        self, failure: GateOutcome, last_kind: str, *, then_continue: bool = False
+    ) -> int:
         self._record_failure(self.attempt_no, last_kind, failure)
         repairs_left = self.max_repairs
         while repairs_left > 0:
@@ -424,6 +435,9 @@ class FactoryLoop:
                 previous_failed_nodes=self._node_ids_for_previous(failure),
             )
             if outcome.ok:
+                if then_continue:
+                    self.history.append(f"- Attempt {self.attempt_no} (repair): passed")
+                    return self._run_continue("wip")
                 return self._record_success(self.attempt_no, "repair", outcome)
             self._record_failure(self.attempt_no, "repair", outcome)
             failure = outcome
@@ -438,6 +452,7 @@ class FactoryLoop:
             self.attempts_dir.mkdir(parents=True, exist_ok=True)
             self._load_codegraph_context()
             self._assert_protected_untouched()
+            was_wip = self._head_is_wip()
             merge_state = self._merge_main()
 
             if merge_state == "conflict":
@@ -445,32 +460,27 @@ class FactoryLoop:
                 if outcome is None:
                     return code
                 if outcome.ok:
+                    if was_wip:
+                        self.history.append(
+                            f"- Attempt {self.attempt_no} (conflict): passed"
+                        )
+                        return self._run_continue("wip")
                     return self._record_success(self.attempt_no, "conflict", outcome)
+                if was_wip:
+                    return self._repair_loop(outcome, "conflict", then_continue=True)
                 return self._repair_loop(outcome, "conflict")
 
             if self.resume_needs_info:
                 causes = ["needs-info"]
-                if self._head_is_wip():
+                if was_wip:
                     causes.append("wip")
-                self._continue_reason = "+".join(causes)
-                code, outcome = self._run_initial_agent("continue")
-                if outcome is None:
-                    return code
-                if outcome.ok:
-                    return self._record_success(self.attempt_no, "continue", outcome)
-                return self._repair_loop(outcome, "continue")
+                return self._run_continue("+".join(causes))
 
             if self._commits_ahead() > 0:
-                if self._head_is_wip():
+                if was_wip:
                     # Interrupted attempt: complete the partial work instead of
                     # trusting a possibly green gate on half-finished code.
-                    self._continue_reason = "wip"
-                    code, outcome = self._run_initial_agent("continue")
-                    if outcome is None:
-                        return code
-                    if outcome.ok:
-                        return self._record_success(self.attempt_no, "continue", outcome)
-                    return self._repair_loop(outcome, "continue")
+                    return self._run_continue("wip")
                 # Resume after a failed run: evaluate the current branch first; if
                 # it is already green, open the PR without another agent call.
                 self.attempt_no += 1

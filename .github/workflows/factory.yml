@@ -237,6 +237,8 @@ jobs:
   finalize:
     name: Run batch final gate (read-only)
     needs: [guard, plan, child]
+    outputs:
+      status: ${{ steps.finish.outputs.status }}
     if: |
       always() && !cancelled() &&
       needs.guard.outputs.skip != 'true' &&
@@ -343,6 +345,8 @@ jobs:
             --repo-root "$GITHUB_WORKSPACE" \
             --factory-dir /tmp/factory \
             --finish-gate
+          result_status=$(python3 -c "import json; print(json.load(open('/tmp/factory/result.json')).get('status', ''))")
+          echo "status=${result_status}" >> "$GITHUB_OUTPUT"
 
       - name: Upload epic gate artifact
         if: always()
@@ -362,7 +366,8 @@ jobs:
       needs.guard.outputs.mode == 'batch' &&
       needs.plan.result == 'success' &&
       needs.plan.outputs.blocked != 'true' &&
-      needs.finalize.result == 'success'
+      needs.finalize.result == 'success' &&
+      needs.finalize.outputs.status == 'green'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -451,7 +456,8 @@ jobs:
       needs.guard.outputs.skip != 'true' &&
       needs.guard.outputs.mode == 'batch' &&
       needs.plan.result == 'success' &&
-      needs.plan.outputs.blocked != 'true'
+      needs.plan.outputs.blocked != 'true' &&
+      needs.finalize.outputs.status != 'paused'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

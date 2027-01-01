@@ -430,6 +430,42 @@ def test_resume_with_wip_commit_calls_continue_agent(tmp_path: Path) -> None:
     assert "interrupted" in prompt
 
 
+def test_wip_branch_with_conflict_runs_continue_agent_before_success(
+    tmp_path: Path,
+) -> None:
+    repo = _git_repo(tmp_path)
+    (repo / "work.py").write_text("unfinished\n", encoding="utf-8")
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True, capture_output=True)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "chore(factory): wip", "-m", "Factory-State: wip"],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+    )
+    loop = _repo_loop(tmp_path, repo)
+    calls: list[str] = []
+    loop.history = []
+    loop._assert_protected_untouched = lambda: None  # type: ignore[method-assign]
+    loop._merge_main = lambda: "conflict"  # type: ignore[method-assign]
+    loop._invoke_agent = lambda kind, attempt_no, digest_path=None: (  # type: ignore[method-assign]
+        calls.append(kind) or _agent_ok()
+    )
+    loop._has_conflict_leftovers = lambda: False  # type: ignore[method-assign]
+    loop._needs_info_present = lambda: False  # type: ignore[method-assign]
+    loop._commit_remaining = lambda message: None  # type: ignore[method-assign]
+    loop._merge_in_progress = lambda: False  # type: ignore[method-assign]
+    loop._commits_ahead = lambda: 1  # type: ignore[method-assign]
+    loop._push_after_sync = lambda: None  # type: ignore[method-assign]
+    loop._evaluate_gates = lambda attempt_no, **kwargs: _ok(loop)  # type: ignore[method-assign]
+
+    code = loop.run()
+
+    assert code == 0
+    assert calls == ["conflict", "continue"]
+    result = json.loads(loop.result_file.read_text(encoding="utf-8"))
+    assert result["status"] == "green"
+
+
 def test_resolve_in_progress_conflict_commits_and_leaves_push_to_caller(tmp_path: Path) -> None:
     loop = _loop(tmp_path)
     calls: list[tuple[str, ...]] = []

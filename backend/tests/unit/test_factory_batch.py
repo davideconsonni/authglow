@@ -58,13 +58,15 @@ def _graph(
     *,
     external: dict[int, str] | None = None,
     root: int = 100,
+    labels: dict[int, frozenset[str]] | None = None,
 ) -> batch.Graph:
+    node_labels = labels or {}
     issue_nodes = {
         number: batch.IssueNode(
             number=number,
             title=f"#{number}",
             state=state,
-            labels=frozenset(),
+            labels=node_labels.get(number, frozenset()),
             blockers=blockers,
         )
         for number, state, blockers in nodes
@@ -521,6 +523,74 @@ def test_finish_gate_writes_result_without_publish(
     assert (tmp_path / "factory" / "verification.md").exists()
     assert runner.gh.comments == []  # type: ignore[attr-defined]
     assert runner.gh.label_edits == []  # type: ignore[attr-defined]
+
+
+def test_finish_gate_marks_incomplete_batch_paused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    graph = _graph(
+        [(148, "open", ())],
+        root=138,
+        labels={148: frozenset({"needs-info"})},
+    )
+    monkeypatch.setattr(batch, "fetch_graph", lambda root, gh: graph)
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    runner = batch.BatchRunner(
+        repo_root=tmp_path, factory_dir=tmp_path / "factory", spec_issue=138
+    )
+    runner.gh = _FakeGh()  # type: ignore[assignment]
+    _stub_git_output(runner)
+
+    assert runner.finish_gate() == 0
+
+    result = json.loads((tmp_path / "factory" / "result.json").read_text(encoding="utf-8"))
+    assert result["status"] == "paused"
+    assert not (tmp_path / "factory" / "failure-summary.md").exists()
+    assert runner.gh.comments == []  # type: ignore[attr-defined]
+    assert runner.gh.label_edits == []  # type: ignore[attr-defined]
+
+
+def test_needs_info_child_pause_does_not_mark_spec_failed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from scripts.factory import publish as factory_publish
+
+    graph = _graph(
+        [(148, "open", ())],
+        root=138,
+        labels={148: frozenset({"needs-info"})},
+    )
+    monkeypatch.setattr(batch, "fetch_graph", lambda root, gh: graph)
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    runner = batch.BatchRunner(
+        repo_root=tmp_path, factory_dir=tmp_path / "factory", spec_issue=138
+    )
+    runner.gh = _FakeGh()  # type: ignore[assignment]
+    _stub_git_output(runner)
+    assert runner.finish_gate() == 0
+
+    pub = factory_publish.Publisher(
+        factory_publish.PublishContext(
+            kind="epic",
+            repo_root=tmp_path,
+            artifact_dir=tmp_path / "factory",
+            issue_number=138,
+            base_ref="main",
+            branch="factory/epic-138",
+            epic_branch="factory/epic-138",
+            run_url="https://example.test/run/1",
+        )
+    )
+    gh_calls: list[tuple[str, ...]] = []
+
+    def fake_gh(*args: str, **kwargs: object) -> subprocess.CompletedProcess[str]:
+        gh_calls.append(args)
+        return subprocess.CompletedProcess(["gh", *args], 0, "", "")
+
+    pub._gh = fake_gh  # type: ignore[method-assign]
+
+    assert pub.run() == 0
+    assert gh_calls == []
 
 
 def _conflict_runner(

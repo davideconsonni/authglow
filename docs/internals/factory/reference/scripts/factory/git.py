@@ -156,10 +156,16 @@ def run(
     return result
 
 
+def split_nul_paths(stdout: str) -> list[str]:
+    """Split ``git diff -z`` output into repository-relative paths."""
+    return [part for part in stdout.split("\0") if part]
+
+
 def protected_changes(git_fn, base_ref: str) -> list[str]:
-    result = git_fn("diff", "--name-only", f"origin/{base_ref}...HEAD")
-    changed = [line.strip() for line in result.stdout.splitlines() if line.strip()]
-    return policy.denied_paths(changed)
+    result = git_fn(
+        "diff", "--name-only", "--no-renames", "-z", f"origin/{base_ref}...HEAD"
+    )
+    return policy.denied_paths(split_nul_paths(result.stdout))
 
 
 def git_cmd(
@@ -417,14 +423,15 @@ def validate_bundle(
         repo_root,
         "diff",
         "--name-only",
+        "--no-renames",
+        "-z",
         merge_base.stdout.strip(),
         head,
         auth=False,
     )
     if diff.returncode != 0:
         raise PublishError(f"Could not diff incoming commit: {diff.stderr.strip()}")
-    changed = [line.strip() for line in diff.stdout.splitlines() if line.strip()]
-    denied = policy.denied_paths(changed)
+    denied = policy.denied_paths(split_nul_paths(diff.stdout))
     if denied:
         raise PublishError(
             "Incoming branch touches denylisted paths: " + ", ".join(denied)
