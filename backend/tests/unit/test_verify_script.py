@@ -40,6 +40,19 @@ def test_affected_backend_test_change_runs_only_that_test() -> None:
     assert "tests/unit/test_rbac.py" in checks[0].cmd
 
 
+def test_affected_plan_unions_codegraph_selection(monkeypatch) -> None:
+    monkeypatch.setattr(
+        verify.affected,
+        "codegraph_affected_tests",
+        lambda files: {"tests/unit/test_admin_settings.py"},
+    )
+    checks = verify.build_plan(
+        "affected", ["backend/authglow/services/rbac.py"], [], python="python"
+    )
+    backend = next(check for check in checks if check.name == "backend")
+    assert "tests/unit/test_admin_settings.py" in backend.cmd
+
+
 def test_affected_rbac_service_change_is_local_not_full_unit() -> None:
     checks = verify.build_plan(
         "affected", ["backend/authglow/services/rbac.py"], [], python="python"

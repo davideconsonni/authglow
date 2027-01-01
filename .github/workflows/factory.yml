@@ -152,6 +152,7 @@ jobs:
       FACTORY_REPAIR_TIMEOUT_SECONDS: "1200"
       FACTORY_BATCH_MAX_MINUTES: "300"
       FACTORY_CODEGRAPH_WARMUP: "1"
+      VERIFY_CODEGRAPH_AFFECTED: "1"
       AUTHGLOW_TEST_DATABASE_URL: postgresql://postgres@localhost:5432/authglow_test
     services:
       postgres:
