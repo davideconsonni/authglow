@@ -11,6 +11,7 @@ const mockStore = vi.hoisted(() => ({
   state: 'st-1',
   authCode: 'code-1',
   nonce: 'nonce-1',
+  resource: '',
   codeVerifier: '',
   codeChallenge: '',
   accessToken: '',
@@ -20,6 +21,7 @@ const mockStore = vi.hoisted(() => ({
   setClientSecret: vi.fn(),
   setRedirectUri: vi.fn(),
   setScopes: vi.fn(),
+  setResource: vi.fn(),
   setState: vi.fn(),
   setNonce: vi.fn(),
   setAuthCode: vi.fn(),
@@ -36,10 +38,24 @@ vi.mock('../../../stores/playgroundStore', () => ({
   generateState: () => 'generated-state',
 }))
 
+const RESOURCE_SERVERS = [
+  {
+    resource_server_id: 'rs-1',
+    name: 'Example MCP Server',
+    resource_uri: 'https://mcp.example.com/mcp',
+    kind: 'mcp_server',
+    client_access_policy: 'any_client',
+    allowed_scopes: [{ name: 'mcp:tools', description: 'Call tools' }],
+    is_active: true,
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+  },
+]
+
 const mockApi = vi.hoisted(() => ({
   postForm: vi.fn(),
   post: vi.fn(),
-  get: vi.fn(async () => ({ scopes: [] })),
+  get: vi.fn(),
   put: vi.fn(),
   patch: vi.fn(),
   delete: vi.fn(),
@@ -64,6 +80,10 @@ async function reachCodeStep() {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mockStore.resource = ''
+  mockApi.get.mockImplementation((url: string) =>
+    url === '/api/resource-servers' ? Promise.resolve(RESOURCE_SERVERS) : Promise.resolve({ scopes: [] }),
+  )
   mockApi.postForm.mockResolvedValue({ access_token: 'at-1', refresh_token: 'rt-1' })
 })
 
@@ -129,5 +149,76 @@ describe('AuthorizationCodeFlow', () => {
     await screen.findByText(/Tokens obtained and auto-saved/)
     fireEvent.click(screen.getByText('Start Over'))
     expect(screen.getByText('Client ID *')).toBeInTheDocument()
+  })
+
+  it('keeps legacy behavior when no resource is selected', async () => {
+    render(<AuthorizationCodeFlow />)
+    await screen.findByRole('option', {
+      name: 'Example MCP Server — https://mcp.example.com/mcp',
+    })
+    fireEvent.click(screen.getByTestId('playground-config-next'))
+    await screen.findByText('I have the code')
+    fireEvent.click(screen.getByText('I have the code'))
+    fireEvent.change(screen.getByTestId('playground-auth-code'), { target: { value: 'abc' } })
+    fireEvent.click(screen.getByTestId('playground-exchange-code'))
+    await screen.findByText(/Tokens obtained and auto-saved/)
+    const call = mockApi.postForm.mock.calls[0]
+    expect(call[1]).not.toHaveProperty('resource')
+    const transaction = JSON.parse(sessionStorage.getItem('pg_tx') ?? '{}')
+    expect(transaction.resource).toBeUndefined()
+  })
+
+  it('sends and persists resource on authorization and token requests', async () => {
+    render(<AuthorizationCodeFlow />)
+    await screen.findByRole('option', {
+      name: 'Example MCP Server — https://mcp.example.com/mcp',
+    })
+    fireEvent.change(screen.getByLabelText('Resource Server (optional)'), {
+      target: { value: 'https://mcp.example.com/mcp' },
+    })
+    fireEvent.click(screen.getByTestId('playground-config-next'))
+    await screen.findByText('I have the code')
+
+    const authorizeLink = screen.getByRole('link', { name: /Open in Browser/ })
+    expect(authorizeLink.getAttribute('href')).toContain(
+      `resource=${encodeURIComponent('https://mcp.example.com/mcp')}`,
+    )
+    expect(mockStore.setResource).toHaveBeenCalledWith('https://mcp.example.com/mcp')
+    expect(JSON.parse(sessionStorage.getItem('pg_tx') ?? '{}').resource).toBe(
+      'https://mcp.example.com/mcp',
+    )
+
+    fireEvent.click(screen.getByText('I have the code'))
+    fireEvent.change(screen.getByTestId('playground-auth-code'), { target: { value: 'abc' } })
+    fireEvent.click(screen.getByTestId('playground-exchange-code'))
+    await screen.findByText(/Tokens obtained and auto-saved/)
+    expect(mockApi.postForm).toHaveBeenCalledWith(
+      '/oauth2/token',
+      expect.objectContaining({ resource: 'https://mcp.example.com/mcp' }),
+      expect.anything(),
+    )
+  })
+
+  it('surfaces invalid_target on a bound-chain mismatch', async () => {
+    mockApi.postForm.mockRejectedValueOnce(
+      Object.assign(new Error('bad target'), {
+        status: 400,
+        data: { error: 'invalid_target', error_description: 'Resource does not match the code binding' },
+      }),
+    )
+    render(<AuthorizationCodeFlow />)
+    await screen.findByRole('option', {
+      name: 'Example MCP Server — https://mcp.example.com/mcp',
+    })
+    fireEvent.change(screen.getByLabelText('Resource Server (optional)'), {
+      target: { value: 'https://mcp.example.com/mcp' },
+    })
+    fireEvent.click(screen.getByTestId('playground-config-next'))
+    await screen.findByText('I have the code')
+    fireEvent.click(screen.getByText('I have the code'))
+    fireEvent.change(screen.getByTestId('playground-auth-code'), { target: { value: 'abc' } })
+    fireEvent.click(screen.getByTestId('playground-exchange-code'))
+    const matches = await screen.findAllByText(/invalid_target/)
+    expect(matches.length).toBeGreaterThan(0)
   })
 })

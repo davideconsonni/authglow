@@ -5,7 +5,9 @@ import { usePlaygroundStore, generateState } from '../../../stores/playgroundSto
 import { generateOAuthNonce, generatePkceChallenge, generatePkceVerifier, parseAuthorizationCallback, PLAYGROUND_TRANSACTION_KEY, readJwtClaim } from '../../../lib/oauthCrypto'
 import { FlowStepper } from '../FlowStepper'
 import { ResponsePanel } from '../ResponsePanel'
+import { ResourceServerPicker } from '../ResourceServerPicker'
 import { ScopePicker } from '../../shared/ScopePicker'
+import { formatFlowError } from '../../../lib/playgroundErrors'
 
 const STEPS = [
   { id: 'config', label: 'Configure' },
@@ -33,6 +35,7 @@ export function AuthorizationCodeFlow() {
   const [localClientSecret, setLocalClientSecret] = useState(store.clientSecret)
   const [localRedirectUri, setLocalRedirectUri] = useState(store.redirectUri || `${window.location.origin}/admin/playground/oauth/callback`)
   const [localScopes, setLocalScopes] = useState(store.scopes)
+  const [localResource, setLocalResource] = useState(store.resource ?? '')
   const [localState, setLocalState] = useState(store.state)
   const [localCode, setLocalCode] = useState(store.authCode)
   const [callbackUrl, setCallbackUrl] = useState('')
@@ -52,6 +55,7 @@ export function AuthorizationCodeFlow() {
       code_challenge_method: 'S256',
       nonce: localNonce,
     })
+    if (localResource.trim()) params.set('resource', localResource.trim())
     return `${window.location.origin}/oauth2/authorize?${params.toString()}`
   })()
 
@@ -64,6 +68,7 @@ export function AuthorizationCodeFlow() {
       clientSecret: localClientSecret,
       redirectUri: localRedirectUri,
       scopes: localScopes,
+      resource: localResource.trim() || undefined,
       state: localState,
       nonce: localNonce,
       codeVerifier: pkce.verifier,
@@ -72,6 +77,7 @@ export function AuthorizationCodeFlow() {
     store.setClientSecret(localClientSecret)
     store.setRedirectUri(localRedirectUri)
     store.setScopes(localScopes)
+    store.setResource?.(localResource.trim())
     store.setState(localState)
     store.setNonce(localNonce)
     setCompleted(['config'])
@@ -100,6 +106,7 @@ export function AuthorizationCodeFlow() {
         code_verifier: codeVerifier || '',
       }
       if (localClientId) formBody.client_id = localClientId
+      if (localResource.trim()) formBody.resource = localResource.trim()
       // Strict channel: a `client_secret_basic` client authenticates
       // via the HTTP Basic header, never the form body.
       const headers =
@@ -127,7 +134,7 @@ export function AuthorizationCodeFlow() {
       setCurrentStep('tokens')
     } catch (err: unknown) {
       if (err instanceof Error && 'status' in err) setHttpStatus((err as { status: number }).status)
-      const msg = err instanceof Error ? err.message : 'Failed'
+      const msg = formatFlowError(err)
       setError(msg)
       setResponse(JSON.stringify({ error: msg }, null, 2))
     } finally {
@@ -179,6 +186,11 @@ export function AuthorizationCodeFlow() {
               <button onClick={() => setLocalState(generateState())} className="rounded-xl bg-surface-2 px-3 py-2.5 text-text-muted hover:text-text-secondary" title="Regenerate state"><RefreshCw size={14} /></button>
             </div>
           </div>
+          <ResourceServerPicker
+            value={localResource}
+            onChange={setLocalResource}
+            onApplySuggestedScopes={setLocalScopes}
+          />
           <button onClick={handleConfigNext} disabled={!localClientId || !localRedirectUri} data-testid="playground-config-next" className="btn-cta flex items-center gap-2 rounded-xl bg-gradient-cta px-4 py-2 text-sm font-semibold text-white shadow-glow-accent hover:scale-[1.02]">
             Next <ArrowRight size={16} />
           </button>
@@ -247,7 +259,13 @@ export function AuthorizationCodeFlow() {
         </div>
       )}
 
-      <ResponsePanel response={response} status={httpStatus} error={error} loading={loading} />
+      <ResponsePanel
+        response={response}
+        status={httpStatus}
+        error={error}
+        loading={loading}
+        resource={localResource.trim()}
+      />
     </div>
   )
 }

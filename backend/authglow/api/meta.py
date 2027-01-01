@@ -26,18 +26,20 @@ async def get_meta(request: Request) -> dict:
 
     When ``demo_mode`` is enabled the response includes the demo admin
     credentials so anonymous visitors can log in to the sandbox. When
-    disabled only ``{"demo_mode": false}`` is returned.
+    disabled only the non-sensitive ``demo_mode`` flag and the configured
+    ``issuer`` are returned.
     """
     settings = get_settings()
 
     if not settings.demo_mode:
-        return {"demo_mode": False}
+        return {"demo_mode": False, "issuer": settings.issuer}
 
     # The boot-time password lives on ``app.state`` (set by the lifespan
     # in ``main.py``); it is never persisted or logged.
     demo_password = getattr(request.app.state, "demo_password", None)
     return {
         "demo_mode": True,
+        "issuer": settings.issuer,
         "demo_banner_text": settings.demo_banner_text,
         "demo_user_email": settings.demo_user_email,
         "demo_user_password": demo_password or "",

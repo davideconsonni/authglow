@@ -12,6 +12,8 @@ interface ResponsePanelProps {
   loadingText?: string
   emptyText?: string
   maxHeight?: string
+  /** Selected Resource Server URI for bound-token highlighting/verification. */
+  resource?: string
 }
 
 function hasJwtTokens(response: string): boolean {
@@ -31,6 +33,7 @@ export function ResponsePanel({
   loadingText = 'Waiting for request...',
   emptyText = 'Execute a request to see the response.',
   maxHeight,
+  resource,
 }: ResponsePanelProps) {
   const [copied, setCopied] = useState(false)
   const [tab, setTab] = useState<'raw' | 'decoded'>('raw')
@@ -113,7 +116,7 @@ export function ResponsePanel({
         tab === 'raw' ? (
           <JsonHighlight json={response} maxHeight={maxHeight} />
         ) : (
-          <JwtDecoder response={response} />
+          <JwtDecoder response={response} resource={resource} />
         )
       ) : (
         <pre className="min-h-[120px] max-h-[500px] overflow-auto rounded-xl border border-surface-2 bg-surface-2/50 p-4 font-mono text-xs text-text-muted">
