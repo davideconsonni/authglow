@@ -260,6 +260,28 @@ class FactoryLoop:
     def _merge_in_progress(self) -> bool:
         return self._git("rev-parse", "-q", "--verify", "MERGE_HEAD").returncode == 0
 
+    def _sync_codegraph(self) -> None:
+        """Refresh the CodeGraph index before an agent attempt when present."""
+        if not (self.repo_root / ".codegraph").is_dir():
+            return
+        binary = shutil.which("codegraph")
+        if not binary:
+            print("[codegraph] CLI not found; skipping index sync.", flush=True)
+            return
+        try:
+            result = _run([binary, "sync", str(self.repo_root)], self.repo_root, timeout=180)
+        except subprocess.TimeoutExpired:
+            print("[codegraph] sync timed out; continuing without refresh.", flush=True)
+            return
+        if result.returncode == 0:
+            print("[codegraph] index synced.", flush=True)
+        else:
+            print(
+                f"[codegraph] sync failed ({result.returncode}): "
+                f"{_short(result.stderr or result.stdout)}",
+                flush=True,
+            )
+
     def _protected_changes(self) -> List[str]:
         result = self._git(
             "diff",
@@ -348,8 +370,11 @@ class FactoryLoop:
 
     def _prompt_for(self, kind: str, digest_path: Optional[Path]) -> str:
         completion = (
-            "Work as an unattended agent: do not ask for confirmation. During "
-            "development run targeted tests for the files you touched (see "
+            "Work as an unattended agent: do not ask for confirmation. Use CodeGraph "
+            "first: call the codegraph_explore tool (or shell `codegraph explore "
+            '"<symbols or question>"` / `codegraph node <symbol>`) before '
+            "grep/read/glob; fall back to raw search only if CodeGraph has no match. "
+            "During development run targeted tests for the files you touched (see "
             "TESTING.md); never run the full repository suite — the workflow runs "
             "the authoritative gate and will send you the failing checks if needed. "
             "Before finishing, commit your changes and update the plan/acceptance "
@@ -384,7 +409,9 @@ class FactoryLoop:
                 f"#{self.issue_number} produced conflicts. Resolve all conflicts, "
                 "preserving both the intent of the branch and the changes from "
                 f"origin/{self.base_ref}; remove every conflict marker, then commit "
-                "the merge. Run targeted tests only; the workflow runs the gate. "
+                "the merge. Use CodeGraph first for any code lookup (codegraph_explore "
+                "tool or `codegraph explore`), fall back to grep/read only if it has no "
+                "match. Run targeted tests only; the workflow runs the gate. "
                 "Do not push. Do not modify the gate scripts "
                 "(backend/scripts/affected_tests.py, check_docs.py, "
                 "factory_result_check.py, factory_loop.py, verify.py)."
@@ -444,6 +471,7 @@ class FactoryLoop:
 
         timeout = self.repair_timeout if kind == "repair" else self.initial_timeout
         print(f"\n=== Agent attempt {attempt_no} ({kind}) ===", flush=True)
+        self._sync_codegraph()
         timed_out = False
         with (
             events_path.open("w", encoding="utf-8") as events_handle,
