@@ -84,6 +84,59 @@ async def _resolve_linked_introspection_client(settings: Settings, client_id: st
     )
 
 
+async def _refresh_token_revoked(
+    settings: Settings,
+    token_data: TokenData,
+    server: ResourceServer,
+) -> bool:
+    """Return True when the bound refresh token chain was revoked.
+
+    Spec §3.8: revoking a refresh token (or its family via reuse
+    detection) makes bound access-token introspection ``active:false``
+    while leaving offline JWTs valid until ``exp`` (no ``grant_id``
+    cascade). The association is the natural grant tuple
+    ``(user, client, resource)`` plus revocation time vs token
+    issuance, because v1 does not put a grant id in the token.
+    """
+    from datetime import timezone
+
+    from authglow.repositories.dependencies import get_refresh_token_repository
+
+    iat = token_data.iat
+    if iat is None:
+        return False
+    if iat.tzinfo is None:
+        iat = iat.replace(tzinfo=timezone.utc)
+
+    repo = get_refresh_token_repository(settings=settings)
+    offset = 0
+    page_size = 200
+    while True:
+        tokens, total = await repo.list_all(
+            user_id=token_data.sub, limit=page_size, offset=offset
+        )
+        for rt in tokens:
+            if getattr(rt, "client_id", None) != token_data.client_id:
+                continue
+            if getattr(rt, "resource_server_id", None) != server.resource_server_id:
+                continue
+            if getattr(rt, "resource_uri", None) != server.resource_uri:
+                continue
+            if not getattr(rt, "revoked", False):
+                continue
+            revoked_at = getattr(rt, "revoked_at", None)
+            if revoked_at is None:
+                return True
+            if revoked_at.tzinfo is None:
+                revoked_at = revoked_at.replace(tzinfo=timezone.utc)
+            if revoked_at >= iat:
+                return True
+        offset += len(tokens)
+        if not tokens or offset >= total:
+            break
+    return False
+
+
 async def evaluate_bound_token_introspection(
     settings: Settings,
     token_data: TokenData,
@@ -255,6 +308,12 @@ async def evaluate_bound_token_introspection(
         ):
             return _deny(
                 "consent_invalid",
+                server=server,
+                token_client_id=token_client_id,
+            )
+        if await _refresh_token_revoked(settings, token_data, server):
+            return _deny(
+                "refresh_revoked",
                 server=server,
                 token_client_id=token_client_id,
             )

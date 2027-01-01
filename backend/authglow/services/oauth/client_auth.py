@@ -24,7 +24,8 @@ from authglow.api.oauth_errors import (
     UNAUTHORIZED_CLIENT,
     OAuth2Error,
 )
-from authglow.core.config import get_settings
+from authglow.core import config as config_module
+from authglow.core.config import Settings
 from authglow.core.json_types import JsonDict
 from authglow.models.oauth_client import OAuth2Client
 from authglow.services.cimd import CIMDResolutionError
@@ -35,6 +36,17 @@ from authglow.services.oauth.client_resolver import (
 )
 from authglow.services.oauth2 import OAuth2Service
 from authglow.services.oauth_client import first_party_oauth_client
+
+
+def get_settings() -> Settings:
+    """Resolve settings at call time.
+
+    The wrapper keeps a module-level ``get_settings`` attribute for
+    callers/tests that patch it, while delegating to the config module
+    so ``authglow.core.config.get_settings`` patches always apply
+    regardless of import order.
+    """
+    return config_module.get_settings()
 
 
 async def enforce_grant_allowed(

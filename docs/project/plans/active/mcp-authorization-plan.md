@@ -1,12 +1,12 @@
 ---
 type: plan
-status: ready
+status: done
 ids: MCP-AUTH-NNN
 ---
 
 # AuthGlow as MCP Authorization Server — Implementation Specification
 
-> **Status**: implementation-ready specification — revised after independent technical and security review; all §13 decisions resolved; no production code written.
+> **Status**: implemented and acceptance-verified — all §13 decisions resolved, all four `MCP-AUTH-*` phases complete; evidence in [`docs/product/guides/mcp/acceptance-evidence.md`](../../../../docs/product/guides/mcp/acceptance-evidence.md).
 > **Destination**: AuthGlow acts as the OAuth 2.1 / OIDC authorization server for external MCP servers following the **MCP Authorization specification 2026-07-28**.
 > **Decision record**: wayfinder map [#127](https://github.com/davideconsonni/authglow/issues/127) and resolved tickets [#128](https://github.com/davideconsonni/authglow/issues/128) · [#129](https://github.com/davideconsonni/authglow/issues/129) · [#130](https://github.com/davideconsonni/authglow/issues/130) · [#131](https://github.com/davideconsonni/authglow/issues/131) · [#132](https://github.com/davideconsonni/authglow/issues/132) · [#133](https://github.com/davideconsonni/authglow/issues/133) · [#134](https://github.com/davideconsonni/authglow/issues/134) · [#135](https://github.com/davideconsonni/authglow/issues/135) · [#137](https://github.com/davideconsonni/authglow/issues/137).
 > **Repository map**: see [ARCHITECTURE.md](../../../../ARCHITECTURE.md) for where backend/frontend modules live.
@@ -604,13 +604,14 @@ Must cover:
 
 ## 10. Implementation phases and gates
 
-- [ ] **MCP-AUTH-01 — Phase 1: Protocol and storage core**
+- [x] **MCP-AUTH-01 — Phase 1: Protocol and storage core**
   - Implement the resolved §13 decisions (bound lifetime, no `grant_id`, no bound introspection email/username, DCR default `none`, canonicalization/encoded-slash rejection, URI registry/tombstones + symmetric namespace guard, DPoP exclusion for bound flows, `typ` issuance, live-policy introspection/revocation matrix, path-aware discovery).
   - ResourceServer/Scope/ClientGrant models, `resource_uris` registry/tombstones, repositories (file + Postgres), migration `0014`, canonicalization helper, `ResourceUriNamespace` guard, `invalid_target` error.
   - Opt-in `resource` binding through authorize/SPA/PAR/device/consent/MFA/federation/codes/refresh/token/client_credentials; legacy path preserved when `resource` absent; no binding downgrade/upgrade; strict PKCE S256 all clients; strict scopes for bound flows.
   - `client_credentials` distinction from internal API gate: reserved `client_id` claim on legacy/bound client_credentials tokens; gate rejects `aud=authglow-internal` with `client_id` present (external legacy token behavior preserved).
   - RFC 9068 access-token claims (`typ=at+jwt`, `aud=resource_uri`, `client_id`, `azp`, resource-only scope, no `cnf`, Bearer token type, bound lifetime RS value else 15 min with client field ignored); legacy token and ID-token contracts preserved; JWT encoder per-token `typ` header; `/userinfo` boundary (reject `at+jwt`/`application/at+jwt`, resolve repository/first-party/CIMD audience); bound DPoP rejection before code/refresh consumption; introspection/revocation ownership and all-or-nothing live-policy semantics (bound introspection omits email/username, never partial scope; no `grant_id`); RFC 8414 + OIDC path-aware discovery metadata; DCR public-only hardening (omitted auth method = `none`) + rate limits + audit; resource audit fields.
   - **Gate**: automated protocol/security/unit/integration tests pass, including canonicalization vectors (including encoded `/`/`\`), URI tombstone/namespace symmetry tests, legacy compatibility regression tests, negative internal API `client_credentials` test, lifetime resolution tests, introspection PII-absence/no-partial/live-policy tests, revocation/permission event matrix tests, DPoP exclusion tests, `typ` issuance/validation tests, discovery path-prefix matrix tests, DCR default/confidential rejection tests, wrapper verifier contract (accepts bound token; rejects `typ=JWT`, missing `typ`, `cnf`, wrong-aud/legacy token), existing first-party/internal tests unaffected. DCR/PKCE breaking behavior covered by tests.
+  - **Done** (`00600fb`, `c64c486`, `141bbd8`, `6836ec9`, `ac9ad77`, `c2eeaad`, `6ea1490`, `52d5a11`): Resource Server/scope/grant models and URI registry/tombstones (file + Postgres migration 0014), canonicalization/namespace guard, opt-in resource binding through authorize/PAR/device/consent/MFA/federation/code/refresh/client_credentials, legacy no-resource behavior preserved, bound RS256 `typ=at+jwt` tokens/lifetime, PKCE S256 and public-only DCR hardening, internal API `client_credentials` boundary, bound introspection live-policy matrix including refresh-revocation `refresh_revoked`, discovery path-prefix metadata, DPoP exclusion, admin `dpop_bound` persistence, strict-client optional-field omissions for discovery/DCR/token responses, and `/oauth2/userinfo` rejection of both bound `typ` variants. Verified with the selected backend suite (343 passed: resource-bound flow, grants/introspection, DCR, discovery, DPoP, OIDC/UserInfo, token/client-API/device/offline/internal-gate suites), `examples/mcp-fastmcp-authglow/test_token_validation.py` (20 passed), and `acceptance_matrix.py` (105 checks, 0 failures).
 
 - [x] **MCP-AUTH-02 — Phase 2: CIMD opt-in**
   - CIMD resolver with feature flag/allowlist/open modes, URL validation, SSRF/DNS-rebinding-safe fetch, document/redirect/scope/auth-method validation, namespace collision rejection before fetch, cache/stale/error semantics, discovery flag, audit; storage hardening for URL client IDs; 40+ deterministic tests with mocked transport/DNS.
@@ -618,15 +619,17 @@ Must cover:
   - **Gate**: CIMD test matrix passes (syntax, namespace collision with resource URI/tombstone before fetch, allowlist, SSRF, redirect, document, auth methods, cache, terminal vs transient, metadata-change consent/refresh/live introspection, DCR coexistence); CIMD disabled path has zero outbound fetch.
   - **Done** (`b52add9`): full `CIMDResolver` (strict raw URL validation, namespace collision guard before allowlist/fetch, SSRF-safe masked/pinned DNS+HTTP fetch with streamed 5 KiB cap, document/auth-method/redirect validation, validated-only cache with ETag/304, TTL clamp, single-flight, per-host backoff, stale-if-error and terminal-vs-transient errors), single protocol client resolver (persisted → first-party → CIMD → unknown) wired through authorize/PAR/token/device/consent/MFA/federation/userinfo/introspection, ephemeral client construction (no logo forwarding), metadata-change/mismatch consent+refresh invalidation with audit, CIMD admin settings metadata, loopback production guard, and hashed file consent keys. Verified with `python -m pytest tests/unit/test_cimd.py tests/integration/test_cimd_flows.py` and existing OAuth/OIDC/device/resource-bound/DCR/userinfo regression selections.
 
-- [ ] **MCP-AUTH-03 — Phase 3: Admin UI and consent UI**
+- [x] **MCP-AUTH-03 — Phase 3: Admin UI and consent UI**
   - Resource Servers admin section/form/grants/lifecycle/introspection client; RBAC permissions + role editor; audit log visibility; 409 URI collision/immutability errors and tombstone messaging.
   - Consent resource card, scope descriptions, client/redirect/loopback display, per-(user, client, resource) consent memory, Consents user/admin surfaces, revocation with live-policy effects; legacy consent flows unchanged.
   - Playground resource picker/custom URI in target flows, Introspection context, OIDC Discovery RFC 8414/CIMD flag, token claim highlights + Verify with JWKS (including `typ`/`cnf` checks); flows without resource remain legacy.
   - **Gate**: frontend unit tests + admin/consent/Playground manual verification; accessibility checks pass.
+  - **Done** (`e13082b`, `ac9ad77`, `c2eeaad`, `e14899e`, `943a7d7`): Resource Servers admin UI (lifecycle, grants, introspection client, 409 URI/tombstone messaging), RBAC/audit visibility, per-resource consent card and connected/admin consents surfaces, Playground resource picker/custom URI/introspection/OIDC RFC 8414/CIMD flag/Verify with JWKS (`verifyJwt`, `JwtDecoder`, `ResourceServerPicker`) including `typ`/`cnf` checks, with legacy flows unchanged. Verified with targeted Vitest suites (13 MCP/playground/consent/admin files, 77 passed; 9-file verification selection, 50 passed), plus `npm run typecheck`, `npm run lint`, and `npm run build` all green, and backend consent/resource-server API tests (`tests/unit/test_consent_resource_surfaces.py`, `tests/unit/test_resource_server_api.py`, `tests/integration/test_resource_grants_introspection.py`).
 
-- [ ] **MCP-AUTH-04 — Phase 4: Example, guide, acceptance**
+- [x] **MCP-AUTH-04 — Phase 4: Example, guide, acceptance**
   - `examples/mcp-fastmcp-authglow/` (including mandatory `TypEnforcingJWTVerifier` wrapper), `docs/product/guides/mcp/`, flow docs updates, migration/changelog notes (additive vs breaking).
   - **Gate**: full acceptance evidence using FastMCP sample + MCP Inspector + **OpenCode** with **separate CIMD-off/DCR and CIMD-on runs**; automated CI green; spec invariants §11 and review gates §12 verified; map/destination closed.
+  - **Done** (`728c7da`, `6ab628d`, `6ea1490`, `52d5a11`): runnable FastMCP example with mandatory `TypEnforcingJWTVerifier`, product guide and flow docs, migration/changelog notes split additive vs breaking, reproducible `acceptance_matrix.py` (105 PASS / 0 FAIL), and recorded real OpenCode v2.6.7 Scenario A (DCR fallback) and Scenario B (CIMD `registration=cimd`, no `/oauth2/register`, `ping` → `pong`) in [`acceptance-evidence.md`](../../../../docs/product/guides/mcp/acceptance-evidence.md). All §11.1 invariants, §12 review/traceability/lifecycle/interaction checks, and §13.1–§13.14 decisions are verified; documented residual limitations are recorded in the evidence file.
 
 ---
 
@@ -830,3 +833,11 @@ All §13 decisions are resolved and recorded below. Any change to scope or norma
 
 - **Decision:** keep `client_access_policy` semantics limited to user-delegated flows (`authorization_code`, `device_code`, user-delegated `refresh`): `disabled` denies user-delegated authorization/refresh and makes user-delegated tokens introspection-inactive even when an active grant exists. `client_credentials` is governed solely by an active explicit grant with `allow_client_credentials=true`; `client_access_policy` (`restricted`/`any_client`/`disabled`) is not evaluated for `client_credentials`, so an active M2M grant remains mintable/live-introspectable when policy is `disabled`. `ResourceServer.is_active=false` remains the global disable and blocks all flows including M2M.
 - **Consequences:** §2.1, §2.7, §3.5, §3.8 and §4.1 use identical conditional semantics; tests cover valid M2M under policy `disabled` (issuance + introspection `active:true`), denied user-delegated flows under `disabled`, denied M2M without active grant/with revoked grant, and `is_active=false` denying M2M; no other field meaning changes.
+
+---
+
+## 14. Implementation and acceptance closeout
+
+- **Status:** implemented and acceptance-verified; all phases (MCP-AUTH-01…04) ticked above with Done notes and commit/test references.
+- **Evidence:** [`acceptance-evidence.md`](../../../product/guides/mcp/acceptance-evidence.md) records the scripted 105-check matrix (105 PASS / 0 FAIL), scenario separation A (DCR fallback) and B (real CIMD), MCP Inspector CLI and real OpenCode v2.6.7 runs for both scenarios, legacy smoke first, discovery with path-prefix run, §3.8 live-policy/revocation matrix, Playground Verify with JWKS typ/cnf negatives, §11.1 invariants, §12 gates/lifecycle/interactions, §13.1–§13.14 decisions and the selected backend/FastMCP/frontend/typecheck/lint/build results.
+- **Known residuals:** no `grant_id` cascade in v1 (offline JWT accepted until `exp`; live introspection/refresh are immediate, documented in guide §9/§13.2); legacy in-flight `client_credentials` tokens without the reserved `client_id` claim accepted by `/api/*` only until `exp` (migration window); other MCP clients (Claude Code/Desktop, VS Code, Cursor) are not verified in this matrix; Playwright E2E was not run for Playground Verify (covered by frontend unit/component tests).
