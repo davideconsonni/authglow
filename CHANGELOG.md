@@ -11,6 +11,7 @@
 - PostgreSQL OAuth2 client usage tracking coalesces `last_used_at` writes to at most once per 60 s per client; the SQLAlchemy connection pool is configurable (`DATABASE_POOL_SIZE`, `DATABASE_MAX_OVERFLOW`, `DATABASE_POOL_TIMEOUT`, `DATABASE_POOL_RECYCLE_SECONDS`). Multi-worker startup tolerates concurrent first-party client and RBAC default seeding.
 
 ### Fixed
+- AuthGlow's own APIs and browser session now accept only access tokens issued for AuthGlow (`authglow-internal` or the first-party client). **Breaking:** OAuth clients that called `/api/*` with a token issued to their own `client_id` now receive 401; `/oauth2/userinfo` is unchanged.
 - Frontend design and accessibility pass across the SPA: WCAG AA contrast and control borders in light/dark themes, 2px focus indicators, 44px touch targets, visible form labels and search names, corrected heading order, responsive admin settings, reduced-motion support, lockfile-free IBM Plex Sans typography, clearer sign-in/passkey/MFA/error states, and plain-language error mapping on the login flow.
 - Rate-limit route enumeration (`iter_effective_routes`) now supports FastAPI 0.170 candidate objects, restoring admin rate-limit overrides on the updated framework.
 - Removed the shared `oauth2_clients` row-lock hotspot that dominated login/refresh latency under concurrency (30-user/60 s load: aggregate 13.27 → 17.05 req/s, refresh p95 4000 → 880 ms, zero failures); no-op failed-login counter updates are skipped.

@@ -278,7 +278,7 @@ class TestGetCurrentUser:
 
 
 class TestOA504AudPresence:
-    """OA-504: user-resolving choke points require aud presence (any value)."""
+    """OA-504/OA-505: choke points accept only AuthGlow's own audiences."""
 
     def _svc(self, token_data):
         from unittest.mock import MagicMock
@@ -325,7 +325,7 @@ class TestOA504AudPresence:
                 assert exc_info.value.status_code == 401
                 mock_perms.assert_not_awaited()
 
-    def test_checker_accepts_any_aud_value(self, test_settings):
+    def test_checker_rejects_third_party_aud(self, test_settings):
         from authglow.core.permissions import PermissionChecker
         from authglow.services.rbac import RBACService
 
@@ -334,9 +334,11 @@ class TestOA504AudPresence:
             with patch.object(
                 RBACService, "get_user_permissions", new_callable=AsyncMock
             ) as mock_perms:
-                mock_perms.return_value = {"users.read"}
                 checker = PermissionChecker(required_permissions=["users.read"])
-                assert asyncio_run(checker(self._request(), self._creds())) == "user-1"
+                with pytest.raises(HTTPException) as exc_info:
+                    asyncio_run(checker(self._request(), self._creds()))
+                assert exc_info.value.status_code == 401
+                mock_perms.assert_not_awaited()
 
     def test_core_get_current_user_rejects_token_without_aud(self, test_settings):
         from authglow.core.permissions import get_current_user
