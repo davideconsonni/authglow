@@ -31,6 +31,7 @@ from authglow.api.oauth_errors import register_oauth2_error_handler
 from authglow.api.oidc import router as oidc_router
 from authglow.api.par import router as par_router
 from authglow.api.passkey import router as passkey_router
+from authglow.api.resource_servers import router as resource_servers_router
 from authglow.api.password_reset import router as password_reset_router
 from authglow.api.phone_verification import router as phone_verification_router
 from authglow.api.rbac import router as rbac_router
@@ -310,6 +311,7 @@ app.include_router(admin_router)
 app.include_router(admin_settings_router)
 app.include_router(passkey_router)
 app.include_router(oauth_client_router)
+app.include_router(resource_servers_router)
 app.include_router(api_key_router)
 app.include_router(password_reset_router)
 app.include_router(phone_verification_router)

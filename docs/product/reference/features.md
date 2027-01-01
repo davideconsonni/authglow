@@ -684,7 +684,7 @@ Note: client authentication failures are **not** swallowed as `200 {}`; they ret
 ### Permission Management
 - Full CRUD: `POST/GET/DELETE /api/rbac/permissions` (plus `GET /api/rbac/permissions/{permission_id}`)
 - Each permission has `name` and `description`
-- Seeded permission vocabulary: `users.manage`, `sessions.manage`, `clients.manage`, `keys.manage`, `system.manage`, `roles.manage`, `admin.read`, `roles.read`
+- Seeded permission vocabulary: `users.manage`, `sessions.manage`, `clients.manage`, `resource_servers.read`, `resource_servers.manage`, `keys.manage`, `system.manage`, `roles.manage`, `admin.read`, `roles.read`
 - Admin authority is **role-based, not scope-based**: holding the OAuth `admin` scope does not grant admin endpoints. The seeded **Authglow Administrator** role grants the administrative permissions, and routes are gated with `require_user_with_permission(...)` / admin-role checks
 
 ### Role Management
@@ -1428,3 +1428,16 @@ strength, OAuth2 defaults, DEBUG) still applies. Enabled with `DEMO_MODE=true`.
 | 2026-08    | Added demo mode (`/api/meta`, seeded sandbox admin, warning banner).          |
 | 2026-08    | Unified replacement of the root and `docs/` FEATURES catalogs into this file.  |
 | 2026-06-27 | OIDC/FAPI standards catalog (device auth, DPoP, client JWT auth, FAPI 2.0).    |
+
+
+---
+
+## Resource Servers (MCP / API catalog)
+
+- Admin section `/admin/resource-servers` and API `/api/resource-servers` (create, list, view, edit, enable/disable, delete)
+- Canonical immutable `resource_uri` with live preview; invalid URIs rejected; permanent `resource_uris` registry/tombstones prevent reuse
+- Defaults: MCP Server `any_client`, API `restricted`; `client_access_policy` governs user-delegated flows only (`disabled` does not block an explicit M2M grant; `is_active=false` blocks all flows)
+- Scope definitions (name, display name, description; no OIDC standard scopes, `offline_access` or reserved `admin`)
+- Optional Advanced consent metadata (logo/documentation/policy/terms links), access-token lifetime 300–86400s and introspection client
+- RBAC permissions `resource_servers.read` / `resource_servers.manage` (`admin.read` grants read); audit events on create/update/enable/disable/delete
+- Client grants support soft-revoke tombstones (`status=revoked`) and explicit re-grant

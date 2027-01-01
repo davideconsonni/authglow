@@ -237,6 +237,9 @@ class OAuth2Client(BaseModel):
 class OAuth2ClientCreate(BaseModel):
     """Schema for creating a new OAuth2 client."""
 
+    # Optional admin-chosen client_id (defaults to a generated UUID). Subject to
+    # the symmetric ResourceUriNamespace guard (spec §2.6).
+    client_id: Optional[str] = Field(None, min_length=1, max_length=2048)
     client_name: str = Field(..., min_length=3, max_length=100)
     redirect_uris: List[str] = Field(default_factory=list)
     allowed_post_logout_redirect_uris: List[str] = Field(default_factory=list)
@@ -323,6 +326,9 @@ class OAuth2ClientCreate(BaseModel):
 class OAuth2ClientUpdate(BaseModel):
     """Schema for updating an OAuth2 client."""
 
+    # Accepted only so the namespace guard can reject reserved IDs; client_id
+    # itself is immutable on update (spec §2.6/§2.8).
+    client_id: Optional[str] = Field(None, min_length=1, max_length=2048)
     client_name: Optional[str] = Field(None, min_length=3, max_length=100)
     redirect_uris: Optional[List[str]] = None
     allowed_post_logout_redirect_uris: Optional[List[str]] = None

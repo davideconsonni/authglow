@@ -65,6 +65,8 @@ export function Sidebar() {
         'users.manage',
         'sessions.manage',
         'clients.manage',
+        'resource_servers.read',
+        'resource_servers.manage',
         'keys.manage',
         'system.manage',
         'roles.manage',
@@ -124,6 +126,12 @@ export function Sidebar() {
               { label: 'Federation', icon: Globe, to: ROUTES.ADMIN.FEDERATION },
               { label: 'Webhooks', icon: Webhook, to: ROUTES.ADMIN.WEBHOOKS },
             ]
+          : []),
+        ...(isAdmin ||
+        permissions.includes('admin.read') ||
+        permissions.includes('resource_servers.read') ||
+        permissions.includes('resource_servers.manage')
+          ? [{ label: 'Resource Servers', icon: Server, to: ROUTES.ADMIN.RESOURCE_SERVERS }]
           : []),
         ...(can('sessions.manage')
           ? [

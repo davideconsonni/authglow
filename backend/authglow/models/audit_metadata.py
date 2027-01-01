@@ -420,6 +420,31 @@ class AdminRoleMetadata(AdminActionMetadata):
     role: str
 
 
+class ResourceServerMetadata(BaseAuditMetadata):
+    """Metadata for Resource Server catalog admin events (no secrets)."""
+
+    resource_server_id: Optional[str] = None
+    resource_uri: Optional[str] = None
+    name: Optional[str] = None
+    kind: Optional[str] = None
+    changed_fields: List[str] = Field(default_factory=list)
+    is_active: Optional[bool] = None
+
+
+class ResourceServerGrantMetadata(BaseAuditMetadata):
+    """Metadata for Resource Server client-grant admin events."""
+
+    resource_server_id: Optional[str] = None
+    resource_uri: Optional[str] = None
+    grant_id: Optional[str] = None
+    client_id: Optional[str] = None
+    scopes: List[str] = Field(default_factory=list)
+    allow_user_delegation: Optional[bool] = None
+    allow_client_credentials: Optional[bool] = None
+    status: Optional[str] = None
+    changed_fields: List[str] = Field(default_factory=list)
+
+
 # ============================================================
 # API Key Metadata
 # ============================================================
@@ -612,6 +637,18 @@ METADATA_SCHEMAS: Dict[str, type[BaseAuditMetadata]] = {
     "admin_token_revoked": AdminTokenRevokedMetadata,
     "admin_role_assigned": AdminRoleMetadata,
     "admin_role_removed": AdminRoleMetadata,
+    # Resource Server catalog
+    "resource_server_created": ResourceServerMetadata,
+    "resource_server_updated": ResourceServerMetadata,
+    "resource_server_enabled": ResourceServerMetadata,
+    "resource_server_disabled": ResourceServerMetadata,
+    "resource_server_deleted": ResourceServerMetadata,
+    "resource_server_client_grant_granted": ResourceServerGrantMetadata,
+    "resource_server_client_grant_updated": ResourceServerGrantMetadata,
+    "resource_server_client_grant_regranted": ResourceServerGrantMetadata,
+    "resource_server_client_grant_revoked": ResourceServerGrantMetadata,
+    "resource_server_introspection_client_linked": ResourceServerMetadata,
+    "resource_server_introspection_client_unlinked": ResourceServerMetadata,
     # API Key
     "api_key_created": APIKeyCreatedMetadata,
     "api_key_used": APIKeyUsedMetadata,

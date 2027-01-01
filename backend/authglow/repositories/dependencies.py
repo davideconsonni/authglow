@@ -58,6 +58,9 @@ if TYPE_CHECKING:
         PushedAuthorizationRequestRepository,
         RateLimitConfigRepository,
         RefreshTokenRepository,
+        ResourceServerClientGrantRepository,
+        ResourceServerRepository,
+        ResourceUriRepository,
         RoleRepository,
         SecurityEventRepository,
         SessionRepository,
@@ -261,6 +264,30 @@ _FILE_BACKEND: _BackendMap = {
         "authglow.repositories.file.settings_override",
         "FileSettingsOverrideRepository",
     ),
+    "resource_server": _file_factory(
+        "authglow.repositories.file.resource_server",
+        "FileResourceServerRepository",
+    ),
+    "resource_uri": _file_factory(
+        "authglow.repositories.file.resource_server",
+        "FileResourceUriRepository",
+    ),
+    "resource_server_client_grant": _file_factory(
+        "authglow.repositories.file.resource_server",
+        "FileResourceServerClientGrantRepository",
+    ),
+    "resource_server_grant": _file_factory(
+        "authglow.repositories.file.resource_server",
+        "FileResourceServerClientGrantRepository",
+    ),
+    "resource_servers": _file_factory(
+        "authglow.repositories.file.resource_server",
+        "FileResourceServerRepository",
+    ),
+    "resource_uris": _file_factory(
+        "authglow.repositories.file.resource_server",
+        "FileResourceUriRepository",
+    ),
 }
 
 _POSTGRES_BACKEND: _BackendMap = {
@@ -376,6 +403,30 @@ _POSTGRES_BACKEND: _BackendMap = {
     ),
     "webhook_delivery": _postgres_factory(
         "authglow.repositories.postgres.webhook", "PostgresWebhookDeliveryRepository"
+    ),
+    "resource_server": _postgres_factory(
+        "authglow.repositories.postgres.resource_server",
+        "PostgresResourceServerRepository",
+    ),
+    "resource_uri": _postgres_factory(
+        "authglow.repositories.postgres.resource_server",
+        "PostgresResourceUriRepository",
+    ),
+    "resource_server_client_grant": _postgres_factory(
+        "authglow.repositories.postgres.resource_server",
+        "PostgresResourceServerClientGrantRepository",
+    ),
+    "resource_server_grant": _postgres_factory(
+        "authglow.repositories.postgres.resource_server",
+        "PostgresResourceServerClientGrantRepository",
+    ),
+    "resource_servers": _postgres_factory(
+        "authglow.repositories.postgres.resource_server",
+        "PostgresResourceServerRepository",
+    ),
+    "resource_uris": _postgres_factory(
+        "authglow.repositories.postgres.resource_server",
+        "PostgresResourceUriRepository",
     ),
 }
 
@@ -704,6 +755,27 @@ def get_settings_override_repository(
     return _resolve("settings_override", settings)
 
 
+def get_resource_server_repository(
+    settings: "Settings | None" = None,
+) -> "ResourceServerRepository":
+    """FastAPI factory for the Resource Server repository."""
+    return _resolve("resource_server", settings)
+
+
+def get_resource_uri_repository(
+    settings: "Settings | None" = None,
+) -> "ResourceUriRepository":
+    """FastAPI factory for the permanent resource URI registry repository."""
+    return _resolve("resource_uri", settings)
+
+
+def get_resource_server_client_grant_repository(
+    settings: "Settings | None" = None,
+) -> "ResourceServerClientGrantRepository":
+    """FastAPI factory for the Resource Server client-grant repository."""
+    return _resolve("resource_server_client_grant", settings)
+
+
 __all__ = [
     "get_admin_action_repository",
     "get_api_key_claim_policy_repository",
@@ -729,6 +801,9 @@ __all__ = [
     "get_pushed_authorization_request_repository",
     "get_rate_limit_config_repository",
     "get_refresh_token_repository",
+    "get_resource_server_client_grant_repository",
+    "get_resource_server_repository",
+    "get_resource_uri_repository",
     "get_role_repository",
     "get_security_event_repository",
     "get_session_repository",
