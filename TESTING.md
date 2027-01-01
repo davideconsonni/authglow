@@ -214,6 +214,31 @@ missing, the step falls back to `github.token` and the PR checks require
 manual approval. Rotate the App private key in GitHub App settings and update
 the secret if it is ever exposed.
 
+### Factory credential isolation
+
+The orchestrator and the agent run with separate environments:
+
+- `factory_loop.py` spawns OpenCode (main attempts and CodeGraph warmup) with an explicit
+  allowlist (`build_agent_env`): basic OS/PATH/TMP/XDG variables, `OPENCODE_API_KEY`, and
+  names listed in `FACTORY_AGENT_ENV_ALLOWLIST` (for example
+  `AUTHGLOW_TEST_DATABASE_URL`). GitHub/App/OIDC tokens, `FACTORY_GIT_TOKEN` and
+  `GIT_CONFIG_*` are never inherited by the agent.
+- `actions/checkout` uses `persist-credentials: false`; remote git operations get a
+  non-persistent auth header from `FACTORY_GIT_TOKEN` (`git_auth_env`, passed via
+  `GIT_CONFIG_*` in the git subprocess environment), never written to `.git/config`.
+- Steps receive tokens only when needed: `GH_TOKEN` for `gh` CLI steps,
+  `FACTORY_GIT_TOKEN` for remote git operations, and `OPENCODE_API_KEY` from the OpenCode
+  sign-in step output only for the loop/batch steps. Verification and other helper
+  subprocesses use `build_command_env` (no GitHub tokens or runtime auth key).
+- `backend/tests/unit/test_factory_credentials.py` covers the allowlist, warmup env, git
+  auth env, workflow token scoping/checkout setting, and a fake agent that probes shell,
+  Python, curl and `.git/config` for leaked credentials.
+
+Limit: this is application-level credential isolation for the normal unattended factory
+flow. It does not protect a runner from a deliberately malicious same-user agent (for
+example, inspecting parent process internals); that would require stronger sandboxing or
+user separation.
+
 ### Protected gate scripts
 
 The factory refuses to run the gate on a branch that modifies:
