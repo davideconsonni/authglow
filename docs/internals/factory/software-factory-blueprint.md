@@ -346,8 +346,9 @@ sequenceDiagram
 ```
 
 - Attempt timeout: initial 2700 s, repair 1200 s (CLI/env configurable; propagated to batch
-  children); gate subprocess 2400 s; batch max 300 min; job timeout 350 min (> batch max +
-  setup). Timeouts raised from 1500/900 because real attempts exceeded old limits.
+  children); gate subprocess 2400 s; batch max 300 min; job timeouts: single 350 min (> batch
+  cap + setup), batch `plan` 15 min, each matrix child 120 min, `finalize` 120 min.
+  Timeouts raised from 1500/900 because real attempts exceeded old limits.
 - Lifecycle specifics: issue file always attached, digest on repair; timeout kills process
   and fails; stream events live; parse summary/errors/session; needs-info checked before
   auto-commit; conflict markers checked after conflict attempt (abort/fail if present);
@@ -356,7 +357,9 @@ sequenceDiagram
   without extra repair; protected violation fails before gate; failure writes
   `failure-summary.md`; success writes `verification.md` with attempt history + final check
   lines; needs-info returns success with file present (workflow suppresses PR).
-- Batch children inherit max repairs/timeouts; first child runs CodeGraph warmup only.
+- Batch children inherit max repairs/timeouts; each child runs in its own job/runner and
+  performs its own CodeGraph warmup; the `--decide-child N` guard runs before any install and
+  skips the job when N is not the next planned action.
 
 Troubleshooting essentials:
 
@@ -433,6 +436,21 @@ flowchart LR
 
 ### 2.7 Batch / epic mode
 
+Workflow jobs for a batch spec — sequential but one visible GitHub job per child
+(matrix jobs are expanded lazily by GitHub with `max-parallel: 1`, so only the active slot
+exists until it finishes):
+
+```mermaid
+flowchart LR
+    G["guard"] --> P["plan job<br/>--plan: map + step summary + tickets"]
+    P --> M["child matrix (max-parallel 1, fail-fast false)<br/>factory (148) → factory (149) → ..."]
+    M --> F["finalize job<br/>--finish: plan done? final full gate + one PR"]
+    P -.->|blocked: wait / cycle / empty| X["no child, no finalize"]
+    M -.->|child paused or failed| F2["finalize: incomplete, no PR"]
+```
+
+Scheduler logic (shared by `plan`, `--decide-child`, `--child` and `finalize`):
+
 ```mermaid
 flowchart TD
     A["Label factory on issue with sub-issues"] --> B["Recursively fetch sub-issues + blocked_by"]
@@ -485,7 +503,8 @@ flowchart TD
 
 **Workflow**: triggers `issues: labeled` + `workflow_dispatch` (`issue_number`, `restart`);
 permissions `contents: write`, `issues: write`, `pull-requests: write`, `id-token: write`
-(OIDC only); concurrency per issue non-cancelling; job timeout 350 min; service containers
+(OIDC only); concurrency per issue non-cancelling; job timeouts: single 350 min, batch
+`plan` 15 min, matrix child 120 min, `finalize` 120 min; service containers
 matching CI. Steps: checkout default branch (fetch-depth 0, `persist-credentials: false`) →
 install deps (same as CI, cached) → prepare branch (resume or create; pre-merge origin/base
 on resume so orchestrator scripts are current) + issue context
@@ -626,7 +645,7 @@ Each phase: implement deliverables, run targeted checks, update docs/changelog a
 | **5 Repair + result** | Repair loop ≤2, delta+affected, digest handoff, no-progress stop; `factory_result_check.py` plan/acceptance/checked-spec; protected paths before/after attempts; loop unit tests (sequence, spin, resume, acceptance-only change, pre-push sync) | Broken change fixed within budget; exhausted/no-progress fails cleanly; acceptance/plan failures caught before tests; protected modification fails before gate |
 | **6 CodeGraph** | Pinned CLI + language servers; index build; MCP config direct tools; preflight; warmup + session reuse; sync each attempt; guard plugin; context preload; affected union + tests; profile/prompt exact names | Preflight fails fast on bad config/index/tools; warmup proves real tool call + session; guard blocks raw code reads, allows docs/config/writes/merge; affected union add-only; proof run shows real CodeGraph calls |
 | **7 PR/App/observability** | App token step + fallback; deterministic PR body + fallback + issue comment; live log rendering + tool inputs; artifacts; failure comment branch check; configurable timeouts; explicit allowlist agent env + non-persistent git auth + sanitized helper subprocesses; negative credential tests; cancellation/concurrency | App PR triggers normal CI (no `action_required`); PR body/acceptance/closes correct; logs live; artifact present; fake agent shell/Python/curl probes cannot recover or use GitHub tokens; `.git/config` has no auth; tokens only in steps needing them; timeouts propagate to batch |
-| **8 Batch/epic** | Recursive graph + blocked_by; cycle detect; plan_next resume>start>wait>done; child loop on epic; integration `--no-ff` trailer; child branch delete; pause/resume labels/comments; time cap; final full gate; one PR closes all; integration-conflict abort; unit tests (done, diamond, resume priority, external wait, cycle, trailer) | Proof spec with ≥2 blocked children integrates sequentially, one PR closes all; pauses/resume skips integrated; final full gate once; empty/cycle/wait handled |
+| **8 Batch/epic** | Recursive graph + blocked_by; cycle detect; plan_next resume>start>wait>done; `plan`/`child` matrix (`max-parallel: 1`, reusable `factory-child.yml`, `--decide-child` guard)/`finalize` jobs; child branches `factory/epic-<N>-issue-<M>`; child loop on epic; integration `--no-ff` trailer; child branch delete; pause/resume labels/comments; time cap; final full gate; one PR closes all; integration-conflict abort; unit tests (done, diamond, resume priority, external wait, cycle, trailer, plan tickets, decide skip, finish incomplete/done) | Proof spec with ≥2 blocked children runs as visible sequential matrix jobs, one PR closes all; out-of-order/paused children skip without setup and no PR; final full gate once; empty/cycle/wait handled |
 | **9 Machinery tests + docs** | Unit tests across loop/batch/gate/mapper/result/warmup/guard/config/affected parser; credential-isolation probe tests (allowlist, warmup, git auth env, workflow scoping, fake agent shell/Python/curl); `TESTING.md` factory section + credential contract/limits; `AGENTS.md`/router links; test hygiene pitfalls documented | Tests pass in normal targeted run, no network/LLM; docs check passes |
 | **10 Proof + hardening** | Run proof matrix (§5); record timings/evidence; fix friction; remove temp workflows/branches | Matrix all pass; DoD checklist complete; remaining limitations documented |
 
@@ -649,8 +668,8 @@ Each phase: implement deliverables, run targeted checks, update docs/changelog a
 | 13 | Guard job | No-checkout run works with `GH_REPO`; open PR, closed-PR branch, blockers, non-writer skip correctly |
 | 14 | DB/service tests | Dedicated test DB env present; DB tests actually executed (not skipped); migrations dry-run; no `DATABASE_URL` leak |
 | 15 | Frontend non-src / docs triggers | Frontend non-src runs full frontend tests; docs/config triggers docs check; component split matches CI |
-| 16 | Batch happy path | Sequential child loops in blocker order; integration trailers; child branches cleaned; one PR closes spec+children; single final full gate |
-| 17 | Batch pauses/graph errors | Child needs-info/failure pauses parent and resumes correctly; external blocker/cycle/empty/integration-conflict handled |
+| 16 | Batch happy path | `plan` emits ordered `tickets` and map; `child` matrix jobs run one at a time in blocker order; integration trailers; child branches `factory/epic-N-issue-M` cleaned after merge; one PR closes spec+children; single final full gate in `finalize` |
+| 17 | Batch pauses/graph errors | Child needs-info/failure pauses parent, later matrix children skip before setup, `finalize` opens no PR; external blocker/cycle/empty/integration-conflict handled |
 | 18 | CI speedups | PR concurrency cancels superseded; caches; advisory job separate; container smoke only relevant changes |
 | 19 | Secret handling | No credential-like literals; scanner config only documented test vectors; simulated leak remediation includes revoke + history rewrite |
 | 20 | Timeouts/live logs/artifacts | Forced timeout kills and preserves branch; live agent/tool lines stream; attempts artifact uploads |
@@ -881,9 +900,9 @@ jobs:
         # blocked_by summary skip; clear factory-failed/needs-info
         # needs_info_resume = single && had needs-info && branch_exists
         # outputs skip, branch_exists, needs_info_resume, mode, branch
-  implement:
+  implement:                       # single mode only
     needs: guard
-    if: needs.guard.outputs.skip != 'true'
+    if: needs.guard.outputs.skip != 'true' && needs.guard.outputs.mode == 'single'
     runs-on: ubuntu-latest
     timeout-minutes: 350
     services:
@@ -914,11 +933,7 @@ jobs:
         push (abort on conflict, the loop resolves it); write issue.md/issue-body.md/issue-spec.md
       - codegraph init -y; preflight check_codegraph_mcp
       - authenticate agent (GitHub OIDC token-exchange, masked, step output token; or secret)
-      - run factory loop (single) env: FACTORY_GIT_TOKEN + OPENCODE_API_KEY (no GH_TOKEN)
-        / batch: separate jobs `plan` (--plan, GH_TOKEN+FACTORY_GIT_TOKEN), `child` matrix
-        max-parallel 1 via reusable factory-child.yml (--decide-child N then --child N, env
-        GH_TOKEN+FACTORY_GIT_TOKEN+OPENCODE_API_KEY), `finalize` (--finish, GH_TOKEN +
-        FACTORY_GIT_TOKEN) then App token + PR
+      - run factory loop env: FACTORY_GIT_TOKEN + OPENCODE_API_KEY (no GH_TOKEN)
       - handle blocking questions (single) env GH_TOKEN: if needs-info non-empty comment
         (4k cap), remove factory add needs-info, set blocked=true
       - create GitHub App token if var configured and not blocked
@@ -933,11 +948,71 @@ jobs:
       - report failure on issue (failure() && !cancelled()) env GH_TOKEN: add factory-failed;
         comment run link + failure-summary (2.5k cap); claim branch preserved only if remote
         ref exists
+  plan:                              # batch mode: map + ordered matrix tickets
+    needs: guard
+    if: needs.guard.outputs.skip != 'true' && needs.guard.outputs.mode == 'batch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs: { tickets: ${{ steps.plan.outputs.tickets }}, blocked: ${{ steps.plan.outputs.blocked }} }
+    steps:
+      - checkout default branch (fetch-depth 0, persist-credentials: false); set up python
+      - fetch origin/<branch> when branch_exists
+      - compute batch plan env GH_TOKEN + FACTORY_GIT_TOKEN:
+        python3 backend/scripts/factory_batch.py --spec-issue N --base-ref <base> \
+          --epic-branch <branch> --repo-root "$GITHUB_WORKSPACE" --factory-dir /tmp/factory --plan
+        # publishes map (log, step summary, comment); writes tickets=[...] and blocked
+  child:                             # one visible matrix job per planned child, sequential
+    needs: [guard, plan]
+    if: tickets not empty && plan.blocked != 'true'
+    permissions: { contents: write, issues: write, pull-requests: write, id-token: write }
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix: { issue: ${{ fromJSON(needs.plan.outputs.tickets) }} }
+    uses: ./.github/workflows/factory-child.yml
+    with: { spec_issue: N, issue_number: ${{ matrix.issue }}, base_ref: <base>, epic_branch: <branch> }
+    secrets: inherit
+  finalize:
+    needs: [guard, plan, child]
+    if: always() && !cancelled() && mode == 'batch' && needs.plan.result == 'success'
+        && needs.plan.outputs.blocked != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    services:
+      # same test DB / service containers as CI
+    steps:
+      - checkout default branch; set up python/uv/node; install backend + frontend deps
+      - prepare epic branch (resume/create from base; pre-merge origin/<base>; push)
+      - run batch finish env GH_TOKEN + FACTORY_GIT_TOKEN:
+        python3 backend/scripts/factory_batch.py ... --finish
+        # requires plan done; runs final full gate; writes verification/closes/summary +
+        # issue-spec for the spec; blocked=true when a child paused/failed
+      - create GitHub App token if var configured and finish.blocked != 'true'
+      - push branch and open PR (same body/reuse/retry logic as single) when blocked != 'true'
+      - report failure on issue (same as single)
+
+# factory-child.yml (reusable workflow_call: spec_issue, issue_number, base_ref, epic_branch)
+jobs:
+  child:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    services:
+      # same test DB / service containers as CI
+    steps:
+      - checkout default branch; set up python
+      - prepare epic branch (resume/create from base; pre-merge origin/<base>; push)
+      - decide env GH_TOKEN: python3 backend/scripts/factory_batch.py ... --decide-child N
+        # outputs run=true only when N is the next planned action (start/resume)
+      - setup uv/node/deps/CLIs/CodeGraph/warmup/sign-in   # all if: steps.decide.outputs.run == 'true'
+      - run factory child env GH_TOKEN + FACTORY_GIT_TOKEN + OPENCODE_API_KEY:
+        python3 backend/scripts/factory_batch.py ... --child N
+      - upload /tmp/factory/children/N/attempts artifact (always, only if run)
 ```
 
-Guard/prepare/batch/needs-info/PR/failure steps receive `GH_TOKEN` only where they call `gh`;
-git push/fetch steps use `FACTORY_GIT_TOKEN`; loop/batch get `OPENCODE_API_KEY` from the
-sign-in step output. Agent and helper subprocess envs are allowlisted by the orchestrator
+Guard/prepare/plan/decide/PR/failure steps receive `GH_TOKEN` only where they call `gh`;
+git push/fetch steps use `FACTORY_GIT_TOKEN`; the single loop and `--child` get
+`OPENCODE_API_KEY` from the sign-in step output (`--plan`, `--decide-child` and `--finish`
+never see it). Agent and helper subprocess envs are allowlisted by the orchestrator
 (no GitHub/App/OIDC/git credentials); residual limit: same-user runner introspection needs
 stronger sandboxing and is out of scope.
 
@@ -950,8 +1025,8 @@ stronger sandboxing and is out of scope.
 | `FACTORY_REPAIR_TIMEOUT_SECONDS` / `--repair-timeout` | CLI 900; workflow 1200 | Repair rounds |
 | `FACTORY_BATCH_MAX_MINUTES` / `--max-minutes` | `300` | Batch pause cap |
 | Gate timeout | `2400` s | Per gate subprocess |
-| Job timeout | `350` min | > batch cap + setup + margin |
-| `FACTORY_CODEGRAPH_WARMUP` | `0` local, `1` CI | Warmup only first attempt/child |
+| Job timeouts | single `350` min; batch `plan` `15`; matrix child `120`; `finalize` `120` | Single > batch cap + setup + margin |
+| `FACTORY_CODEGRAPH_WARMUP` | `0` local, `1` CI | Warmup on the first attempt (single) or in each child job (batch) |
 | `VERIFY_CODEGRAPH_AFFECTED` | `0` default, `1` factory | Add-only union in affected |
 | CodeGraph affected depth | `3` | Tunable; validate on real changes |
 | CodeGraph sync / preload / status / MCP timeouts | 180 / 90 / 60 / 30 s | Sync/preload non-fatal; preflight fatal |
