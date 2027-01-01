@@ -27,19 +27,13 @@ from pathlib import Path
 from typing import Any, List, Optional, Sequence, Union
 
 try:
-    from scripts import codegraph_warmup
+    from scripts import codegraph_warmup, factory_policy
 except ImportError:
     import codegraph_warmup  # type: ignore[no-redef]
+    import factory_policy  # type: ignore[no-redef]
 
 MODEL = "opencode-go/deepseek-v4.1-flash"
 AGENT = "factory"
-PROTECTED_PATHS = (
-    "backend/scripts/affected_tests.py",
-    "backend/scripts/check_docs.py",
-    "backend/scripts/factory_loop.py",
-    "backend/scripts/factory_result_check.py",
-    "backend/scripts/verify.py",
-)
 WIP_TRAILER = "Factory-State: wip"
 
 
@@ -338,6 +332,7 @@ class FactoryLoop:
         repair_timeout: int = 900,
         opencode_bin: Optional[Union[str, Sequence[str]]] = None,
         codegraph_warmup: Optional[bool] = None,
+        push_enabled: bool = True,
     ) -> None:
         self.repo_root = repo_root.resolve()
         self.factory_dir = factory_dir
@@ -376,6 +371,9 @@ class FactoryLoop:
         self.failure_summary_file = self.factory_dir / "failure-summary.md"
         self._conflict_files: List[str] = []
         self._continue_reason = ""
+        self.push_enabled = push_enabled
+        self._wip_saved = False
+        self.result_file = self.factory_dir / "result.json"
 
     # ------------------------------------------------------------------ git
 
@@ -532,14 +530,9 @@ class FactoryLoop:
             )
 
     def _protected_changes(self) -> List[str]:
-        result = self._git(
-            "diff",
-            "--name-only",
-            f"origin/{self.base_ref}...HEAD",
-            "--",
-            *PROTECTED_PATHS,
-        )
-        return [line.strip() for line in result.stdout.splitlines() if line.strip()]
+        result = self._git("diff", "--name-only", f"origin/{self.base_ref}...HEAD")
+        changed = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+        return factory_policy.denied_paths(changed)
 
     def _assert_protected_untouched(self) -> None:
         changed = self._protected_changes()
@@ -551,6 +544,9 @@ class FactoryLoop:
             )
 
     def _push_branch(self) -> None:
+        if not self.push_enabled:
+            print("Push disabled in agent job; publish job pushes later.", flush=True)
+            return
         if self._commits_ahead() <= 0:
             return
         result = self._git("push", "origin", f"HEAD:refs/heads/{self.branch}")
@@ -586,6 +582,7 @@ class FactoryLoop:
             result = self._git("commit", "--allow-empty", "-m", message, "-m", WIP_TRAILER)
         if result.returncode != 0:
             raise LoopError(f"WIP commit failed:\n{result.stdout}{result.stderr}")
+        self._wip_saved = True
         protected = self._protected_changes()
         if protected:
             print(
@@ -1033,9 +1030,22 @@ class FactoryLoop:
 
     # ----------------------------------------------------------- lifecycle
 
+    def _write_result(self, status: str, message: str = "") -> None:
+        self.factory_dir.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "status": status,
+            "issue": self.issue_number,
+            "branch": self.branch,
+            "message": message[:2000],
+        }
+        self.result_file.write_text(
+            json.dumps(payload, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+
     def _handle_needs_info(self) -> int:
         self._abort_merge()
         self._push_after_sync()
+        self._write_result("needs-info")
         print(
             "Agent requested more information; stopping without opening a PR. "
             f"Questions: {self.needs_info_file}"
@@ -1052,6 +1062,7 @@ class FactoryLoop:
             lines.append("")
             lines.append(self.latest_digest.read_text(encoding="utf-8")[:5000].strip())
         self.failure_summary_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        self._write_result("wip" if self._wip_saved else "failed", message)
         return 1
 
     def _record_success(self, attempt_no: int, kind: str, outcome: GateOutcome) -> int:
@@ -1065,6 +1076,7 @@ class FactoryLoop:
             + "\n"
         )
         self.verification_file.write_text(body, encoding="utf-8")
+        self._write_result("green")
         print(f"\nFactory verification passed after {self.attempt_no} attempt(s).")
         return 0
 
@@ -1258,6 +1270,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )
     parser.add_argument("--resume-needs-info", action="store_true")
     parser.add_argument(
+        "--no-push",
+        action="store_true",
+        help="commit locally only; the publish job pushes the bundle",
+    )
+    parser.add_argument(
         "--initial-timeout",
         type=int,
         default=int(os.environ.get("FACTORY_INITIAL_TIMEOUT_SECONDS", "1500")),
@@ -1281,6 +1298,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         resume_needs_info=args.resume_needs_info,
         initial_timeout=args.initial_timeout,
         repair_timeout=args.repair_timeout,
+        push_enabled=not args.no_push,
     )
     return loop.run()
 

@@ -15,12 +15,6 @@ on:
         default: false
         type: boolean
 
-permissions:
-  id-token: write
-  contents: write
-  issues: write
-  pull-requests: write
-
 env:
   GH_REPO: ${{ github.repository }}
 
@@ -33,6 +27,10 @@ jobs:
     name: Validate factory run
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'factory'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
     outputs:
       skip: ${{ steps.guards.outputs.skip }}
       branch_exists: ${{ steps.guards.outputs.branch_exists }}
@@ -134,17 +132,20 @@ jobs:
           echo "mode=${mode}" >> "$GITHUB_OUTPUT"
           echo "branch=${BRANCH}" >> "$GITHUB_OUTPUT"
 
-  implement:
-    name: Implement issue and open PR
+  agent:
+    name: Run factory agent (read-only)
     needs: guard
     if: needs.guard.outputs.skip != 'true' && needs.guard.outputs.mode == 'single'
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 340
+    permissions:
+      contents: read
+      issues: read
+      id-token: write
     env:
       ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
       BASE_REF: ${{ github.event.repository.default_branch }}
       BRANCH: ${{ needs.guard.outputs.branch }}
-      MODE: ${{ needs.guard.outputs.mode }}
       BRANCH_EXISTS: ${{ needs.guard.outputs.branch_exists }}
       NEEDS_INFO_RESUME: ${{ needs.guard.outputs.needs_info_resume }}
       MAX_REPAIR_ATTEMPTS: "2"
@@ -239,22 +240,21 @@ jobs:
           export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$FACTORY_GIT_TOKEN" | base64 -w0)"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin "${BASE_REF}"
+          git fetch origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
           if [ "${BRANCH_EXISTS}" = "true" ]; then
-            git fetch origin "${BRANCH}:refs/remotes/origin/${BRANCH}"
+            git fetch origin "+refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}"
             git checkout -B "${BRANCH}" "origin/${BRANCH}"
             echo "Resuming existing branch ${BRANCH}."
           else
             git checkout -b "${BRANCH}" "origin/${BASE_REF}"
             echo "Created fresh branch ${BRANCH} from origin/${BASE_REF}."
           fi
-          # Pre-merge the latest base into a resumed branch before any factory script
-          # runs, so a resume never executes stale orchestrator code from an old branch.
+          # Pre-merge the latest base locally before any factory script runs; the
+          # publish job pushes the result after trust-boundary validation.
           if [ "${BRANCH_EXISTS}" = "true" ] \
             && ! git merge-base --is-ancestor "origin/${BASE_REF}" HEAD; then
             if git merge --no-edit -m "chore(factory): sync ${BASE_REF} into ${BRANCH}" "origin/${BASE_REF}"; then
-              git push origin "HEAD:refs/heads/${BRANCH}" \
-                || echo "warning: pre-merge push failed; the factory loop will push later."
+              echo "Merged origin/${BASE_REF} into ${BRANCH} locally."
             else
               git merge --abort || true
               echo "Pre-merge with origin/${BASE_REF} conflicted; the factory loop will resolve it."
@@ -267,7 +267,7 @@ jobs:
           gh issue view "$ISSUE_NUMBER" --json body --jq '.body // ""' > /tmp/factory/issue-body.md
           {
             gh issue view "$ISSUE_NUMBER" --json number,title,body \
-              --jq '"## Issue\n**#\(.number) — \(.title)**\n\n\(.body // "")"'
+              --jq '"## Issue\n**#\(.number) - \(.title)**\n\n\(.body // "")"'
             comments=$(gh issue view "$ISSUE_NUMBER" --json comments \
               --jq '[.comments[] | select((.authorAssociation == "OWNER" or .authorAssociation == "MEMBER" or .authorAssociation == "COLLABORATOR" or .author.login == "github-actions") and .author.login != "github-actions") | "- " + (.body // "")] | join("\n")')
             if [ -n "$comments" ]; then
@@ -307,7 +307,7 @@ jobs:
 
       - name: Run factory loop
         id: factory_loop
-        if: needs.guard.outputs.mode == 'single'
+        timeout-minutes: 300
         shell: bash
         env:
           FACTORY_GIT_TOKEN: ${{ github.token }}
@@ -321,6 +321,7 @@ jobs:
               --branch "$BRANCH" \
               --factory-dir /tmp/factory \
               --max-repairs "${MAX_REPAIR_ATTEMPTS}" \
+              --no-push \
               --resume-needs-info
           else
             python3 backend/scripts/factory_loop.py \
@@ -328,36 +329,67 @@ jobs:
               --base-ref "$BASE_REF" \
               --branch "$BRANCH" \
               --factory-dir /tmp/factory \
-              --max-repairs "${MAX_REPAIR_ATTEMPTS}"
+              --max-repairs "${MAX_REPAIR_ATTEMPTS}" \
+              --no-push
           fi
 
-      - name: Handle blocking questions
-        id: needs_info
-        if: steps.factory_loop.outcome == 'success'
+      - name: Package agent artifact
+        if: always()
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          if [ -s /tmp/factory/needs-info.md ]; then
-            {
-              echo "Factory: sviluppo bloccato, servono ulteriori informazioni:"
-              echo
-              head -c 4000 /tmp/factory/needs-info.md
-              echo
-              echo
-              echo "Quando hai risposto, riapplica la label \`factory\` per riprendere dal branch corrente."
-            } > /tmp/factory/needs-info-comment.md
-            gh issue comment "$ISSUE_NUMBER" --body-file /tmp/factory/needs-info-comment.md
-            gh issue edit "$ISSUE_NUMBER" --remove-label factory --add-label needs-info || true
-            echo "blocked=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "blocked=false" >> "$GITHUB_OUTPUT"
+          set -uo pipefail
+          mkdir -p /tmp/factory
+          if [ ! -f /tmp/factory/result.json ]; then
+            printf '{"status":"failed","message":"agent job ended before writing result.json"}\n' > /tmp/factory/result.json
           fi
+          if git rev-parse --verify --quiet "refs/heads/${BRANCH}" >/dev/null 2>&1 \
+            && [ "$(git rev-list --count "origin/${BASE_REF}..${BRANCH}" 2>/dev/null || echo 0)" -gt 0 ]; then
+            git bundle create /tmp/factory/branch.bundle "refs/heads/${BRANCH}" "^origin/${BASE_REF}" || true
+          fi
+
+      - name: Upload factory agent artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-artifact-${{ github.run_id }}
+          path: /tmp/factory
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish factory result
+    needs: [guard, agent]
+    if: |
+      always() && !cancelled() &&
+      needs.guard.outputs.skip != 'true' &&
+      needs.guard.outputs.mode == 'single'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      actions: read
+    env:
+      ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
+      BASE_REF: ${{ github.event.repository.default_branch }}
+      BRANCH: ${{ needs.guard.outputs.branch }}
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
 
       - name: Create factory GitHub App token
         id: factory_token
-        if: vars.FACTORY_APP_CLIENT_ID != '' && steps.needs_info.outputs.blocked != 'true'
+        if: vars.FACTORY_APP_CLIENT_ID != ''
         uses: actions/create-github-app-token@v3
         with:
           client-id: ${{ vars.FACTORY_APP_CLIENT_ID }}
@@ -368,9 +400,14 @@ jobs:
           permission-issues: write
           permission-pull-requests: write
 
-      - name: Push branch and open pull request
-        id: open_pr
-        if: steps.needs_info.outputs.blocked != 'true'
+      - name: Download agent artifact
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: factory-artifact-${{ github.run_id }}
+          path: /tmp/factory
+
+      - name: Publish result
         shell: bash
         env:
           GH_TOKEN: ${{ steps.factory_token.outputs.token || github.token }}
@@ -378,128 +415,16 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          export GIT_TERMINAL_PROMPT=0
-          export GIT_CONFIG_COUNT=1
-          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
-          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$FACTORY_GIT_TOKEN" | base64 -w0)"
-          git push -u origin "$BRANCH"
-          title="$(gh issue view "$ISSUE_NUMBER" --json title --jq .title)"
-          {
-            if [ -s /tmp/factory/closes-lines.txt ]; then
-              cat /tmp/factory/closes-lines.txt
-            else
-              echo "Closes #${ISSUE_NUMBER}"
-            fi
-            echo
-            if [ -s /tmp/factory/issue-spec.md ]; then
-              cat /tmp/factory/issue-spec.md
-              echo
-              echo
-            fi
-            if [ -s /tmp/factory/pr-body.md ] \
-              && grep -qE '^##[[:space:]]+Summary[[:space:]]*$' /tmp/factory/pr-body.md \
-              && grep -qE '^##[[:space:]]+Evidence[[:space:]]*$' /tmp/factory/pr-body.md \
-              && grep -qE '^##[[:space:]]+Merge Danger[[:space:]]*$' /tmp/factory/pr-body.md; then
-              head -c 8000 /tmp/factory/pr-body.md
-              echo
-            else
-              echo "## Summary"
-              echo
-              if [ -s /tmp/factory/agent-summary.md ]; then
-                head -c 4000 /tmp/factory/agent-summary.md
-              else
-                echo "_OpenCode completed without a written summary._"
-              fi
-              echo
-              echo
-              echo "## Evidence"
-              echo
-              echo "- Workflow verification gate passed; see the run link below."
-              echo
-              echo "## Merge Danger"
-              echo
-              echo "**Door:** two-way"
-              echo
-              echo "**Blast Radius:** scoped to issue #${ISSUE_NUMBER}"
-              echo
-            fi
-            echo
-            echo "---"
-            echo
-            echo "### Changed files"
-            echo
-            git diff --name-only "origin/${BASE_REF}...HEAD" | sed 's/^/- /'
-            echo
-            git diff --shortstat "origin/${BASE_REF}...HEAD" | sed 's/^/Diff: /'
-            echo
-            echo "### Commits"
-            echo
-            git log --reverse --oneline "origin/${BASE_REF}..HEAD" | sed 's/^/- /'
-            echo
-            echo "### Verification (workflow)"
-            echo
-            if [ -s /tmp/factory/verification.md ]; then
-              cat /tmp/factory/verification.md
-            fi
-            echo "- Workflow run: ${RUN_URL}"
-            echo
-            echo "<sub>Generated by the \`factory\` workflow. The Issue section is verbatim from GitHub; agent sections follow the \`pr\` skill.</sub>"
-          } > /tmp/factory/final-pr-body.md
-          pr_url="$(gh pr list --head "$BRANCH" --state open --json url --jq '.[0].url // empty' || true)"
-          attempt=1
-          while [ -z "$pr_url" ] && [ "$attempt" -le 3 ]; do
-            if out="$(gh pr create --base "$BASE_REF" --head "$BRANCH" --title "Implement #${ISSUE_NUMBER}: ${title}" --body-file /tmp/factory/final-pr-body.md 2>/tmp/factory/pr-create-error.txt)"; then
-              pr_url="$out"
-              break
-            fi
-            echo "gh pr create failed (attempt ${attempt}/3): $(cat /tmp/factory/pr-create-error.txt)" >&2
-            pr_url="$(gh pr list --head "$BRANCH" --state open --json url --jq '.[0].url // empty' || true)"
-            if [ -z "$pr_url" ] && [ "$attempt" -lt 3 ]; then
-              sleep $((attempt * 15))
-            fi
-            attempt=$((attempt + 1))
-          done
-          if [ -z "$pr_url" ]; then
-            echo "::error::Could not open pull request for ${BRANCH} after 3 attempts" >&2
-            exit 1
-          fi
-          gh issue comment "$ISSUE_NUMBER" --body "Factory: PR aperta → ${pr_url}"
-          echo "pr_url=${pr_url}" >> "$GITHUB_OUTPUT"
-
-      - name: Upload factory attempt events
-        if: always() && needs.guard.outputs.skip != 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: factory-events-${{ github.run_id }}
-          path: /tmp/factory/attempts
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Report failure on issue
-        if: failure() && !cancelled()
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          gh issue edit "$ISSUE_NUMBER" --add-label factory-failed || true
-          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${BRANCH}" >/dev/null 2>&1; then
-            branch_message="Factory: esecuzione fallita. Il branch \`${BRANCH}\` è stato conservato: riapplica la label \`factory\` per riprendere da dove era rimasto (oppure usa \`workflow_dispatch\` con \`restart: true\` per ripartire da ${BASE_REF})."
-          else
-            branch_message="Factory: esecuzione fallita. Nessun commit è stato salvato sul branch remoto \`${BRANCH}\` (push non riuscito o nessun commit prodotto): riapplica la label \`factory\` per ripartire da ${BASE_REF}."
-          fi
-          {
-            echo "$branch_message"
-            echo
-            echo "Dettagli nel run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-            if [ -s /tmp/factory/failure-summary.md ]; then
-              echo
-              echo "---"
-              echo
-              head -c 2500 /tmp/factory/failure-summary.md
-            fi
-          } > /tmp/factory/failure-comment.md
-          gh issue comment "$ISSUE_NUMBER" --body-file /tmp/factory/failure-comment.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python3 backend/scripts/factory_publish.py \
+            --kind issue \
+            --issue-number "$ISSUE_NUMBER" \
+            --base-ref "$BASE_REF" \
+            --branch "$BRANCH" \
+            --artifact-dir /tmp/factory \
+            --repo-root "$GITHUB_WORKSPACE" \
+            --run-url "$RUN_URL"
 
   plan:
     name: Plan factory batch
@@ -507,6 +432,9 @@ jobs:
     if: needs.guard.outputs.skip != 'true' && needs.guard.outputs.mode == 'batch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
     outputs:
       tickets: ${{ steps.plan.outputs.tickets }}
       blocked: ${{ steps.plan.outputs.blocked }}
@@ -568,6 +496,7 @@ jobs:
       issues: write
       pull-requests: write
       id-token: write
+      actions: read
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -582,7 +511,7 @@ jobs:
     secrets: inherit
 
   finalize:
-    name: Finish factory batch
+    name: Run batch final gate (read-only)
     needs: [guard, plan, child]
     if: |
       always() && !cancelled() &&
@@ -592,6 +521,9 @@ jobs:
       needs.plan.outputs.blocked != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    permissions:
+      contents: read
+      issues: read
     env:
       ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
       BASE_REF: ${{ github.event.repository.default_branch }}
@@ -650,9 +582,6 @@ jobs:
           npm ci
           cp .env.example .env
 
-      - name: Install OpenCode CLI
-        run: npm install --global @opencode/cli@2.6.7
-
       - name: Install CodeGraph CLI
         run: npm install --global @colbymchenry/codegraph@1.6.2
 
@@ -690,11 +619,10 @@ jobs:
             git checkout -B "${BRANCH}" "origin/${BRANCH}"
           else
             git checkout -b "${BRANCH}" "origin/${BASE_REF}"
-            git push -u origin "${BRANCH}" || true
           fi
           if ! git merge-base --is-ancestor "origin/${BASE_REF}" HEAD; then
             if git merge --no-edit -m "chore(factory): sync ${BASE_REF} into ${BRANCH}" "origin/${BASE_REF}"; then
-              git push origin "HEAD:refs/heads/${BRANCH}" || echo "warning: pre-merge push failed."
+              echo "Merged origin/${BASE_REF} into ${BRANCH} locally."
             else
               git merge --abort || true
               echo "Pre-merge with origin/${BASE_REF} conflicted."
@@ -709,34 +637,12 @@ jobs:
           codegraph init -y
           codegraph status
 
-      - name: Verify CodeGraph MCP
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 .github/scripts/check_codegraph_mcp.py
-
-      - name: Sign in to OpenCode
-        id: opencode_auth
-        env:
-          AUDIENCE: https://opencode.ai/console
-        run: |
-          oidc=$(curl -sSf --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -r .value)
-          token=$(curl -sSf https://opencode.ai/console/auth/oauth/token \
-            -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
-            -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
-            -d client_id=<opencode-cli-client-id> \
-            -d subject_token="$oidc" | jq -r .access_token)
-          echo "::add-mask::$token"
-          echo "token=$token" >> "$GITHUB_OUTPUT"
-
-      - name: Run batch finish
+      - name: Run batch finish gate
         id: finish
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           FACTORY_GIT_TOKEN: ${{ github.token }}
-          OPENCODE_API_KEY: ${{ steps.opencode_auth.outputs.token }}
         run: |
           set -euo pipefail
           python3 backend/scripts/factory_batch.py \
@@ -745,20 +651,53 @@ jobs:
             --epic-branch "$BRANCH" \
             --repo-root "$GITHUB_WORKSPACE" \
             --factory-dir /tmp/factory \
-            --finish
+            --finish-gate
 
-      - name: Upload conflict resolution events
+      - name: Upload epic gate artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: factory-events-${{ github.run_id }}-finalize
-          path: /tmp/factory/batch-conflict/attempts
-          if-no-files-found: ignore
+          name: factory-epic-artifact-${{ github.run_id }}
+          path: /tmp/factory
+          if-no-files-found: error
           retention-days: 7
+
+  finalize_publish:
+    name: Publish batch pull request
+    needs: [guard, plan, child, finalize]
+    if: |
+      always() && !cancelled() &&
+      needs.guard.outputs.skip != 'true' &&
+      needs.guard.outputs.mode == 'batch' &&
+      needs.plan.result == 'success' &&
+      needs.plan.outputs.blocked != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      actions: read
+    env:
+      ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
+      BASE_REF: ${{ github.event.repository.default_branch }}
+      BRANCH: ${{ needs.guard.outputs.branch }}
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
 
       - name: Create factory GitHub App token
         id: factory_token
-        if: vars.FACTORY_APP_CLIENT_ID != '' && steps.finish.outputs.blocked != 'true'
+        if: vars.FACTORY_APP_CLIENT_ID != ''
         uses: actions/create-github-app-token@v3
         with:
           client-id: ${{ vars.FACTORY_APP_CLIENT_ID }}
@@ -769,9 +708,14 @@ jobs:
           permission-issues: write
           permission-pull-requests: write
 
-      - name: Push branch and open pull request
-        id: open_pr
-        if: steps.finish.outputs.blocked != 'true'
+      - name: Download epic gate artifact
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: factory-epic-artifact-${{ github.run_id }}
+          path: /tmp/factory
+
+      - name: Publish batch result
         shell: bash
         env:
           GH_TOKEN: ${{ steps.factory_token.outputs.token || github.token }}
@@ -779,116 +723,14 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          export GIT_TERMINAL_PROMPT=0
-          export GIT_CONFIG_COUNT=1
-          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
-          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$FACTORY_GIT_TOKEN" | base64 -w0)"
-          git push -u origin "$BRANCH"
-          title="$(gh issue view "$ISSUE_NUMBER" --json title --jq .title)"
-          {
-            if [ -s /tmp/factory/closes-lines.txt ]; then
-              cat /tmp/factory/closes-lines.txt
-            else
-              echo "Closes #${ISSUE_NUMBER}"
-            fi
-            echo
-            if [ -s /tmp/factory/issue-spec.md ]; then
-              cat /tmp/factory/issue-spec.md
-              echo
-              echo
-            fi
-            if [ -s /tmp/factory/pr-body.md ] \
-              && grep -qE '^##[[:space:]]+Summary[[:space:]]*$' /tmp/factory/pr-body.md \
-              && grep -qE '^##[[:space:]]+Evidence[[:space:]]*$' /tmp/factory/pr-body.md \
-              && grep -qE '^##[[:space:]]+Merge Danger[[:space:]]*$' /tmp/factory/pr-body.md; then
-              head -c 8000 /tmp/factory/pr-body.md
-              echo
-            else
-              echo "## Summary"
-              echo
-              if [ -s /tmp/factory/agent-summary.md ]; then
-                head -c 4000 /tmp/factory/agent-summary.md
-              else
-                echo "_OpenCode completed without a written summary._"
-              fi
-              echo
-              echo
-              echo "## Evidence"
-              echo
-              echo "- Workflow verification gate passed; see the run link below."
-              echo
-              echo "## Merge Danger"
-              echo
-              echo "**Door:** two-way"
-              echo
-              echo "**Blast Radius:** scoped to issue #${ISSUE_NUMBER}"
-              echo
-            fi
-            echo
-            echo "---"
-            echo
-            echo "### Changed files"
-            echo
-            git diff --name-only "origin/${BASE_REF}...HEAD" | sed 's/^/- /'
-            echo
-            git diff --shortstat "origin/${BASE_REF}...HEAD" | sed 's/^/Diff: /'
-            echo
-            echo "### Commits"
-            echo
-            git log --reverse --oneline "origin/${BASE_REF}..HEAD" | sed 's/^/- /'
-            echo
-            echo "### Verification (workflow)"
-            echo
-            if [ -s /tmp/factory/verification.md ]; then
-              cat /tmp/factory/verification.md
-            fi
-            echo "- Workflow run: ${RUN_URL}"
-            echo
-            echo "<sub>Generated by the \`factory\` workflow. The Issue section is verbatim from GitHub; agent sections follow the \`pr\` skill.</sub>"
-          } > /tmp/factory/final-pr-body.md
-          pr_url="$(gh pr list --head "$BRANCH" --state open --json url --jq '.[0].url // empty' || true)"
-          attempt=1
-          while [ -z "$pr_url" ] && [ "$attempt" -le 3 ]; do
-            if out="$(gh pr create --base "$BASE_REF" --head "$BRANCH" --title "Implement #${ISSUE_NUMBER}: ${title}" --body-file /tmp/factory/final-pr-body.md 2>/tmp/factory/pr-create-error.txt)"; then
-              pr_url="$out"
-              break
-            fi
-            echo "gh pr create failed (attempt ${attempt}/3): $(cat /tmp/factory/pr-create-error.txt)" >&2
-            pr_url="$(gh pr list --head "$BRANCH" --state open --json url --jq '.[0].url // empty' || true)"
-            if [ -z "$pr_url" ] && [ "$attempt" -lt 3 ]; then
-              sleep $((attempt * 15))
-            fi
-            attempt=$((attempt + 1))
-          done
-          if [ -z "$pr_url" ]; then
-            echo "::error::Could not open pull request for ${BRANCH} after 3 attempts" >&2
-            exit 1
-          fi
-          gh issue comment "$ISSUE_NUMBER" --body "Factory: PR aperta → ${pr_url}"
-          echo "pr_url=${pr_url}" >> "$GITHUB_OUTPUT"
-
-      - name: Report failure on issue
-        if: failure() && !cancelled()
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          gh issue edit "$ISSUE_NUMBER" --add-label factory-failed || true
-          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${BRANCH}" >/dev/null 2>&1; then
-            branch_message="Factory: esecuzione fallita. Il branch \`${BRANCH}\` è stato conservato: riapplica la label \`factory\` per riprendere da dove era rimasto (oppure usa \`workflow_dispatch\` con \`restart: true\` per ripartire da ${BASE_REF})."
-          else
-            branch_message="Factory: esecuzione fallita. Nessun commit è stato salvato sul branch remoto \`${BRANCH}\` (push non riuscito o nessun commit prodotto): riapplica la label \`factory\` per ripartire da ${BASE_REF}."
-          fi
-          {
-            echo "$branch_message"
-            echo
-            echo "Dettagli nel run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-            if [ -s /tmp/factory/failure-summary.md ]; then
-              echo
-              echo "---"
-              echo
-              head -c 2500 /tmp/factory/failure-summary.md
-            fi
-          } > /tmp/factory/failure-comment.md
-          gh issue comment "$ISSUE_NUMBER" --body-file /tmp/factory/failure-comment.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python3 backend/scripts/factory_publish.py \
+            --kind epic \
+            --issue-number "$ISSUE_NUMBER" \
+            --base-ref "$BASE_REF" \
+            --branch "$BRANCH" \
+            --epic-branch "$BRANCH" \
+            --artifact-dir /tmp/factory \
+            --repo-root "$GITHUB_WORKSPACE" \
+            --run-url "$RUN_URL"

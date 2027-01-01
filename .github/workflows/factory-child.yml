@@ -3,6 +3,8 @@ name: Factory Child
 # Runs one planned child of a factory batch (epic) on the epic branch.
 # The caller runs this workflow as a matrix job with max-parallel: 1 so the
 # children execute sequentially while remaining visible as one job each.
+# The agent job is read-only; a separate publish job (fresh runner, main
+# scripts) validates the artifact and integrates the child into the epic.
 
 on:
   workflow_call:
@@ -25,21 +27,21 @@ on:
         required: true
         type: string
 
-permissions:
-  contents: write
-  issues: write
-  pull-requests: write
-  id-token: write
-
 concurrency:
   group: factory-issue-${{ inputs.issue_number }}
   cancel-in-progress: false
 
 jobs:
-  child:
-    name: factory
+  agent:
+    name: factory agent
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    permissions:
+      contents: read
+      issues: read
+      id-token: write
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
     services:
       postgres:
         image: postgres:16
@@ -93,17 +95,16 @@ jobs:
           export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$FACTORY_GIT_TOKEN" | base64 -w0)"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin "${BASE_REF}"
+          git fetch origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
           if git ls-remote --exit-code --heads origin "${BRANCH}" >/dev/null 2>&1; then
-            git fetch origin "${BRANCH}:refs/remotes/origin/${BRANCH}"
+            git fetch origin "+refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}"
             git checkout -B "${BRANCH}" "origin/${BRANCH}"
           else
             git checkout -b "${BRANCH}" "origin/${BASE_REF}"
-            git push -u origin "${BRANCH}" || true
           fi
           if ! git merge-base --is-ancestor "origin/${BASE_REF}" HEAD; then
             if git merge --no-edit -m "chore(factory): sync ${BASE_REF} into ${BRANCH}" "origin/${BASE_REF}"; then
-              git push origin "HEAD:refs/heads/${BRANCH}" || echo "warning: pre-merge push failed."
+              echo "Merged origin/${BASE_REF} into ${BRANCH} locally."
             else
               git merge --abort || true
               echo "Pre-merge with origin/${BASE_REF} conflicted."
@@ -219,6 +220,7 @@ jobs:
       - name: Run factory child
         id: child
         if: steps.decide.outputs.run == 'true'
+        timeout-minutes: 105
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -234,13 +236,88 @@ jobs:
             --factory-dir /tmp/factory \
             --max-repairs "${MAX_REPAIR_ATTEMPTS}" \
             --max-minutes "${FACTORY_BATCH_MAX_MINUTES}" \
-            --child "$CHILD_ISSUE"
+            --child-agent "$CHILD_ISSUE"
 
-      - name: Upload factory attempt events
+      - name: Package child artifact
+        if: always() && steps.decide.outputs.run == 'true'
+        shell: bash
+        run: |
+          set -uo pipefail
+          ARTIFACT_DIR="/tmp/factory/children/${CHILD_ISSUE}"
+          CHILD_BRANCH="${BRANCH}-issue-${CHILD_ISSUE}"
+          mkdir -p "$ARTIFACT_DIR"
+          if [ ! -f "${ARTIFACT_DIR}/result.json" ]; then
+            printf '{"status":"failed","message":"agent job ended before writing result.json"}\n' > "${ARTIFACT_DIR}/result.json"
+          fi
+          if git rev-parse --verify --quiet "refs/heads/${CHILD_BRANCH}" >/dev/null 2>&1 \
+            && [ "$(git rev-list --count "origin/${BASE_REF}..${CHILD_BRANCH}" 2>/dev/null || echo 0)" -gt 0 ]; then
+            git bundle create "${ARTIFACT_DIR}/branch.bundle" "refs/heads/${CHILD_BRANCH}" "^origin/${BASE_REF}" || true
+          fi
+
+      - name: Upload factory child artifact
         if: always() && steps.decide.outputs.run == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: factory-events-${{ github.run_id }}-${{ inputs.issue_number }}
-          path: /tmp/factory/children/${{ inputs.issue_number }}/attempts
-          if-no-files-found: ignore
+          name: factory-child-artifact-${{ github.run_id }}-${{ inputs.issue_number }}
+          path: /tmp/factory/children/${{ inputs.issue_number }}
+          if-no-files-found: error
           retention-days: 7
+
+  publish:
+    name: factory publish
+    needs: agent
+    if: |
+      always() && !cancelled() &&
+      (needs.agent.outputs.run == 'true' || needs.agent.result == 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      actions: read
+    env:
+      ISSUE_NUMBER: ${{ inputs.spec_issue }}
+      CHILD_ISSUE: ${{ inputs.issue_number }}
+      BASE_REF: ${{ inputs.base_ref }}
+      BRANCH: ${{ inputs.epic_branch }}
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.base_ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Download child artifact
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: factory-child-artifact-${{ github.run_id }}-${{ inputs.issue_number }}
+          path: /tmp/factory/child
+
+      - name: Publish child result
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FACTORY_GIT_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python3 backend/scripts/factory_publish.py \
+            --kind child \
+            --issue-number "$CHILD_ISSUE" \
+            --spec-issue "$ISSUE_NUMBER" \
+            --base-ref "$BASE_REF" \
+            --branch "${BRANCH}-issue-${CHILD_ISSUE}" \
+            --epic-branch "$BRANCH" \
+            --artifact-dir /tmp/factory/child \
+            --repo-root "$GITHUB_WORKSPACE" \
+            --run-url "$RUN_URL"

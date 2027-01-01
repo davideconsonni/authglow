@@ -150,17 +150,25 @@ Postgres service and runs `factory_loop.py`, which:
 2. runs the agent (`implement`, `continue` after `needs-info` or after an
    interrupted attempt, `conflict` resolution, or `repair`) while streaming
    agent text and tool activity to the Actions log;
-3. commits any leftovers and pushes `factory/issue-<N>` after every attempt;
-   if the agent fails or times out, partial work is saved as a
-   `Factory-State: wip` commit and pushed (unless it touches protected paths);
-   issue comments are filtered to `OWNER`/`MEMBER`/`COLLABORATOR` or
-   `github-actions` authors before entering the prompt;
-4. on the first attempt runs the adaptive `affected` gate once (full default
+3. commits any leftovers locally after every attempt (never pushes from the
+   agent job); if the agent fails or times out, partial work is saved as a
+   `Factory-State: wip` commit. A separate read-only upload step stores the
+   bundle, `result.json`, PR body, acceptance, needs-info, verification and logs
+   as an artifact (always, including failures); issue comments are filtered to
+   `OWNER`/`MEMBER`/`COLLABORATOR` or `github-actions` authors before entering
+   the prompt;
+4. a fresh-runner `publish` job checks out `main`, runs only main scripts, treats
+   the artifact as untrusted (verify bundle/ref/ancestor, reject denylist paths,
+   rebuild issue text from GitHub, bound and neutralize agent closing keywords,
+   re-run plan/acceptance), merges base if needed, pushes, and opens the PR or
+   posts questions/failure labels;
+5. on the first attempt runs the adaptive `affected` gate once (full default
    suites only when the mapping escalates structurally); on repair rounds runs
    the compact `delta` gate (previously failing node ids + directly mapped
    tests from the last diff), then the adaptive `affected` gate when the delta
-   is green;
-5. on failure feeds a bounded digest back to the agent in the same OpenCode
+   is green; this gate is only a repair signal, the authoritative verification
+   is the PR CI;
+6. on failure feeds a bounded digest back to the agent in the same OpenCode
    session, up to `MAX_REPAIR_ATTEMPTS` (default 2) repair rounds.
 
 Agent attempt timeouts are configurable: `FACTORY_INITIAL_TIMEOUT_SECONDS`
@@ -213,15 +221,17 @@ implemented directly).
   `refs/heads/factory/epic-<N>` and `refs/heads/factory/epic-<N>/issue-<M>`)
   and are deleted after integration. A child whose last non-merge commit
   carries `Factory-State: wip` is not integrated into the epic branch.
-- The batch workflow is split into three jobs: `plan` publishes the map and
-  emits the ordered `tickets` list; `child` is a GitHub job matrix
+- The batch workflow is split into `plan` (publishes the map and emits the
+  ordered `tickets` list); `child`, a GitHub job matrix
   (`factory (148)`, `factory (149)`, …) with `max-parallel: 1`,
   `fail-fast: false`, calling the reusable `factory-child.yml` — children run
   sequentially while staying one visible job each, and a lightweight
   `--decide-child N` check skips a child before installing anything unless N
-  is the next planned action; `finalize` re-checks the whole plan, runs the
-  final full gate and opens the single PR (no PR when a child paused or
-  failed).
+  is the next planned action. `factory-child.yml` runs a read-only `agent` job
+  plus a `publish` job from main that integrates the child into the epic with
+  `Factory-Issue: #N` (or pauses the parent on needs-info/failure). `finalize`
+  is a read-only job that runs the final full gate on the epic branch, and
+  `finalize_publish` opens the single PR from main.
 - `needs-info`, child failure, external open blockers or the run time cap
   (`FACTORY_BATCH_MAX_MINUTES`, default 300) pause the batch with a comment
   on the spec; re-applying `factory` resumes from the epic branch and the
@@ -281,15 +291,20 @@ user separation.
 
 ### Protected gate scripts
 
-The factory refuses to run the gate on a branch that modifies:
+The denylist lives in one file (`backend/scripts/factory_policy.py`). The factory
+refuses to run the gate on, and the publish job refuses to push, a branch that modifies:
 
-- `backend/scripts/verify.py`
-- `backend/scripts/affected_tests.py`
-- `backend/scripts/check_docs.py`
-- `backend/scripts/factory_result_check.py`
-- `backend/scripts/factory_loop.py`
+- `backend/scripts/verify.py`, `affected_tests.py`, `check_docs.py`, `factory_*.py`,
+  `codegraph_warmup.py`, `export_factory_kit.py`
+- `.github/**`, `.opencode/**`, `opencode.json`
 
-Changes to the gate itself go through normal human review on `main` first.
+Changes to the gate or factory itself go through normal human review on `main` first.
+
+Note on CI triggers: `test.yml` only runs for paths matching `backend/**`, `frontend/**`,
+`Dockerfile`, `.dockerignore`, `app.json` and `.github/workflows/test.yml`. A PR that
+changes only documentation, `.github/workflows/factory*.yml`, `.opencode/**` or
+`opencode.json` does not trigger the Test Suite workflow; the factory gate inside the agent
+job is only a repair signal and the publish job treats it as untrusted.
 
 ## Adding a new test lane
 

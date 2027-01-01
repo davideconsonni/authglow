@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
 
@@ -73,6 +74,8 @@ def test_repair_loop_succeeds_after_one_repair(tmp_path: Path) -> None:
     verification = loop.verification_file.read_text(encoding="utf-8")
     assert "Attempt 1 (implement): failed at full gate" in verification
     assert "Attempt 2 (repair): passed" in verification
+    result = json.loads(loop.result_file.read_text(encoding="utf-8"))
+    assert result["status"] == "green"
 
 
 def test_repair_loop_stops_when_no_progress(tmp_path: Path) -> None:
@@ -276,6 +279,8 @@ def test_agent_failure_saves_wip_commit_and_pushes(tmp_path: Path) -> None:
     files = _git_output(repo, "show", "--name-only", "--format=", "HEAD")
     assert "partial.py" in files
     assert "Agent run failed" in loop.failure_summary_file.read_text(encoding="utf-8")
+    result = json.loads(loop.result_file.read_text(encoding="utf-8"))
+    assert result["status"] == "wip"
 
 
 def test_agent_failure_without_changes_does_not_commit_or_push(tmp_path: Path) -> None:
@@ -294,6 +299,8 @@ def test_agent_failure_without_changes_does_not_commit_or_push(tmp_path: Path) -
     assert code == 1
     assert pushed == []
     assert _git_output(repo, "rev-parse", "HEAD") == before
+    result = json.loads(loop.result_file.read_text(encoding="utf-8"))
+    assert result["status"] == "failed"
 
 
 def test_save_wip_aborts_merge_in_progress_before_committing(tmp_path: Path) -> None:
