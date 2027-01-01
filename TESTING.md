@@ -48,11 +48,11 @@ that is not a green gate for a PR.
 | Performance | `backend/tests/performance/` | Never in PR/factory gates; only manually with `pytest -m performance` |
 | Load | `backend/tests/load/` | Manual only (Locust), not part of pytest |
 | Frontend unit/component | `frontend/src/**/*.test.tsx` | `vitest related` on the delta/affected files; full Vitest in `full` |
-| Frontend typecheck + lint | `frontend/` | Every frontend change and every `full` gate |
+| Frontend typecheck, lint + production build | `frontend/` | Typecheck/lint on every frontend change; production build in the `full` gate |
 | Documentation drift | `backend/scripts/check_docs.py` | Always in `full`; when docs/API/env/config change in `affected`/`delta` |
 | Migrations | Alembic SQL dry-run | Always in `full`; when migrations change in `affected`/`delta` |
 | Playwright E2E / functional | `frontend` E2E configs | Dedicated manual/workflow lane; never in the factory loop |
-| Container smoke | `.github/workflows/test.yml` | CI only (`container-smoke` job); not part of the factory gate |
+| Container smoke | `.github/workflows/test.yml` | CI only (`container-smoke` job); always on `main`/schedule, on PRs only for container/packaging changes; not part of the factory gate |
 
 `FULL` in `affected_tests.py` means the CI default pytest selection: `unit`,
 `integration`, `contracts`, `conformance` (performance is excluded by the
@@ -60,7 +60,11 @@ that is not a green gate for a PR.
 typecheck/lint, docs and the migration SQL dry-run.
 
 Static checks (`ruff`, `mypy`, `pip-audit`) stay advisory in CI until the
-repository is clean; do not add them to the factory loop.
+repository is clean; they run in a separate parallel job, and do not add them
+to the factory loop. Pull-request test runs cancel superseded pushes via
+`concurrency`, and the container smoke job runs on PRs only when Dockerfile or
+packaging/requirements files change (it still runs on `main`, schedule and
+manual dispatch).
 
 ## Fast local loop
 

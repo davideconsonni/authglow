@@ -18,6 +18,7 @@ def test_full_plan_covers_every_lane() -> None:
         "migrations",
         "frontend-typecheck",
         "frontend-lint",
+        "frontend-build",
         "frontend-tests",
         "docs",
     ]
