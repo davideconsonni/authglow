@@ -101,4 +101,18 @@ describe('PlaygroundOAuthCallbackPage', () => {
     render(<PlaygroundOAuthCallbackPage />)
     expect(await screen.findByRole('alert')).toHaveTextContent('token boom')
   })
+
+  it('forwards a bound resource from the transaction to the token request', async () => {
+    sessionStorage.setItem(
+      'pg-tx',
+      JSON.stringify({ ...TX, resource: 'https://mcp.example.com/mcp' }),
+    )
+    render(<PlaygroundOAuthCallbackPage />)
+    await screen.findByText('OAuth authorization complete')
+    expect(mockApi.postForm).toHaveBeenCalledWith(
+      '/oauth2/token',
+      expect.objectContaining({ resource: 'https://mcp.example.com/mcp' }),
+      expect.anything(),
+    )
+  })
 })

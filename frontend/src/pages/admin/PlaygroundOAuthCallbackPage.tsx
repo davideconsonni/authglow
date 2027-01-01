@@ -27,6 +27,7 @@ export function PlaygroundOAuthCallbackPage() {
           clientSecret?: string
           redirectUri: string
           scopes: string
+          resource?: string
           state: string
           nonce: string
           codeVerifier: string
@@ -36,13 +37,15 @@ export function PlaygroundOAuthCallbackPage() {
           transaction.clientId && transaction.clientSecret
             ? { Authorization: `Basic ${btoa(`${transaction.clientId}:${transaction.clientSecret}`)}` }
             : undefined
-        const result = await api.postForm<Record<string, unknown>>('/oauth2/token', {
+        const formBody: Record<string, string> = {
           grant_type: 'authorization_code',
           code,
           redirect_uri: transaction.redirectUri,
           client_id: transaction.clientId,
           code_verifier: transaction.codeVerifier,
-        }, { headers })
+        }
+        if (transaction.resource) formBody.resource = transaction.resource
+        const result = await api.postForm<Record<string, unknown>>('/oauth2/token', formBody, { headers })
 
         const idToken = typeof result.id_token === 'string' ? result.id_token : ''
         if (transaction.scopes.split(/\s+/).includes('openid') && readJwtClaim<string>(idToken, 'nonce') !== transaction.nonce) {
