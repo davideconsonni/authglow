@@ -64,7 +64,7 @@ def test_delta_plan_drops_node_already_covered_by_selected_file() -> None:
     assert node not in checks[0].cmd
 
 
-def test_delta_core_change_runs_unit_suite_not_all_full_suites() -> None:
+def test_delta_core_change_runs_only_mapped_invariants() -> None:
     checks = verify.build_plan(
         "delta",
         ["backend/authglow/core/config.py"],
@@ -72,9 +72,23 @@ def test_delta_core_change_runs_unit_suite_not_all_full_suites() -> None:
         python="python",
     )
     backend = next(check for check in checks if check.name == "backend")
-    assert "tests/unit" in backend.cmd
+    assert "tests/unit/test_admin_settings.py" in backend.cmd
+    assert "tests/unit" not in backend.cmd
     assert "tests/integration" not in backend.cmd
     assert "tests/conformance" not in backend.cmd
+
+
+def test_delta_api_change_does_not_expand_to_whole_integration_folder() -> None:
+    checks = verify.build_plan(
+        "delta",
+        ["backend/authglow/api/oidc.py"],
+        [],
+        python="python",
+    )
+    backend = next((check for check in checks if check.name == "backend"), None)
+    if backend is not None:
+        assert "tests/integration" not in backend.cmd
+        assert "tests/unit" not in backend.cmd
 
 
 def test_delta_plan_skips_docs_and_frontend_for_backend_test_only_delta() -> None:
@@ -143,7 +157,7 @@ def test_parse_events_reports_errors(tmp_path: Path) -> None:
     assert summary == "hi"
 
 
-def test_factory_prompts_mention_gate_and_conflict_guard(tmp_path: Path) -> None:
+def test_factory_prompts_forbid_full_suite_and_confirmation(tmp_path: Path) -> None:
     loop = factory_loop.FactoryLoop(
         repo_root=tmp_path,
         factory_dir=tmp_path / "factory",
@@ -151,9 +165,31 @@ def test_factory_prompts_mention_gate_and_conflict_guard(tmp_path: Path) -> None
         base_ref="main",
     )
     implement = loop._prompt_for("implement", None)
-    assert "backend/scripts/verify.py --mode affected" in implement
+    assert "do not ask for confirmation" in implement
+    assert "never run the full repository suite" in implement
+    assert "verify.py --mode affected" not in implement
     repair = loop._prompt_for("repair", tmp_path / "verify-failure.md")
     assert "Do not delete or weaken" in repair
+    assert "not the full suite" in repair
     conflict = loop._prompt_for("conflict", None)
     assert "Resolve all conflicts" in conflict
     assert "Do not modify the gate scripts" in conflict
+
+
+def test_format_event_for_log_renders_agent_and_tool_lines() -> None:
+    assert (
+        factory_loop.format_event_for_log(
+            {"type": "text", "part": {"text": "sto scrivendo il file"}}
+        )
+        == "[agent] sto scrivendo il file"
+    )
+    tool = factory_loop.format_event_for_log(
+        {
+            "type": "tool_use",
+            "part": {
+                "tool": "bash",
+                "state": {"input": {"command": "pytest tests/unit/test_x.py"}},
+            },
+        }
+    )
+    assert tool == "[tool] bash: pytest tests/unit/test_x.py"

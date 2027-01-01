@@ -130,8 +130,17 @@ def stem(rel: str) -> str:
     return Path(rel).stem
 
 
-def map_files(files: List[str]) -> "tuple[str, Set[str], List[str], List[str]]":
-    """Return (scope, selections) where scope is one of '', 'UNIT', 'FULL'."""
+def map_files(
+    files: List[str],
+    *,
+    include_it_scope: bool = True,
+) -> "tuple[str, Set[str], List[str], List[str]]":
+    """Return (scope, selections) where scope is one of '', 'UNIT', 'FULL'.
+
+    ``include_it_scope=False`` keeps the cheap content/name/invariant mapping
+    without adding the whole integration folder for API/middleware changes:
+    used by the factory delta lane, where the full gate runs afterwards.
+    """
     tests = discover_test_files(BACKEND_ROOT / "tests")
     selections: Set[str] = set()
     scope = ""
@@ -182,7 +191,7 @@ def map_files(files: List[str]) -> "tuple[str, Set[str], List[str], List[str]]":
             ):
                 selections.add(test_path)
                 hit = True
-        if rel.startswith(IT_SCOPED_PREFIXES):
+        if include_it_scope and rel.startswith(IT_SCOPED_PREFIXES):
             for test_path in tests:
                 if "/tests/integration/" in f"/{test_path}":
                     selections.add(test_path)
@@ -205,9 +214,7 @@ def selected_pytest_paths(scope: str, selections: Set[str]) -> List[str]:
         return list(DEFAULT_BACKEND_SUITES)
     if scope == "UNIT":
         paths = ["tests/unit"]
-        paths.extend(
-            sorted(path for path in selections if not path.startswith("tests/unit/"))
-        )
+        paths.extend(sorted(path for path in selections if not path.startswith("tests/unit/")))
         return paths
     return sorted(selections)
 

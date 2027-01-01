@@ -24,9 +24,11 @@ Useful flags: `--component all|backend|frontend|docs` (CI splits the backend
 and frontend jobs), `--coverage` (CI coverage uploads), `--log-dir DIR`,
 `--digest-out FILE`, `--summary-out FILE`, `--failed-nodes-out FILE`.
 
-In `delta` mode structural triggers (for example a `core/` change) run the
-whole unit suite as fast feedback; the authoritative `full` gate is still
-evaluated afterwards, so integration/contracts/conformance are not skipped.
+`delta` is the compact repair lane: previously failing pytest node IDs plus
+tests directly mapped from the last diff (changed test files, invariants,
+content/name matches). It deliberately does not expand structural triggers or
+the whole integration folder; the authoritative `full` gate is always
+evaluated right after a green delta, so nothing is skipped.
 
 The backend tests that need PostgreSQL read `AUTHGLOW_TEST_DATABASE_URL`
 (for example `postgresql://postgres:postgres@localhost:5432/authglow_test`).
@@ -87,9 +89,13 @@ python backend/scripts/verify.py --mode affected --base origin/main
 python backend/scripts/verify.py --mode full
 ```
 
-The factory agent must commit and run the `affected` gate before finishing.
-The workflow then runs `delta` + `full` itself. A red gate is not a finished
-task.
+The factory agent commits and runs targeted tests only; it is explicitly
+forbidden from running the full suite during implementation. The workflow
+runs the authoritative gate itself: the first attempt runs `full` once
+(skipping `delta` because the whole branch is new), while repair rounds run a
+compact `delta` (previously failing node IDs + directly mapped/changed tests)
+followed by `full` when the delta is green. A red gate is not a finished
+task; the factory sends the digest back to the agent for repair.
 
 ## Global invariants
 
@@ -116,10 +122,12 @@ migrations applied. `.github/workflows/factory.yml` provides the same
 Postgres service and runs `factory_loop.py`, which:
 
 1. runs the agent (`implement`, `continue` after `needs-info`, `conflict`
-   resolution, or `repair`);
+   resolution, or `repair`) while streaming agent text and tool activity to
+   the Actions log;
 2. commits any leftovers and pushes `factory/issue-<N>` after every attempt;
-3. runs the `delta` gate (previously failing node ids + files changed in the
-   last attempt), then the `full` gate when the delta is green;
+3. on the first attempt runs the `full` gate once; on repair rounds runs the
+   compact `delta` gate (previously failing node ids + directly mapped tests
+   from the last diff), then the `full` gate when the delta is green;
 4. on failure feeds a bounded digest back to the agent in the same OpenCode
    session, up to `MAX_REPAIR_ATTEMPTS` (default 2) repair rounds.
 

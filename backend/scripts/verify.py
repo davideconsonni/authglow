@@ -150,12 +150,14 @@ def _backend_paths(
     if not files:
         scope, selections = "", set()
     else:
-        scope, selections, _frontend, _ignored = affected.map_files(list(files))
-    if scope == "FULL" and compact_full:
-        # The delta lane is fast feedback: structural triggers run the whole
-        # unit suite; the full gate (always evaluated next) covers the rest.
-        paths = ["tests/unit"]
-        paths.extend(sorted(path for path in selections if not path.startswith("tests/unit/")))
+        scope, selections, _frontend, _ignored = affected.map_files(
+            list(files), include_it_scope=not compact_full
+        )
+    if compact_full:
+        # Delta is fast feedback for repairs: only directly mapped tests and
+        # changed test files, plus previously failing node IDs. The full gate
+        # (always evaluated next) covers structural escalation.
+        paths = sorted(selections)
     elif scope:
         paths = affected.selected_pytest_paths(scope, selections)
     else:

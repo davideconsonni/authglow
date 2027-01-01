@@ -44,17 +44,18 @@ Your job is to implement exactly one GitHub issue and leave the result committed
 
 ## Resuming and repair prompts
 
-- **Resume after a failure**: the branch already has commits and the workflow may give you a repair prompt with `/tmp/factory/verify-failure.md`. Read the digest, fix the root cause, re-run the gate and commit. Do not restart the implementation from scratch, and do not use `git reset` to erase previous attempts.
+- **Resume after a failure**: the branch already has commits and the workflow may give you a repair prompt with `/tmp/factory/verify-failure.md`. Read the digest, fix the root cause, run only the targeted failing tests/commands from the digest and commit. Do not restart the implementation from scratch, and do not use `git reset` to erase previous attempts.
 - **Resume after `needs-info`**: the issue comments contain the answers; continue from the existing commits.
-- **Conflict prompt**: `origin/main` was merged into the branch and has conflicts. Resolve every conflict preserving both `main` changes and the branch intent, remove all conflict markers, commit the merge and run the gate.
+- **Conflict prompt**: `origin/main` was merged into the branch and has conflicts. Resolve every conflict preserving both `main` changes and the branch intent, remove all conflict markers and commit the merge. Run only targeted tests; the workflow runs the gate.
 - **Never modify the protected gate scripts**: `backend/scripts/verify.py`, `affected_tests.py`, `check_docs.py`, `factory_result_check.py`, `factory_loop.py`. If the gate itself needs a change, stop and use the `needs-info` flow. The workflow refuses to run a branch that modifies them.
 
 ## Implementation rules
 
 - Implement only what the issue asks for. Keep the diff focused and do not modify unrelated files.
 - Follow the repository's existing architecture, naming, typing, logging, and test conventions.
-- Respect the test lanes in `TESTING.md`: run targeted tests while developing; never run bare full suites by hand unless the policy says so. The authoritative gate is the workflow's job, but you must run it yourself before finishing.
-- For backend changes, use `python scripts/affected_tests.py --run` from `backend/` or run the exact relevant test files with pytest.
+- Work unattended: never ask for confirmation. If something is missing, use the `needs-info` flow.
+- Respect the test lanes in `TESTING.md`: run targeted tests for the files you touched while developing; never run the full repository suite — the workflow runs the authoritative gate once and will send you a failure digest if anything is red.
+- For backend changes, run the exact relevant test files with pytest or `python scripts/affected_tests.py --run` from `backend/` for a quick working-tree selection.
 - For frontend changes, use `npx vitest related --run <changed files>` or run the exact relevant test files. Do not run Playwright E2E tests unless the issue specifically modifies an E2E spec.
 - Do not weaken assertions or tests to make them pass. If the issue cannot be completed safely, follow the **When information is missing** section below.
 - Plan items: when the issue declares `Plan item: <ID>`, update the matching active plan before finishing. Tick the item checkbox `[ ]` → `[x]`, add a concise Done note with the tests/verification actually run, and record any decision the issue resolves in the plan's decision table. Include the implementation commit SHA when practical: commit the code first, then note that SHA in the plan commit. Do not touch unrelated plan items.
@@ -62,15 +63,9 @@ Your job is to implement exactly one GitHub issue and leave the result committed
 - Commit your changes on the current branch with clear conventional commit message(s).
 - Never run `git push`, never switch or create branches, never open or edit pull requests, and never call `gh`. The workflow owns the branch, verification, and PR creation.
 
-## Mandatory pre-finish gate
+## Finishing
 
-Before ending, commit your changes (including plan and acceptance updates) and run:
-
-```bash
-python backend/scripts/verify.py --mode affected --base origin/main
-```
-
-This is the same gate the workflow starts from (it may run the full suite when the change touches `backend/authglow/core/`). If it is red, fix the cause and re-run until it is green. Do not finish with a red gate.
+Before ending, commit your changes (including plan and acceptance updates). Run targeted tests only for the areas you changed; do not run bare full suites or `verify.py --mode full`. The workflow runs the authoritative gate itself (history and final checks are written to `/tmp/factory/verification.md`) and sends you a repair prompt with the failing output if needed.
 
 ## When information is missing
 
