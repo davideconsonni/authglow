@@ -473,3 +473,11 @@ def test_workflow_scopes_tokens_to_needed_steps() -> None:
     assert "GH_TOKEN" in pr
     assert "FACTORY_GIT_TOKEN" in pr
     assert "GIT_CONFIG_VALUE_0" in pr
+
+
+def test_workflow_pr_creation_retries_and_reuses_existing_pr() -> None:
+    pr = _step_block("Push branch and open pull request")
+    assert 'gh pr list --head "$BRANCH" --state open' in pr
+    assert 'while [ -z "$pr_url" ] && [ "$attempt" -le 3 ]' in pr
+    assert "sleep $((attempt * 15))" in pr
+    assert "gh pr create --base" in pr
