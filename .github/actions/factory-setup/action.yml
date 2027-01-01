@@ -5,6 +5,10 @@ inputs:
     description: Install the OpenCode CLI (agent jobs only)
     required: false
     default: "true"
+  enable_codegraph:
+    description: Build the CodeGraph index and run the MCP preflight
+    required: false
+    default: "true"
 runs:
   using: composite
   steps:
@@ -44,10 +48,12 @@ runs:
       run: npm install --global @opencode/cli@2.6.7
 
     - name: Install CodeGraph CLI
+      if: inputs.enable_codegraph == 'true'
       shell: bash
       run: npm install --global @colbymchenry/codegraph@1.6.2
 
     - name: Install language servers (TypeScript, basedpyright)
+      if: inputs.enable_codegraph == 'true'
       shell: bash
       run: |
         set -euo pipefail
@@ -63,6 +69,7 @@ runs:
         basedpyright --version
 
     - name: Build CodeGraph index
+      if: inputs.enable_codegraph == 'true'
       shell: bash
       run: |
         set -euo pipefail
@@ -71,6 +78,7 @@ runs:
         codegraph status
 
     - name: Verify CodeGraph MCP
+      if: inputs.enable_codegraph == 'true'
       shell: bash
       run: |
         set -euo pipefail

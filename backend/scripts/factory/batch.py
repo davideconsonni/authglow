@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import List, Optional, Sequence, Set
 
 from scripts.factory import loop as factory_loop
+from scripts.factory import metrics
 from scripts.factory.batch_plan import (  # noqa: F401
     INTEGRATED_RE,
     PAUSE_LABELS,
@@ -75,6 +76,7 @@ class BatchRunner:
         self.factory_dir = factory_dir
         self.push_enabled = push_enabled
         self.result_file = self.factory_dir / "result.json"
+        self._gate_seconds = 0.0
         self.root = spec_issue
         self.base_ref = base_ref
         self.epic_branch = epic_branch or f"factory/epic-{spec_issue}"
@@ -121,12 +123,17 @@ class BatchRunner:
 
     def _write_result(self, status: str, message: str = "") -> None:
         self.factory_dir.mkdir(parents=True, exist_ok=True)
-        payload = {
-            "status": status,
-            "issue": str(self.root),
-            "branch": self.epic_branch,
-            "message": message[:2000],
-        }
+        payload = metrics.build_result(
+            status=status,
+            issue=str(self.root),
+            branch=self.epic_branch,
+            message=message,
+            setup_seconds=metrics.read_setup_seconds(self.factory_dir),
+            agent_seconds=0.0,
+            gate_seconds=self._gate_seconds,
+            repairs=0,
+            attempts=0,
+        )
         self.result_file.write_text(
             json.dumps(payload, ensure_ascii=False) + "\n", encoding="utf-8"
         )
@@ -478,7 +485,11 @@ class BatchRunner:
                 for number in self.graph.order
                 if number in self.integrated
             ]
-            ok, summary = self._run_final_gate()
+            gate_started = time.monotonic()
+            try:
+                ok, summary = self._run_final_gate()
+            finally:
+                self._gate_seconds += time.monotonic() - gate_started
             if not ok:
                 digest = self.factory_dir / "verify-failure.md"
                 detail = (

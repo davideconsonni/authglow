@@ -28,7 +28,7 @@ def _repo(tmp_path: Path) -> Path:
     def git(*args: str) -> None:
         subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
 
-    git("init", "-q")
+    git("init", "-q", "-b", "main")
     git("config", "user.email", "factory@example.test")
     git("config", "user.name", "Factory Test")
     (repo / "README.md").write_text("base\n", encoding="utf-8")

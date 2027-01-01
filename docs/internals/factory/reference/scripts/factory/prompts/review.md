@@ -1,0 +1,1 @@
+Review the attached issue and branch diff as the read-only factory review agent. Use the attached `issue.md` for the requested behavior and acceptance criteria and `diff.patch` for the change. Produce the prioritized Markdown report described in your profile; do not ask questions, do not edit files, and do not run shell commands.

@@ -26,7 +26,11 @@ write token (its OpenCode model key is the documented residual limit); the
 publish job treats the artifact as untrusted and rejects denylisted paths
 (`scripts/factory/policy.py`); `verify.py` is the only gate for CI and factory.
 Model, timeouts and limits live in `scripts/factory/config.json`; shared setup
-lives in `.github/actions/factory-setup/action.yml`.
+lives in `.github/actions/factory-setup/action.yml`. Green runs get a read-only
+review job whose report and deterministic test-diff signals are attached to the
+PR; metrics (durations, repairs, OpenCode tokens/cost when exposed) are written
+to `result.json` and the step summary. Set `FACTORY_CODEGRAPH_ENABLED=false` to
+compare runs without CodeGraph (do not remove CodeGraph).
 
 - [`software-factory-blueprint.md`](software-factory-blueprint.md): the portable spec.
 - [`reference/README.md`](reference/README.md): file map and adaptations for porting.

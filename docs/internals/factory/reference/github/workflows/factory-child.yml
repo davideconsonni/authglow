@@ -55,6 +55,7 @@ jobs:
       id-token: write
     outputs:
       run: ${{ steps.decide.outputs.run }}
+      status: ${{ steps.package.outputs.status }}
     services:
       postgres:
         image: postgres:16
@@ -78,6 +79,7 @@ jobs:
       BRANCH_EXISTS: ${{ inputs.branch_exists }}
       NEEDS_INFO_RESUME: ${{ inputs.needs_info_resume }}
       PYTHONPATH: ${{ github.workspace }}/backend
+      FACTORY_CODEGRAPH_ENABLED: ${{ vars.FACTORY_CODEGRAPH_ENABLED || 'true' }}
       FACTORY_CODEGRAPH_WARMUP: "1"
       VERIFY_CODEGRAPH_AFFECTED: "1"
       AUTHGLOW_TEST_DATABASE_URL: postgresql://postgres@localhost:5432/authglow_test
@@ -155,11 +157,19 @@ jobs:
               --decide-child "$CHILD_ISSUE"
           fi
 
+      - name: Start setup timer
+        if: steps.decide.outputs.run == 'true'
+        shell: bash
+        run: |
+          mkdir -p /tmp/factory
+          date +%s > /tmp/factory/setup-start
+
       - name: Factory setup
         if: steps.decide.outputs.run == 'true'
         uses: ./.github/actions/factory-setup
         with:
           install_agent: "true"
+          enable_codegraph: ${{ vars.FACTORY_CODEGRAPH_ENABLED != 'false' }}
 
       - name: Sign in to OpenCode
         id: opencode_auth
@@ -178,6 +188,15 @@ jobs:
             -d subject_token="$oidc" | jq -r .access_token)
           echo "::add-mask::$token"
           echo "token=$token" >> "$GITHUB_OUTPUT"
+
+      - name: Record setup duration
+        if: steps.decide.outputs.run == 'true'
+        shell: bash
+        run: |
+          mkdir -p /tmp/factory
+          end=$(date +%s)
+          start=$(cat /tmp/factory/setup-start 2>/dev/null || echo "$end")
+          echo $((end - start)) > /tmp/factory/setup-seconds.txt
 
       - name: Run factory agent
         id: agent_run
@@ -218,6 +237,7 @@ jobs:
           fi
 
       - name: Package agent artifact
+        id: package
         if: always() && steps.decide.outputs.run == 'true'
         shell: bash
         run: |
@@ -233,6 +253,8 @@ jobs:
           if [ ! -f "${ARTIFACT_DIR}/result.json" ]; then
             printf '{"status":"failed","message":"agent job ended before writing result.json"}\n' > "${ARTIFACT_DIR}/result.json"
           fi
+          status=$(python3 -c "import json; print(json.load(open('${ARTIFACT_DIR}/result.json')).get('status', 'failed'))" 2>/dev/null || echo failed)
+          echo "status=${status}" >> "$GITHUB_OUTPUT"
           if git rev-parse --verify --quiet "refs/heads/${TARGET_BRANCH}" >/dev/null 2>&1 \
             && [ "$(git rev-list --count "origin/${BASE_REF}..${TARGET_BRANCH}" 2>/dev/null || echo 0)" -gt 0 ]; then
             git bundle create "${ARTIFACT_DIR}/branch.bundle" "refs/heads/${TARGET_BRANCH}" "^origin/${BASE_REF}" || true
@@ -247,9 +269,103 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  review:
+    name: factory review (read-only)
+    needs: agent
+    if: |
+      needs.agent.outputs.run == 'true' &&
+      needs.agent.outputs.status == 'green' &&
+      inputs.mode == 'single'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: read
+      id-token: write
+      actions: read
+    env:
+      ISSUE_NUMBER: ${{ inputs.spec_issue }}
+      CHILD_ISSUE: ${{ inputs.issue_number }}
+      MODE: ${{ inputs.mode }}
+      BASE_REF: ${{ inputs.base_ref }}
+      BRANCH: ${{ inputs.epic_branch }}
+      PYTHONPATH: ${{ github.workspace }}/backend
+      FACTORY_CODEGRAPH_ENABLED: ${{ vars.FACTORY_CODEGRAPH_ENABLED || 'true' }}
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.base_ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Factory setup
+        uses: ./.github/actions/factory-setup
+        with:
+          install_agent: "true"
+          enable_codegraph: ${{ vars.FACTORY_CODEGRAPH_ENABLED != 'false' }}
+
+      - name: Download agent artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: factory-child-artifact-${{ github.run_id }}-${{ inputs.issue_number }}
+          path: /tmp/agent
+
+      - name: Prepare review input
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FACTORY_GIT_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -m scripts.factory.review prepare \
+            --kind issue \
+            --repo-root "$GITHUB_WORKSPACE" \
+            --artifact-dir /tmp/agent \
+            --base-ref "$BASE_REF" \
+            --branch "$BRANCH" \
+            --issue-number "$CHILD_ISSUE" \
+            --out-dir /tmp/review
+
+      - name: Sign in to OpenCode
+        id: opencode_auth
+        env:
+          AUDIENCE: https://opencode.ai/console
+        run: |
+          oidc=$(curl -sSf --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -r .value)
+          # Public OpenCode CLI client id (from the provider's CLI docs).
+          client_id="<opencode-cli-client-id>"
+          token=$(curl -sSf https://opencode.ai/console/auth/oauth/token \
+            -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+            -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
+            -d client_id="$client_id" \
+            -d subject_token="$oidc" | jq -r .access_token)
+          echo "::add-mask::$token"
+          echo "token=$token" >> "$GITHUB_OUTPUT"
+
+      - name: Run review agent
+        shell: bash
+        env:
+          OPENCODE_API_KEY: ${{ steps.opencode_auth.outputs.token }}
+        run: |
+          set -euo pipefail
+          python3 -m scripts.factory.review run \
+            --repo-root "$GITHUB_WORKSPACE" \
+            --out-dir /tmp/review
+
+      - name: Upload review report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-review-artifact-${{ github.run_id }}-${{ inputs.issue_number }}
+          path: /tmp/review/review.md
+          if-no-files-found: ignore
+          retention-days: 7
+
   publish:
     name: factory publish
-    needs: agent
+    needs: [agent, review]
     if: |
       always() && !cancelled() &&
       (needs.agent.outputs.run == 'true' || needs.agent.result == 'failure')
@@ -300,6 +416,13 @@ jobs:
           name: factory-child-artifact-${{ github.run_id }}-${{ inputs.issue_number }}
           path: /tmp/factory
 
+      - name: Download review report
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: factory-review-artifact-${{ github.run_id }}-${{ inputs.issue_number }}
+          path: /tmp/review
+
       - name: Publish result
         shell: bash
         env:
@@ -317,6 +440,7 @@ jobs:
               --base-ref "$BASE_REF" \
               --branch "$BRANCH" \
               --artifact-dir /tmp/factory \
+              --review-file /tmp/review/review.md \
               --repo-root "$GITHUB_WORKSPACE" \
               --run-url "$RUN_URL"
           else
@@ -328,6 +452,7 @@ jobs:
               --branch "${BRANCH}-issue-${CHILD_ISSUE}" \
               --epic-branch "$BRANCH" \
               --artifact-dir "/tmp/factory/children/${CHILD_ISSUE}" \
+              --review-file /tmp/review/review.md \
               --repo-root "$GITHUB_WORKSPACE" \
               --run-url "$RUN_URL"
           fi

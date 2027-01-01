@@ -181,6 +181,13 @@ def codegraph_affected_tests(
     """
     if os.environ.get("VERIFY_CODEGRAPH_AFFECTED", "0") != "1":
         return set()
+    if os.environ.get("FACTORY_CODEGRAPH_ENABLED", "true").strip().lower() in {
+        "0",
+        "false",
+        "no",
+        "off",
+    }:
+        return set()
     root = (repo_root or REPO_ROOT).resolve()
     if not (root / ".codegraph").is_dir():
         return set()

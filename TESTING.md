@@ -254,6 +254,22 @@ implemented directly).
   branch and the workflow opens a single PR closing the spec and all
   descendants; normal branch cleanup applies after merge.
 
+### Factory observability, review and quality signals
+
+- `result.json` records `status`, setup/agent/gate durations, repair count and
+  attempts, and OpenCode `tokens`/`cost_usd` only when the CLI exposes them in
+  `step_finish` events (otherwise `null`, never estimated). `publish` appends a
+  metrics table to `GITHUB_STEP_SUMMARY`.
+- A deterministic, non-blocking check reports removed assertions, new
+  `skip`/`xfail` markers and deleted test files in the PR body (signal only).
+- Green runs get a read-only review in a fresh job (`factory-review.md` agent
+  profile derived from `authglow-review.md`, issue + diff inputs, no write
+  token); `publish` attaches its report to the PR body.
+- CodeGraph can be disabled with the repository variable
+  `FACTORY_CODEGRAPH_ENABLED=false` (preflight/index, warmup, sync, guard plugin
+  and affected-test union). Do not remove CodeGraph: use the variable to compare
+  runs with and without it first.
+
 ### Factory GitHub App token
 
 The final PR must be opened by a GitHub App rather than the workflow's
