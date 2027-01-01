@@ -341,6 +341,8 @@ class DeviceCodeMetadata(OAuth2BaseMetadata):
     expires_in: int
     interval: int
     authorized_by: Optional[str] = None  # user_id who authorized
+    resource_server_id: Optional[str] = None
+    resource_uri: Optional[str] = None
 
 
 class ClientCredentialsMetadata(OAuth2BaseMetadata):

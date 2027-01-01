@@ -8,10 +8,21 @@ import { useAuth } from '../hooks/useAuth'
 import { ROUTES } from '../lib/constants'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 
+interface DeviceResource {
+  resource_server_id?: string
+  name?: string
+  resource_uri?: string
+  host?: string
+  description?: string | null
+}
+
 interface DeviceInfo {
   client_id: string
   scopes: string[]
   expires_at: string
+  resource_server_id?: string | null
+  resource_uri?: string | null
+  resource?: DeviceResource | null
 }
 
 type Step = 'input' | 'review' | 'result'
@@ -193,12 +204,36 @@ export function DeviceVerificationPage() {
           </div>
         )}
 
-        {step === 'review' && deviceInfo && (
+        {step === 'review' && deviceInfo && (() => {
+          const resource = deviceInfo.resource ?? null
+          const resourceName = resource?.name || ''
+          const resourceUri = resource?.resource_uri || deviceInfo.resource_uri || ''
+          const resourceHost = resource?.host || ''
+          const resourceDescription = resource?.description || ''
+          const hasResource = Boolean(resourceName || resourceUri)
+          return (
           <div className="rounded-2xl border border-surface-2 bg-surface-1 p-6 space-y-4">
             <div>
               <h3 className="text-sm font-medium text-text-muted">Application</h3>
               <p className="text-text-primary font-semibold">{deviceInfo.client_id}</p>
             </div>
+            {hasResource && (
+              <div data-testid="device-resource">
+                <h3 className="text-sm font-medium text-text-muted">Resource</h3>
+                {resourceName && resourceName !== resourceUri && (
+                  <p className="text-text-primary font-semibold">{resourceName}</p>
+                )}
+                {resourceUri && (
+                  <p className="break-all font-mono text-sm text-text-secondary">{resourceUri}</p>
+                )}
+                {resourceHost && resourceHost !== resourceUri && (
+                  <p className="text-xs text-text-muted">{resourceHost}</p>
+                )}
+                {resourceDescription && (
+                  <p className="mt-1 text-xs text-text-muted">{resourceDescription}</p>
+                )}
+              </div>
+            )}
             <div>
               <h3 className="text-sm font-medium text-text-muted">Requested access</h3>
               <div className="flex flex-wrap gap-2 mt-1">
@@ -235,7 +270,8 @@ export function DeviceVerificationPage() {
               </button>
             </div>
           </div>
-        )}
+          )
+        })()}
       </div>
     </div>
   )
