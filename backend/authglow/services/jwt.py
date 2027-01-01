@@ -484,7 +484,9 @@ class JWTService:
             scopes=(payload["scope"].split() if isinstance(payload.get("scope"), str) else []),
             exp=datetime.fromtimestamp(exp_val, tz=timezone.utc),
             iat=datetime.fromtimestamp(iat_val, tz=timezone.utc),
-            token_type=str(payload.get("token_type", "access")),
+            # No default: a JWT without ``token_type`` (e.g. an ID token)
+            # is not an access token.
+            token_type=str(payload.get("token_type", "")),
             jti=jti if isinstance(jti, str) else None,
             aud=payload.get("aud") if isinstance(payload.get("aud"), str) else None,
             # VAPT-046: expose ``azp`` so resource servers can

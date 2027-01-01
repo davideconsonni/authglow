@@ -1091,7 +1091,7 @@ class TestOIDC:
         bundle = conf_confidential_basic_client
         user, email = _make_user(test_settings, storage, ["openid", "read"])
         token = jwt_service.create_access_token(
-            user.id, email, ["openid", "read"], audience=bundle["client"].client_id
+            user.id, email, ["openid", "read"], audience=test_settings.oauth2_client_id
         )
         _verifier, challenge = _pkce_pair()
         state = secrets.token_urlsafe(32)

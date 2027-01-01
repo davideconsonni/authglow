@@ -8,6 +8,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from authglow.core.config import get_settings
 from authglow.core.jwt_singleton import get_jwt_service
 from authglow.models.rbac import ADMIN_ROLE_NAME
+from authglow.services.jwt import INTERNAL_AUDIENCE
 from authglow.services.rbac import RBACService
 
 security = HTTPBearer(auto_error=False)
@@ -27,20 +28,25 @@ def _extract_token(request: Request, credentials: Optional[HTTPAuthorizationCred
     )
 
 
-def _require_audience(token_data: Any) -> None:
-    """OA-504: resource-server choke points require aud presence.
+def is_internal_access_token(token_data: Any, settings: Any) -> bool:
+    """Whether a verified JWT may authenticate a call to AuthGlow itself.
 
-    Every access token minted today is aud-bound (``aud=client_id``
-    for federated flows, ``aud=authglow-internal`` otherwise —
-    see ``JWTService.create_access_token``). A verifiable token
-    without ``aud`` is legacy (or a JWT refresh token misused as
-    an access token) and must not authorize API access. Value-based
-    routing (which aud where) is deferred to OA-505.
+    Only access tokens minted for AuthGlow's own use qualify: the
+    internal audience or the first-party client. ID tokens and tokens
+    issued to other OAuth clients are rejected.
     """
-    if not token_data.aud:
+    return token_data.token_type == "access" and token_data.aud in (
+        INTERNAL_AUDIENCE,
+        settings.oauth2_client_id,
+    )
+
+
+def _require_internal_access_token(token_data: Any) -> None:
+    """OA-504 / OA-505: gate for resource-server choke points."""
+    if not is_internal_access_token(token_data, get_settings()):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Access token is not bound to an audience",
+            detail="Token is not valid for this API",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
@@ -96,7 +102,7 @@ class PermissionChecker:
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid or expired token",
             )
-        _require_audience(token_data)
+        _require_internal_access_token(token_data)
 
         user_id = token_data.sub
         if not user_id:
@@ -212,7 +218,7 @@ async def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token"
         )
-    _require_audience(token_data)
+    _require_internal_access_token(token_data)
 
     user_id = token_data.sub
     if not user_id:

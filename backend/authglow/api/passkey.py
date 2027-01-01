@@ -16,6 +16,7 @@ from authglow.api.dependencies import (
 from authglow.core.config import get_settings
 from authglow.core.datetime import utcnow
 from authglow.core.jwt_singleton import get_jwt_service
+from authglow.core.permissions import is_internal_access_token
 from authglow.core.rate_limit import limiter
 from authglow.models.audit_events import AuditEventType
 from authglow.models.audit_metadata import (
@@ -87,16 +88,11 @@ async def get_current_user(
         )
     token_data = await jwt_service.decode_token(token)
 
-    if not token_data or token_data.token_type != "access":
+    # OA-505: same rule as core/permissions.
+    if not token_data or not is_internal_access_token(token_data, settings):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",
-        )
-    # OA-504: aud presence required (same rule as userinfo + core/permissions).
-    if not token_data.aud:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Access token is not bound to an audience",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
