@@ -40,6 +40,10 @@ class RefreshToken(BaseModel):
     issued_ip: Optional[str] = None
     last_used_ip: Optional[str] = None
 
+    # Resource binding (RFC 8707). Both None = legacy refresh token.
+    resource_server_id: Optional[str] = None
+    resource_uri: Optional[str] = None
+
 
 class RefreshTokenFamily(BaseModel):
     """Represents a chain of rotated refresh tokens."""

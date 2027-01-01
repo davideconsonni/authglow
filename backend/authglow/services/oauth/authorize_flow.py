@@ -19,6 +19,11 @@ from authglow.services.oauth.authorize_auth import (
     AuthorizeContext,
     ensure_can_authenticate,
 )
+from authglow.services.oauth.resource_binding import (
+    consent_scope_items,
+    is_bound_value,
+    resource_card_payload,
+)
 from authglow.services.oauth2 import OAuth2Service
 from authglow.services.par import PushedAuthorizationService
 from authglow.services.session import SessionService
@@ -46,6 +51,8 @@ class PushedRequest:
     prompt: Optional[str]
     max_age: Optional[int]
     claims: Optional[str]
+    resource_server_id: Optional[str] = None
+    resource_uri: Optional[str] = None
 
 
 async def resolve_pushed_request(
@@ -71,6 +78,10 @@ async def resolve_pushed_request(
         prompt=par.prompt,
         max_age=par.max_age,
         claims=par.claims,
+        resource_server_id=(
+            par.resource_server_id if is_bound_value(par.resource_server_id) else None
+        ),
+        resource_uri=par.resource_uri if is_bound_value(par.resource_uri) else None,
     )
 
 
@@ -78,16 +89,21 @@ def validate_pkce(
     settings: Settings,
     client: OAuth2Client,
     code_challenge: Optional[str],
+    code_challenge_method: Optional[str] = "S256",
 ) -> Optional[str]:
-    """Return the rejection message when PKCE is missing, else ``None``.
+    """Return the rejection message when PKCE is missing/non-S256, else ``None``.
 
     The router raises the 400 with the returned text, preserving the
-    historical error messages.
+    historical error messages. PKCE S256 is mandatory for all clients
+    (including confidential ones): ``plain`` and an absent method on a
+    provided challenge are rejected at authorization time.
     """
-    if settings.enforce_pkce and not code_challenge:
+    if not code_challenge:
+        if client.require_pkce:
+            return "PKCE is required for this client, but code_challenge was not provided."
         return "PKCE is required for all OAuth 2.0 clients (RFC 7636, Security BCP)."
-    if client.require_pkce and not code_challenge:
-        return "PKCE is required for this client, but code_challenge was not provided."
+    if code_challenge_method != "S256":
+        return "PKCE code_challenge_method must be S256 (RFC 7636, Security BCP)."
     return None
 
 
@@ -108,12 +124,20 @@ async def build_authorization_result(
     claims: Optional[JsonDict],
     client_ip: Optional[str],
     user_agent: Optional[str],
+    resource_server_id: Optional[str] = None,
+    resource_uri: Optional[str] = None,
 ) -> str:
     """Create the authorization code and audit its issuance.
 
     Returns the code; building the redirect URL stays in the router,
     which owns the HTTP response.
     """
+    extra_bound: dict = {}
+    if resource_server_id is not None and resource_uri is not None:
+        extra_bound = {
+            "resource_server_id": resource_server_id,
+            "resource_uri": resource_uri,
+        }
     auth_code = await oauth2_service.create_authorization_code(
         client_id=client_id,
         user_id=user.id,
@@ -126,6 +150,7 @@ async def build_authorization_result(
         amr=amr,
         state=state,
         requested_claims=claims,
+        **extra_bound,
     )
     await audit_service.log_event(
         event_type=AuditEventType.AUTHORIZATION_CODE_ISSUED,
@@ -149,13 +174,17 @@ async def build_authorization_result(
     return auth_code.code
 
 
-def build_consent_payload(client: OAuth2Client, scope: str) -> JsonDict:
+def build_consent_payload(
+    client: OAuth2Client,
+    scope: str,
+    *,
+    resource_server: object | None = None,
+    client_id: Optional[str] = None,
+) -> JsonDict:
     """The client/scopes part of the consent-screen response."""
-    scope_items = [
-        {"name": s, "description": _SCOPE_LABELS.get(s, f"Access to {s}")}
-        for s in (scope.split() if scope else ["read"])
-    ]
-    return {
+    requested = scope.split() if scope else ["read"]
+    scope_items = consent_scope_items(requested, resource_server)  # type: ignore[arg-type]
+    payload: JsonDict = {
         "client_name": client.client_name,
         "client_description": client.description,
         "client_logo_uri": client.logo_uri,
@@ -165,6 +194,11 @@ def build_consent_payload(client: OAuth2Client, scope: str) -> JsonDict:
         "branding": client.branding.model_dump() if client.branding else None,
         "scopes": scope_items,
     }
+    if resource_server is not None:
+        if client_id is not None:
+            payload["client_id"] = client_id
+        payload["resource"] = resource_card_payload(resource_server)  # type: ignore[arg-type]
+    return payload
 
 
 @dataclass(frozen=True)
@@ -183,7 +217,13 @@ class AuthorizationDecision:
     consent_session_token: Optional[str] = None
 
 
-async def has_client_consent(*, user_id: str, client_id: str, scope: str) -> bool:
+async def has_client_consent(
+    *,
+    user_id: str,
+    client_id: str,
+    scope: str,
+    resource_server_id: Optional[str] = None,
+) -> bool:
     """Whether an on-record consent already covers ``scope``.
 
     The service is imported here on purpose: tests patch the class on
@@ -191,10 +231,14 @@ async def has_client_consent(*, user_id: str, client_id: str, scope: str) -> boo
     """
     from authglow.services.oauth_consent import OAuth2ConsentService
 
+    kwargs: dict = {}
+    if resource_server_id is not None:
+        kwargs["resource_server_id"] = resource_server_id
     has_consent, _ = await OAuth2ConsentService().check_consent(
         user_id=user_id,
         client_id=client_id,
         required_scopes=scope.split() if scope else ["read"],
+        **kwargs,
     )
     return has_consent
 
@@ -218,11 +262,22 @@ async def authorize_silently(
 
     ensure_can_authenticate(user)
 
-    if ctx.client.require_consent and not await has_client_consent(
-        user_id=user.id, client_id=ctx.client_id, scope=ctx.scope
+    bound = is_bound_value(ctx.resource_server_id)
+    consent_required = bool(ctx.client.require_consent) or bound
+    if consent_required and not await has_client_consent(
+        user_id=user.id,
+        client_id=ctx.client_id,
+        scope=ctx.scope,
+        resource_server_id=ctx.resource_server_id if bound else None,
     ):
         return SilentAuthorization(kind="consent_required")
 
+    extra_bound: dict = {}
+    if bound and is_bound_value(ctx.resource_uri):
+        extra_bound = {
+            "resource_server_id": ctx.resource_server_id,
+            "resource_uri": ctx.resource_uri,
+        }
     auth_code = await oauth2_service.create_authorization_code(
         client_id=ctx.client_id,
         user_id=user.id,
@@ -235,6 +290,7 @@ async def authorize_silently(
         requested_claims=ctx.claims,
         acr=acr,
         amr=amr,
+        **extra_bound,
     )
     return SilentAuthorization(kind="code", code=auth_code.code)
 
@@ -250,9 +306,14 @@ async def resolve_authorization(
     audit_service: AuditService,
 ) -> AuthorizationDecision:
     """Mint the code when consent is covered, else open a consent session."""
+    bound = is_bound_value(ctx.resource_server_id)
     if "consent" not in ctx.prompts:
-        has_consent = not ctx.client.require_consent or await has_client_consent(
-            user_id=user.id, client_id=ctx.client_id, scope=ctx.scope
+        consent_required = bool(ctx.client.require_consent) or bound
+        has_consent = not consent_required or await has_client_consent(
+            user_id=user.id,
+            client_id=ctx.client_id,
+            scope=ctx.scope,
+            resource_server_id=ctx.resource_server_id if bound else None,
         )
         if has_consent:
             code = await build_authorization_result(
@@ -271,9 +332,17 @@ async def resolve_authorization(
                 claims=ctx.claims,
                 client_ip=ctx.client_ip,
                 user_agent=ctx.user_agent,
+                resource_server_id=ctx.resource_server_id if bound else None,
+                resource_uri=ctx.resource_uri if bound else None,
             )
             return AuthorizationDecision(code=code)
 
+    session_kwargs: dict = {}
+    if bound and is_bound_value(ctx.resource_uri):
+        session_kwargs = {
+            "resource_server_id": ctx.resource_server_id,
+            "resource_uri": ctx.resource_uri,
+        }
     consent_session = await session_service.create_consent_session(
         user_id=user.id,
         client_id=ctx.client_id,
@@ -283,5 +352,6 @@ async def resolve_authorization(
         code_challenge=ctx.code_challenge,
         code_challenge_method=ctx.code_challenge_method,
         nonce=ctx.nonce,
+        **session_kwargs,
     )
     return AuthorizationDecision(consent_session_token=consent_session["session_token"])

@@ -18,6 +18,18 @@ function getScopeIcon(scope: string): LucideIcon {
   return SCOPE_ICONS[key] || SCOPE_ICONS.default
 }
 
+interface ConsentResource {
+  resource_server_id?: string
+  name: string
+  resource_uri: string
+  host?: string
+  description?: string | null
+  logo_uri?: string | null
+  documentation_uri?: string | null
+  policy_uri?: string | null
+  tos_uri?: string | null
+}
+
 interface ConsentScreenProps {
   sessionToken?: string | null
   clientName: string
@@ -26,10 +38,23 @@ interface ConsentScreenProps {
   clientHomepageUri?: string | null
   clientTermsUri?: string | null
   clientPrivacyUri?: string | null
+  clientId?: string | null
   redirectUri?: string | null
   branding?: Record<string, unknown> | null
-  scopes: Array<{ name: string; description: string }>
+  scopes: Array<{ name: string; description: string; display_name?: string | null }>
+  resource?: ConsentResource | null
   preview?: boolean
+}
+
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1'])
+
+function hostnameOf(uri: string | null | undefined): string {
+  if (!uri) return ''
+  try {
+    return new URL(uri).hostname
+  } catch {
+    return ''
+  }
 }
 
 export function ConsentScreen({
@@ -40,9 +65,11 @@ export function ConsentScreen({
   clientHomepageUri,
   clientTermsUri,
   clientPrivacyUri,
+  clientId,
   redirectUri,
   branding,
   scopes,
+  resource = null,
   preview = false,
 }: ConsentScreenProps) {
   const [approving, setApproving] = useState(false)
@@ -58,6 +85,11 @@ export function ConsentScreen({
       redirectOrigin = redirectUri
     }
   }
+  const redirectHost = hostnameOf(redirectUri) || redirectOrigin
+  const isLoopbackRedirect = LOOPBACK_HOSTS.has(redirectHost.toLowerCase())
+  const clientHost = clientId && clientId.startsWith('https://') ? hostnameOf(clientId) : ''
+  const resourceHost = resource?.host || hostnameOf(resource?.resource_uri) || ''
+  const resourceMonogram = (resource?.name || '?').trim().charAt(0).toUpperCase() || '?'
 
   const handleApprove = async () => {
     if (preview || !sessionToken) return
@@ -136,6 +168,70 @@ export function ConsentScreen({
           )}
         </div>
 
+        {resource && (
+          <div
+            className="consent-card mt-6 border border-surface-2 p-5"
+            data-testid="consent-resource-card"
+          >
+            <div className="flex items-start gap-3">
+              {resource.logo_uri ? (
+                <img
+                  src={resource.logo_uri}
+                  alt={`${resource.name} logo`}
+                  className="h-11 w-11 shrink-0 rounded-xl object-contain border border-surface-2 bg-surface-1"
+                  onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
+                />
+              ) : (
+                <div
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-surface-2 bg-surface-2 text-sm font-bold text-text-secondary"
+                  aria-hidden="true"
+                >
+                  {resourceMonogram}
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-medium uppercase tracking-wider text-text-muted">
+                  Resource Server
+                </p>
+                <p className="mt-0.5 text-sm font-semibold text-text-primary">{resource.name}</p>
+                <p className="mt-0.5 break-all text-xs font-mono text-text-secondary">
+                  {resourceHost}
+                </p>
+                {resource.description && (
+                  <p className="mt-2 text-xs text-text-muted">{resource.description}</p>
+                )}
+              </div>
+            </div>
+            <details className="mt-3 rounded-xl border border-surface-2 bg-surface-2/50 p-3">
+              <summary className="cursor-pointer text-xs font-medium text-text-secondary">
+                Full canonical resource URI
+              </summary>
+              <p className="mt-2 break-all text-xs font-mono text-text-secondary">
+                {resource.resource_uri}
+              </p>
+            </details>
+            {(resource.policy_uri || resource.tos_uri || resource.documentation_uri) && (
+              <div className="mt-3 flex flex-wrap gap-3">
+                {resource.documentation_uri && (
+                  <a href={resource.documentation_uri} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-brand-accent hover:text-brand-alt transition-colors">
+                    Documentation <ExternalLink size={10} />
+                  </a>
+                )}
+                {resource.policy_uri && (
+                  <a href={resource.policy_uri} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-brand-accent hover:text-brand-alt transition-colors">
+                    Privacy Policy <ExternalLink size={10} />
+                  </a>
+                )}
+                {resource.tos_uri && (
+                  <a href={resource.tos_uri} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-brand-accent hover:text-brand-alt transition-colors">
+                    Terms of Service <ExternalLink size={10} />
+                  </a>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Scope list */}
         <div className="consent-card mt-6 border border-surface-2 p-5" data-testid="consent-card">
           <p className="text-sm font-medium text-text-secondary mb-4">{clientName} is requesting access to:</p>
@@ -156,10 +252,24 @@ export function ConsentScreen({
             })}
           </ul>
 
+          {(resource || clientHost) && (
+            <div className="mt-4 rounded-xl border border-surface-2 bg-surface-2/50 p-3">
+              <p className="text-xs font-medium uppercase tracking-wider text-text-muted">Application</p>
+              <p className="mt-1 break-all text-xs font-mono text-text-secondary">
+                {clientHost || clientName}
+              </p>
+            </div>
+          )}
+
           {redirectOrigin && (
             <div className="mt-4 rounded-xl border border-surface-2 bg-surface-2/50 p-3">
               <p className="text-xs font-medium uppercase tracking-wider text-text-muted">Redirect destination</p>
               <p className="mt-1 break-all text-xs font-mono text-text-secondary">{redirectOrigin}</p>
+              {isLoopbackRedirect && (
+                <p className="mt-2 text-xs text-semantic-warning" data-testid="loopback-warning">
+                  Loopback redirect detected ({redirectHost}): only approve if this application is running on your own device.
+                </p>
+              )}
             </div>
           )}
 
@@ -171,7 +281,11 @@ export function ConsentScreen({
                 onChange={(event) => setRememberConsent(event.target.checked)}
                 className="mt-0.5 h-4 w-4 rounded border-surface-3 accent-brand-accent"
               />
-              <span>Remember this decision for future requests from this application</span>
+              <span>
+                {resource
+                  ? 'Remember this decision for this application and this resource'
+                  : 'Remember this decision for future requests from this application'}
+              </span>
             </label>
           )}
 

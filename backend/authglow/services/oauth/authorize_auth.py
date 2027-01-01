@@ -9,7 +9,7 @@ router maps to the historical status codes and messages.
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import FrozenSet, List, Optional, Union
+from typing import Any, FrozenSet, List, Optional, Union
 
 from authglow.core.config import Settings
 from authglow.core.datetime import utcnow
@@ -109,6 +109,9 @@ class AuthorizeContext:
     email: Optional[str]
     client_ip: Optional[str]
     user_agent: Optional[str]
+    resource_server_id: Optional[str] = None
+    resource_uri: Optional[str] = None
+    resource_server: Optional[Any] = None
 
 
 def ensure_can_authenticate(user: User) -> None:
@@ -163,6 +166,8 @@ async def authenticate_with_password(
     nonce: Optional[str],
     client_ip: Optional[str],
     user_agent: Optional[str],
+    resource_server_id: Optional[str] = None,
+    resource_uri: Optional[str] = None,
 ) -> AuthenticationResult:
     """Run the email+password branch of the authorize endpoint.
 
@@ -272,6 +277,8 @@ async def authenticate_with_password(
                 code_challenge=code_challenge,
                 code_challenge_method=code_challenge_method,
                 nonce=nonce,
+                resource_server_id=resource_server_id,
+                resource_uri=resource_uri,
             )
             return MfaRequired(session_token=mfa_session.session_token)
 
@@ -324,4 +331,6 @@ async def authenticate_authorize_request(
         nonce=ctx.nonce,
         client_ip=ctx.client_ip,
         user_agent=ctx.user_agent,
+        resource_server_id=ctx.resource_server_id,
+        resource_uri=ctx.resource_uri,
     )

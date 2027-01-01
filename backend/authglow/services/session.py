@@ -78,6 +78,8 @@ class SessionService:
         code_challenge: Optional[str] = None,
         code_challenge_method: Optional[str] = None,
         nonce: Optional[str] = None,
+        resource_server_id: Optional[str] = None,
+        resource_uri: Optional[str] = None,
     ) -> MFASession:
         """Create a temporary MFA session (5 minutes)."""
         plaintext = secrets.token_urlsafe(32)
@@ -94,6 +96,8 @@ class SessionService:
             code_challenge=code_challenge,
             code_challenge_method=code_challenge_method,
             nonce=nonce,
+            resource_server_id=resource_server_id,
+            resource_uri=resource_uri,
             expires_at=utcnow() + timedelta(minutes=5),
         )
 
@@ -138,6 +142,8 @@ class SessionService:
         code_challenge: Optional[str] = None,
         code_challenge_method: Optional[str] = None,
         nonce: Optional[str] = None,
+        resource_server_id: Optional[str] = None,
+        resource_uri: Optional[str] = None,
     ) -> JsonDict:
         """Create a temporary consent session (10 minutes).
 
@@ -160,6 +166,8 @@ class SessionService:
             "code_challenge": code_challenge,
             "code_challenge_method": code_challenge_method,
             "nonce": nonce,
+            "resource_server_id": resource_server_id,
+            "resource_uri": resource_uri,
             "expires_at": (utcnow() + timedelta(minutes=10)).isoformat(),
         }
 

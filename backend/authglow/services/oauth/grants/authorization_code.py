@@ -22,6 +22,7 @@ from authglow.api.oauth_errors import (
     INVALID_GRANT,
     INVALID_REQUEST,
     INVALID_SCOPE,
+    INVALID_TARGET,
     OAuth2Error,
 )
 from authglow.core.json_types import JsonDict
@@ -42,6 +43,15 @@ from authglow.services.oauth.client_auth import (
     require_dpop_proof_if_bound,
     token_client_auth_method,
 )
+from authglow.services.oauth.resource_binding import (
+    BoundResourceDecision,
+    ResourceBindingError,
+    canonicalize_resource_values,
+    evaluate_bound_transaction,
+    is_bound_value,
+    reject_bound_dpop,
+    split_bound_scopes,
+)
 from authglow.services.oauth.types import (
     ClaimsRequestError,
     TokenContext,
@@ -49,6 +59,7 @@ from authglow.services.oauth.types import (
     TokenResult,
 )
 from authglow.services.oauth2 import OAuth2Service
+from authglow.services.resource_server import resolve_bound_access_token_lifetime
 
 
 @dataclass(frozen=True)
@@ -88,6 +99,14 @@ async def handle_authorization_code(
         client_requires_pkce=redemption.oauth_client.require_pkce,
     )
 
+    # Resource-bound live checks run BEFORE consuming the authorization code.
+    bound_decision = await _validate_bound_code_request(ctx, req, redemption)
+
+    if bound_decision is not None:
+        pre_user = await ctx.storage.get_user(auth_code.user_id)
+        if not pre_user or not getattr(pre_user, "is_active", True):
+            raise OAuth2Error(INVALID_GRANT, "User not found", status_code=400)
+
     # Mark code as used
     await ctx.oauth2_service.mark_code_as_used(redemption.code)
 
@@ -96,14 +115,71 @@ async def handle_authorization_code(
     if not user:
         raise OAuth2Error(INVALID_GRANT, "User not found", status_code=400)
 
-    scopes = await _process_scopes(ctx.oauth2_service, auth_code, user)
+    if bound_decision is not None:
+        scopes = list(bound_decision.allowed_scopes)
+    else:
+        scopes = await _process_scopes(ctx.oauth2_service, auth_code, user)
 
-    issued = await _issue_tokens(ctx, req, redemption, user, scopes)
+    issued = await _issue_tokens(
+        ctx, req, redemption, user, scopes, bound_decision=bound_decision
+    )
 
     if "openid" in scopes:
         await _attach_id_token(ctx, req, redemption, user, scopes, issued)
 
     return TokenResult(response=issued.response, set_auth_cookies=issued.set_auth_cookies)
+
+
+def _binding_error(exc: ResourceBindingError) -> OAuth2Error:
+    return OAuth2Error(exc.error, exc.description, status_code=400)
+
+
+async def _validate_bound_code_request(
+    ctx: TokenContext,
+    req: TokenRequest,
+    redemption: _Redemption,
+) -> Optional[BoundResourceDecision]:
+    """Validate resource binding + live policy without consuming the code."""
+    auth_code = redemption.auth_code
+    rsid = getattr(auth_code, "resource_server_id", None)
+    ruri = getattr(auth_code, "resource_uri", None)
+    stored_bound = is_bound_value(rsid) and is_bound_value(ruri)
+
+    if not stored_bound:
+        if req.resource:
+            raise OAuth2Error(
+                INVALID_TARGET,
+                "Resource does not match the authorization request",
+                status_code=400,
+            )
+        return None
+
+    try:
+        reject_bound_dpop(redemption.oauth_client, req.dpop_proof)
+        canonical = canonicalize_resource_values(req.resource, ctx.settings)
+    except ResourceBindingError as exc:
+        raise _binding_error(exc) from exc
+    if canonical is None or canonical != ruri:
+        raise OAuth2Error(
+            INVALID_TARGET,
+            "Resource does not match the authorization request",
+            status_code=400,
+        )
+
+    requested_scopes = auth_code.scope.split() if auth_code.scope else []
+    try:
+        return await evaluate_bound_transaction(
+            ctx.settings,
+            stored_resource_server_id=rsid,
+            stored_resource_uri=ruri,
+            resource_values=req.resource,
+            client_id=auth_code.client_id,
+            requested_scopes=requested_scopes,
+            flow="user",
+            allow_oidc_control=True,
+        )
+    except ResourceBindingError as exc:
+        raise _binding_error(exc) from exc
 
 
 async def _redeem_code(ctx: TokenContext, req: TokenRequest) -> _Redemption:
@@ -258,7 +334,7 @@ def _validate_pkce(
             # ``invalid_grant`` with status 400, not 401 — no
             # client authentication failed here.
             raise OAuth2Error(INVALID_GRANT, "Invalid code_verifier", status_code=400)
-    elif enforce_pkce or client_requires_pkce:
+    else:
         raise OAuth2Error(
             INVALID_REQUEST,
             "PKCE is required for all clients (RFC 7636, Security BCP).",
@@ -307,10 +383,24 @@ async def _issue_tokens(
     redemption: _Redemption,
     user: User,
     scopes: List[str],
+    *,
+    bound_decision: Optional[BoundResourceDecision] = None,
 ) -> _Issued:
     """Mint the access token, the optional refresh token and their audits."""
     settings = ctx.settings
     auth_code = redemption.auth_code
+    bound = bound_decision is not None
+    if bound_decision is not None:
+        resource_scopes, _control = split_bound_scopes(scopes)
+        access_scopes = resource_scopes
+        server = bound_decision.resource_server
+        bound_lifetime = resolve_bound_access_token_lifetime(server)
+        token_expires_in = bound_lifetime
+    else:
+        access_scopes = scopes
+        server = None
+        bound_lifetime = None
+        token_expires_in = settings.access_token_expire_minutes * 60
 
     # Generate JWT access token. The claim policy for this
     # client (or the default first-party policy if the
@@ -321,7 +411,7 @@ async def _issue_tokens(
     extra_claims = await claim_policy_service.build_claims(
         user,
         client_id=auth_code.client_id,
-        scopes=scopes,
+        scopes=access_scopes,
         target=ClaimTarget.ACCESS_TOKEN,
     )
     from authglow.services.oidc_claims import ACCESS_TOKEN_CLAIMS_REQUEST_KEY
@@ -329,17 +419,34 @@ async def _issue_tokens(
     access_token_extra_claims = dict(extra_claims)
     if auth_code.requested_claims:
         access_token_extra_claims[ACCESS_TOKEN_CLAIMS_REQUEST_KEY] = auth_code.requested_claims
-    access_token_response = ctx.jwt_service.create_token_response(
-        user.id,
-        user.email,
-        scopes,
-        include_refresh=False,
-        audience=auth_code.client_id,
-        azp=auth_code.client_id,
-        cnf=redemption.dpop_cnf,
-        token_type="DPoP" if redemption.dpop_cnf else "Bearer",
-        extra_claims=access_token_extra_claims,
-    )
+    if bound and server is not None:
+        access_token_response = ctx.jwt_service.create_token_response(
+            user.id,
+            user.email,
+            access_scopes,
+            include_refresh=False,
+            audience=server.resource_uri,
+            azp=auth_code.client_id,
+            cnf=None,
+            token_type="Bearer",
+            extra_claims=access_token_extra_claims,
+            expires_in=bound_lifetime,
+            typ="at+jwt",
+            client_id=auth_code.client_id,
+            include_email=False,
+        )
+    else:
+        access_token_response = ctx.jwt_service.create_token_response(
+            user.id,
+            user.email,
+            scopes,
+            include_refresh=False,
+            audience=auth_code.client_id,
+            azp=auth_code.client_id,
+            cnf=redemption.dpop_cnf,
+            token_type="DPoP" if redemption.dpop_cnf else "Bearer",
+            extra_claims=access_token_extra_claims,
+        )
 
     # Record the issued access-token jti on the (now used) code so a replay
     # of the code can revoke the token (RFC 9700 §4.1.2).
@@ -353,13 +460,20 @@ async def _issue_tokens(
     # response — no error, per the OIDC recommendation.
     rt = None
     if "offline_access" in scopes:
+        rt_kwargs: dict = {}
+        if bound and server is not None:
+            rt_kwargs = {
+                "resource_server_id": server.resource_server_id,
+                "resource_uri": server.resource_uri,
+            }
         rt = await ctx.refresh_token_service.create_refresh_token(
             user_id=user.id,
             client_id=auth_code.client_id,
-            scopes=scopes,
+            scopes=access_scopes if bound else scopes,
             issued_ip=req.client_ip,
             # VAPT-058: lifetime is policy, not a hardcoded constant
             expires_in_days=settings.refresh_token_expire_days,
+            **rt_kwargs,
         )
 
     if rt is not None:
@@ -381,13 +495,21 @@ async def _issue_tokens(
             # the stored one; the stored value is the typed (non-optional)
             # source of truth for the audit record.
             redirect_uri=auth_code.redirect_uri,
-            scopes=scopes,
+            scopes=access_scopes if bound else scopes,
             pkce_method=auth_code.code_challenge_method,
             pkce_verified=True,
             nonce=auth_code.nonce,
             acr_values=[auth_code.acr] if auth_code.acr else [],
             amr=auth_code.amr or [],
             auth_time=user.last_login,
+            **(
+                {
+                    "resource_server_id": server.resource_server_id,
+                    "resource_uri": server.resource_uri,
+                }
+                if bound and server is not None
+                else {}
+            ),
         ),
     )
 
@@ -416,15 +538,27 @@ async def _issue_tokens(
             token_id=access_token_id,
             client_id=auth_code.client_id,
             grant_type="authorization_code",
-            scopes=scopes,
-            expires_in=settings.access_token_expire_minutes * 60,
-            dpop_bound=bool(redemption.dpop_cnf),
-            dpop_jkt=redemption.dpop_cnf.get("jkt") if redemption.dpop_cnf else None,
+            scopes=access_scopes if bound else scopes,
+            expires_in=token_expires_in,
+            dpop_bound=bool(redemption.dpop_cnf) and not bound,
+            dpop_jkt=(
+                redemption.dpop_cnf.get("jkt")
+                if redemption.dpop_cnf and not bound
+                else None
+            ),
             token_type="access",
             auth_code_id=auth_code.code,
             auth_time=user.last_login,
             amr=auth_code.amr or [],
             client_auth_method=token_auth_method,
+            **(
+                {
+                    "resource_server_id": server.resource_server_id,
+                    "resource_uri": server.resource_uri,
+                }
+                if bound and server is not None
+                else {}
+            ),
         ),
     )
 
@@ -444,13 +578,21 @@ async def _issue_tokens(
                 token_id=refresh_token_id,
                 client_id=auth_code.client_id,
                 grant_type="authorization_code",
-                scopes=scopes,
+                scopes=access_scopes if bound else scopes,
                 expires_in=settings.refresh_token_expire_days * 86400,
                 token_type="refresh",
                 auth_code_id=auth_code.code,
                 auth_time=user.last_login,
                 amr=auth_code.amr or [],
                 client_auth_method=token_auth_method,
+                **(
+                    {
+                        "resource_server_id": server.resource_server_id,
+                        "resource_uri": server.resource_uri,
+                    }
+                    if bound and server is not None
+                    else {}
+                ),
             ),
         )
 

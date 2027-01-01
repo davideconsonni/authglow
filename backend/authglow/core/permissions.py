@@ -35,10 +35,18 @@ def is_internal_access_token(token_data: Any, settings: Any) -> bool:
     internal audience or the first-party client. ID tokens and tokens
     issued to other OAuth clients are rejected.
     """
-    return token_data.token_type == "access" and token_data.aud in (
-        INTERNAL_AUDIENCE,
-        settings.oauth2_client_id,
-    )
+    if token_data.token_type != "access":
+        return False
+    aud = getattr(token_data, "aud", None)
+    if aud not in (INTERNAL_AUDIENCE, settings.oauth2_client_id):
+        return False
+    # Legacy and bound client_credentials tokens keep aud=INTERNAL_AUDIENCE
+    # but carry the reserved client_id claim; reject them at the internal
+    # API gate. Internal session tokens have no client_id claim.
+    client_id = getattr(token_data, "client_id", None)
+    if aud == INTERNAL_AUDIENCE and isinstance(client_id, str) and client_id:
+        return False
+    return True
 
 
 def _require_internal_access_token(token_data: Any) -> None:

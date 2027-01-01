@@ -133,6 +133,8 @@ class OAuth2Service:
         amr: Optional[List[str]] = None,
         state: Optional[str] = None,
         requested_claims: Optional[dict] = None,
+        resource_server_id: Optional[str] = None,
+        resource_uri: Optional[str] = None,
     ) -> AuthorizationCode:
         """Create a new authorization code."""
         expires_at = utcnow() + timedelta(
@@ -152,6 +154,8 @@ class OAuth2Service:
             amr=amr,
             state=state,
             requested_claims=requested_claims,
+            resource_server_id=resource_server_id,
+            resource_uri=resource_uri,
         )
 
         await self._repository.create(auth_code)

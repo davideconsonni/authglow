@@ -18,8 +18,14 @@ from authglow.models.audit_events import AuditEventType
 from authglow.models.audit_metadata import ConsentMetadata
 from authglow.services.audit import AuditService
 from authglow.services.oauth2 import OAuth2Service
+from authglow.services.oauth.resource_binding import (
+    consent_scope_items,
+    is_bound_value,
+    resource_card_payload,
+)
 from authglow.services.oauth_client import OAuth2ClientStorage
 from authglow.services.oauth_consent import OAuth2ConsentService
+from authglow.services.resource_server import ResourceServerService
 from authglow.services.session import SessionService
 
 router = APIRouter(tags=["OAuth2 Consent"])
@@ -32,6 +38,22 @@ SCOPE_DESCRIPTIONS = {
     "read": "Read access to your data",
     "write": "Write access to your data",
 }
+
+
+def _session_binding(session: dict) -> tuple[str | None, str | None]:
+    rsid = session.get("resource_server_id")
+    ruri = session.get("resource_uri")
+    if is_bound_value(rsid) and is_bound_value(ruri):
+        return rsid, ruri
+    return None, None
+
+
+async def _load_resource_server(rsid: str | None):
+    if rsid is None:
+        return None
+    from authglow.core import config as config_module
+
+    return await ResourceServerService(settings=config_module.get_settings()).get_server(rsid)
 
 
 @router.get("/api/oauth2/authorize-info", response_model=None)
@@ -82,15 +104,30 @@ async def check_consent_auto(
         raise HTTPException(status_code=400, detail="User not found")
 
     requested_scopes = session["scope"].split() if session["scope"] else ["read"]
+    resource_server_id, resource_uri = _session_binding(session)
 
-    has_consent, _ = await consent_service.check_consent(
-        user_id=user.id,
-        client_id=session["client_id"],
-        required_scopes=requested_scopes,
-    )
+    if resource_server_id is not None:
+        has_consent, _ = await consent_service.check_consent(
+            user_id=user.id,
+            client_id=session["client_id"],
+            required_scopes=requested_scopes,
+            resource_server_id=resource_server_id,
+        )
+    else:
+        has_consent, _ = await consent_service.check_consent(
+            user_id=user.id,
+            client_id=session["client_id"],
+            required_scopes=requested_scopes,
+        )
 
     if has_consent:
         oauth2_service = OAuth2Service()
+        bound_kwargs: dict = {}
+        if resource_server_id is not None and resource_uri is not None:
+            bound_kwargs = {
+                "resource_server_id": resource_server_id,
+                "resource_uri": resource_uri,
+            }
         auth_code = await oauth2_service.create_authorization_code(
             client_id=session["client_id"],
             user_id=user.id,
@@ -99,6 +136,7 @@ async def check_consent_auto(
             code_challenge=session.get("code_challenge"),
             code_challenge_method=session.get("code_challenge_method"),
             nonce=session.get("nonce"),
+            **bound_kwargs,
         )
 
         redirect_url = _build_oauth_redirect(
@@ -118,13 +156,17 @@ async def check_consent_auto(
 
     oauth2_service = OAuth2Service()
     client = await client_storage.get_client(session["client_id"])
+    resource_server = await _load_resource_server(resource_server_id)
 
-    request_scopes = [
-        {"name": s, "description": SCOPE_DESCRIPTIONS.get(s, f"Access to {s}")}
-        for s in requested_scopes
-    ]
+    if resource_server is not None:
+        request_scopes = consent_scope_items(requested_scopes, resource_server)
+    else:
+        request_scopes = [
+            {"name": s, "description": SCOPE_DESCRIPTIONS.get(s, f"Access to {s}")}
+            for s in requested_scopes
+        ]
 
-    return {
+    payload = {
         "consent_required": True,
         "session_token": session_token,
         "redirect_uri": session["redirect_uri"],
@@ -138,6 +180,9 @@ async def check_consent_auto(
         "branding": client.branding.model_dump() if (client and client.branding) else None,
         "scopes": request_scopes,
     }
+    if resource_server is not None:
+        payload["resource"] = resource_card_payload(resource_server)
+    return payload
 
 
 @router.post("/oauth2/consent", response_model=None)
@@ -181,14 +226,32 @@ async def process_consent(
         return {"approved": False, "redirect_url": redirect_url}
 
     requested_scopes = session["scope"].split() if session["scope"] else ["read"]
+    resource_server_id, resource_uri = _session_binding(session)
 
     if remember_consent:
-        await consent_service.create_consent(
-            user_id=session["user_id"],
-            client_id=session["client_id"],
-            scopes=requested_scopes,
-            expires_at=None,
-        )
+        if resource_server_id is not None and resource_uri is not None:
+            existing = await consent_service.get_user_consent(
+                session["user_id"], session["client_id"], resource_server_id
+            )
+            existing_scopes = list(getattr(existing, "scopes", None) or []) if existing else []
+            merged_scopes = existing_scopes + [
+                scope for scope in requested_scopes if scope not in existing_scopes
+            ]
+            await consent_service.create_consent(
+                user_id=session["user_id"],
+                client_id=session["client_id"],
+                scopes=merged_scopes,
+                expires_at=None,
+                resource_server_id=resource_server_id,
+                resource_uri=resource_uri,
+            )
+        else:
+            await consent_service.create_consent(
+                user_id=session["user_id"],
+                client_id=session["client_id"],
+                scopes=requested_scopes,
+                expires_at=None,
+            )
 
     await audit_service.log_event(
         event_type=AuditEventType.CONSENT_GRANTED,
@@ -205,6 +268,12 @@ async def process_consent(
         severity="info",
     )
 
+    bound_kwargs: dict = {}
+    if resource_server_id is not None and resource_uri is not None:
+        bound_kwargs = {
+            "resource_server_id": resource_server_id,
+            "resource_uri": resource_uri,
+        }
     auth_code = await oauth2_service.create_authorization_code(
         client_id=session["client_id"],
         user_id=session["user_id"],
@@ -213,6 +282,7 @@ async def process_consent(
         code_challenge=session.get("code_challenge"),
         code_challenge_method=session.get("code_challenge_method"),
         nonce=session.get("nonce"),
+        **bound_kwargs,
     )
 
     await session_service.delete_consent_session(session_token)

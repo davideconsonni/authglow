@@ -8,7 +8,7 @@ tells the router what to send back.
 """
 
 from dataclasses import dataclass
-from typing import Optional
+from typing import List, Optional
 
 from authglow.core.config import Settings
 from authglow.models.token import Token
@@ -36,6 +36,7 @@ class TokenRequest:
     redirect_uri: Optional[str] = None
     refresh_token: Optional[str] = None
     scope: Optional[str] = None
+    resource: Optional[List[str]] = None
     code_verifier: Optional[str] = None
     dpop_proof: Optional[str] = None
     client_ip: Optional[str] = None
