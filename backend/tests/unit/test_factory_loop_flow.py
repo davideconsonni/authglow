@@ -116,7 +116,7 @@ def test_repair_loop_honours_max_repairs(tmp_path: Path) -> None:
     assert "after 2 repair round(s)" in loop.failure_summary_file.read_text(encoding="utf-8")
 
 
-def test_initial_attempt_runs_full_gate_without_delta(tmp_path: Path) -> None:
+def test_initial_attempt_skips_delta_gate(tmp_path: Path) -> None:
     loop = _loop(tmp_path)
     captured: dict[str, object] = {}
     loop._invoke_agent = lambda kind, attempt_no, digest_path=None: _agent_ok()  # type: ignore[method-assign]

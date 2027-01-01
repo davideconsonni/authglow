@@ -61,11 +61,18 @@ INVARIANT_TESTS = {
 # (path-prefix match, relative to the repo root, forward slashes)
 FULL_IT_TRIGGERS = (
     "backend/tests/conftest.py",
-    "backend/main.py",
     "backend/pyproject.toml",
     "backend/uv.lock",
     "backend/requirements",
-    "backend/authglow/core/",
+    "backend/authglow/core/keyring_bootstrap.py",
+)
+# Core modules small enough and covered by direct mapping/invariants: do not
+# escalate the whole core package to the full unit suite for these.
+TARGETED_CORE_FILES = frozenset(
+    {
+        "backend/authglow/core/config.py",
+        "backend/authglow/core/resource_uri.py",
+    }
 )
 FULL_UNIT_TRIGGERS = (
     "backend/authglow/repositories/protocols.py",
@@ -81,6 +88,8 @@ IT_SCOPED_PREFIXES = (
     "backend/authglow/api/",
     "backend/authglow/middleware/",
 )
+# Application wiring (app creation, router registration): integration consumers.
+IT_SCOPED_FILES = ("backend/main.py",)
 
 
 def _git(*args: str) -> str:
@@ -161,8 +170,16 @@ def map_files(
         if any(rel.startswith(t) or rel == t for t in FULL_IT_TRIGGERS):
             scope = "FULL"
             continue
-        if any(rel.startswith(t) or rel == t for t in FULL_UNIT_TRIGGERS):
+        is_core_runtime = (
+            rel.startswith("backend/authglow/core/") and rel not in TARGETED_CORE_FILES
+        )
+        if is_core_runtime or any(rel.startswith(t) or rel == t for t in FULL_UNIT_TRIGGERS):
             scope = max(scope, "UNIT", key=lambda s: ("", "UNIT", "FULL").index(s))
+        if rel in IT_SCOPED_FILES:
+            if include_it_scope:
+                for test_path in tests:
+                    if "/tests/integration/" in f"/{test_path}":
+                        selections.add(test_path)
             continue
         if is_test_file(rel):
             selections.add(rel[len("backend/") :])
@@ -196,7 +213,6 @@ def map_files(
                 if "/tests/integration/" in f"/{test_path}":
                     selections.add(test_path)
             hit = True
-            scope = max(scope, "UNIT", key=lambda s: ("", "UNIT", "FULL").index(s))
         if not hit:
             print(f"note: no direct test match for {rel}", file=sys.stderr)
 

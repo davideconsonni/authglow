@@ -67,7 +67,7 @@ Do not re-verify CodeGraph results with grep. The workflow runs
 - Implement only what the issue asks for. Keep the diff focused and do not modify unrelated files.
 - Follow the repository's existing architecture, naming, typing, logging, and test conventions.
 - Work unattended: never ask for confirmation. If something is missing, use the `needs-info` flow.
-- Respect the test lanes in `TESTING.md`: run targeted tests for the files you touched while developing; never run the full repository suite — the workflow runs the authoritative gate once and will send you a failure digest if anything is red.
+- Respect the test lanes in `TESTING.md`: run targeted tests for the files you touched while developing; never run the full repository suite - the workflow runs the adaptive `affected` gate once (escalating to full only for structurally global changes) and will send you a failure digest if anything is red.
 - For backend changes, run the exact relevant test files with pytest or `python scripts/affected_tests.py --run` from `backend/` for a quick working-tree selection.
 - For frontend changes, use `npx vitest related --run <changed files>` or run the exact relevant test files. Do not run Playwright E2E tests unless the issue specifically modifies an E2E spec.
 - Do not weaken assertions or tests to make them pass. If the issue cannot be completed safely, follow the **When information is missing** section below.
