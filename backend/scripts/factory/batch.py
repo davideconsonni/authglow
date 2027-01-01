@@ -468,7 +468,10 @@ class BatchRunner:
                 if action.kind == "cycle":
                     nodes_text = ", ".join(f"#{n}" for n in action.cycle_nodes)
                     message = f"Factory batch: ciclo di dipendenze rilevato tra {nodes_text}."
-                elif action.kind == "wait":
+                    self._failure_summary(message)
+                    self._write_result("failed", message)
+                    return 1
+                if action.kind == "wait":
                     waiting = ", ".join(f"#{n}" for n in action.waiting_blockers)
                     message = f"Factory batch in pausa: in attesa dei blocker ({waiting})."
                 else:
@@ -476,9 +479,9 @@ class BatchRunner:
                         "Factory batch in pausa: il piano non e' completo "
                         f"(prossimo passo: #{action.issue}, {action.kind})."
                     )
-                self._failure_summary(message)
-                self._write_result("failed", message)
-                return 1
+                print(message, flush=True)
+                self._write_result("paused", message)
+                return 0
             self.child_summaries = [
                 f"- #{number} {self.graph.nodes[number].title}: "
                 f"integrated into `{self.epic_branch}`"

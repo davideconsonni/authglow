@@ -27,7 +27,7 @@ from scripts.factory import git, github, metrics, policy, test_diff
 from scripts.factory.errors import PublishError
 from scripts.factory.git import bundle_refs, validate_bundle  # noqa: F401
 
-ALLOWED_STATUSES = ("green", "needs-info", "failed", "wip")
+ALLOWED_STATUSES = ("green", "needs-info", "failed", "wip", "paused")
 TRUSTED_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 CLOSING_RE = re.compile(
     r"(?i)\b(closes?|closed|fix(?:e[sd])?|resolves?|resolved)(\s+)(#\d+)"
@@ -353,7 +353,14 @@ class Publisher:
         lines += [f"- {path}" for path in changed] or ["- _none_"]
         lines += ["", f"Diff: {shortstat}", "", "### Commits", ""]
         lines += [f"- {line}" for line in commits] or ["- _none_"]
-        lines += ["", "### Verification (workflow)", ""]
+        lines += [
+            "",
+            "### Verification (agent job, non verificata da publish)",
+            "",
+            "Il contenuto seguente proviene dall'artifact del job agent e non è "
+            "verificato da publish: il controllo autorevole sono i check CI della PR.",
+            "",
+        ]
         if verification.strip():
             lines.append(verification)
         lines.append(f"- Workflow run: {self.ctx.run_url}")
@@ -553,11 +560,11 @@ class Publisher:
         if merge_base.returncode != 0:
             raise PublishError("Epic branch has no merge base with base branch")
         diff = self._git(
-            "diff", "--name-only", merge_base.stdout.strip(), head
+            "diff", "--name-only", "--no-renames", "-z", merge_base.stdout.strip(), head
         )
-        denied = policy.denied_paths(
-            [line.strip() for line in diff.stdout.splitlines() if line.strip()]
-        )
+        if diff.returncode != 0:
+            raise PublishError(f"Could not diff epic branch: {diff.stderr.strip()}")
+        denied = policy.denied_paths(git.split_nul_paths(diff.stdout))
         if denied:
             raise PublishError(
                 "Epic branch touches denylisted paths: " + ", ".join(denied)
@@ -591,6 +598,9 @@ class Publisher:
         kind = self.ctx.kind
 
         if kind == "epic":
+            if status == "paused":
+                print(f"Factory batch paused: {message or 'plan incomplete'}")
+                return 0
             if status != "green":
                 self._mark_epic_failure(message)
                 return 1
