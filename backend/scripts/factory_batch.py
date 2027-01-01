@@ -175,6 +175,7 @@ def _run(
     *,
     timeout: Optional[int] = None,
     input_text: Optional[str] = None,
+    env: Optional[dict[str, str]] = None,
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [str(part) for part in cmd],
@@ -185,6 +186,7 @@ def _run(
         encoding="utf-8",
         errors="replace",
         timeout=timeout,
+        env=env,
     )
 
 
@@ -411,7 +413,7 @@ class BatchRunner:
         return code
 
     def _git(self, *args: str) -> subprocess.CompletedProcess[str]:
-        return _run(["git", *args], self.repo_root)
+        return _run(["git", *args], self.repo_root, env=factory_loop.git_auth_env())
 
     def _git_ok(self, *args: str) -> str:
         result = self._git(*args)
@@ -610,7 +612,7 @@ class BatchRunner:
             "--log-dir",
             str(log_dir),
         ]
-        result = _run(cmd, self.repo_root, timeout=2400)
+        result = _run(cmd, self.repo_root, timeout=2400, env=factory_loop.build_command_env())
         if result.stdout:
             print(result.stdout, end="" if result.stdout.endswith("\n") else "\n", flush=True)
         if result.stderr:
