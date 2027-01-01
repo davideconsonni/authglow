@@ -40,6 +40,16 @@ def test_affected_backend_test_change_runs_only_that_test() -> None:
     assert "tests/unit/test_rbac.py" in checks[0].cmd
 
 
+def test_affected_rbac_service_change_is_local_not_full_unit() -> None:
+    checks = verify.build_plan(
+        "affected", ["backend/authglow/services/rbac.py"], [], python="python"
+    )
+    backend = next(check for check in checks if check.name == "backend")
+    assert "tests/unit/test_rbac.py" in backend.cmd
+    assert "tests/unit" not in backend.cmd
+    assert "tests/conformance" not in backend.cmd
+
+
 def test_delta_plan_includes_previously_failed_nodes() -> None:
     node = "tests/unit/test_admin_settings.py::TestX::test_field_meta"
     checks = verify.build_plan(

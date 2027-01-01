@@ -605,15 +605,18 @@ class FactoryLoop:
         phases: List[tuple[str, Optional[str]]] = []
         if delta_from:
             phases.append(("delta", delta_from))
-        phases.append(("full", None))
+        # Adaptive gate: affected selection escalates to the full suites only
+        # when the mapping says the change is structurally global.
+        phases.append(("affected", None))
 
         for phase, delta_ref in phases:
             verify_summary = attempt_dir / f"verify-{phase}-summary.md"
+            verify_mode = "delta" if phase == "delta" else "affected"
             cmd = [
                 sys.executable,
                 verify_script,
                 "--mode",
-                "delta" if phase == "delta" else "full",
+                verify_mode,
                 "--component",
                 "all",
                 "--digest-out",
@@ -633,6 +636,8 @@ class FactoryLoop:
                     and previous_failed_nodes.stat().st_size > 0
                 ):
                     cmd += ["--failed-nodes", str(previous_failed_nodes)]
+            else:
+                cmd += ["--base", f"origin/{self.base_ref}"]
             print(f"\n=== Gate: {phase} (attempt {attempt_no}) ===", flush=True)
             proc = _run(cmd, self.repo_root, timeout=2400)
             if proc.stdout:
@@ -650,7 +655,7 @@ class FactoryLoop:
                 return GateOutcome(
                     False, self.latest_digest, failed_nodes_path, summary_path, phase
                 )
-            if phase == "full":
+            if phase == "affected":
                 summary_lines.extend(
                     line for line in summary_from_verify.splitlines() if line.strip()
                 )
