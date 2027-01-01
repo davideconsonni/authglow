@@ -1,10 +1,9 @@
-"""Integration tests for DCR (RFC 7591) with the new T.2 auth methods.
+"""Integration tests for DCR (RFC 7591) public-only hardening.
 
-``token_endpoint_auth_method`` accepts ``client_secret_jwt`` and
-``private_key_jwt`` in addition to the legacy methods. The server
-generates a symmetric key for ``client_secret_jwt`` and accepts an
-embedded ``public_jwk`` for ``private_key_jwt``. Invalid method
-values are rejected with HTTP 400.
+Anonymous DCR registers public clients only (spec §3.9/§13.4): omitted
+``token_endpoint_auth_method`` defaults to ``none`` and no secret is returned;
+explicit confidential / shared-secret auth methods are rejected. Existing
+repository-backed confidential clients remain manageable via RFC 7592.
 """
 
 import json
@@ -37,10 +36,7 @@ def _build_app_and_storage():
     created_clients = []
 
     async def _create(client, plaintext_secret):
-        # Mimic storage.create_client by recording the saved model
-        # so the assertions below can inspect it.
         created_clients.append(client)
-        # Replicate the bcrypt-hashing step so the model is realistic.
         from authglow.services.password import hash_password
 
         client.client_secret = hash_password(plaintext_secret)
@@ -77,10 +73,9 @@ class TestDcrAuthMethodValidation:
         )
         assert res.status_code == 422, res.text
         body = res.json()
-        # Pydantic validation error mentions the offending field.
         assert "token_endpoint_auth_method" in str(body)
 
-    def test_default_method_is_client_secret_basic(self):
+    def test_default_method_is_none_public_no_secret(self):
         app, storage, audit = _build_app_and_storage()
         http = TestClient(app)
         res = http.post(
@@ -89,130 +84,90 @@ class TestDcrAuthMethodValidation:
         )
         assert res.status_code == 201, res.text
         body = res.json()
-        assert body["token_endpoint_auth_method"] == "client_secret_basic"
-        # No JWT key for the default method.
-        assert body.get("client_secret_jwt_key") is None
-
-
-class TestDcrClientSecretJwt:
-    """``client_secret_jwt`` mints a symmetric key and returns it once."""
-
-    def test_jwt_key_generated_and_returned(self):
-        app, storage, audit = _build_app_and_storage()
-        http = TestClient(app)
-        res = http.post(
-            "/oauth2/register",
-            json={
-                "redirect_uris": ["https://example.com/cb"],
-                "token_endpoint_auth_method": "client_secret_jwt",
-            },
-        )
-        assert res.status_code == 201, res.text
-        body = res.json()
-        assert body["token_endpoint_auth_method"] == "client_secret_jwt"
-        # Plaintext key is present (single-use) and Fernet-prefixed on disk.
-        jwt_key = body.get("client_secret_jwt_key")
-        assert jwt_key, body
-        assert len(jwt_key) > 32
-        # The persisted client has the *encrypted* key.
+        assert body["token_endpoint_auth_method"] == "none"
+        assert "client_secret" not in body
+        assert "client_secret_jwt_key" not in body
         created = storage._created[0]
-        assert created.client_secret_jwt_key.startswith("agcj1:"), created
-        # Round-trip via the crypto helper proves the stored value
-        # can decrypt with the same SECRET_KEY.
-        from authglow.services.client_jwt_auth import (
-            decrypt_client_jwt_key_value,
-        )
+        assert created.token_endpoint_auth_method == "none"
+        assert created.is_confidential is False
+        assert created.require_pkce is True
+        assert created.require_consent is True
 
-        assert decrypt_client_jwt_key_value(created.client_secret_jwt_key) == jwt_key
-
-    def test_jwt_key_not_returned_for_legacy_method(self):
+    def test_explicit_none_is_accepted(self):
         app, storage, audit = _build_app_and_storage()
         http = TestClient(app)
         res = http.post(
             "/oauth2/register",
             json={
                 "redirect_uris": ["https://example.com/cb"],
-                "token_endpoint_auth_method": "client_secret_post",
+                "token_endpoint_auth_method": "none",
             },
         )
         assert res.status_code == 201, res.text
-        body = res.json()
-        assert body.get("client_secret_jwt_key") is None
+        assert res.json()["token_endpoint_auth_method"] == "none"
 
 
-class TestDcrPrivateKeyJwt:
-    """``private_key_jwt`` accepts an embedded ``public_jwk``."""
+class TestDcrConfidentialMethodsRejected:
+    """Anonymous DCR must reject shared-secret / confidential auth methods."""
 
-    def test_public_jwk_stored(self):
-        app, storage, audit = _build_app_and_storage()
-        priv = _rsa_keypair()
-        jwk = _jwk_dict(priv)
-        http = TestClient(app)
-        res = http.post(
-            "/oauth2/register",
-            json={
-                "redirect_uris": ["https://example.com/cb"],
-                "token_endpoint_auth_method": "private_key_jwt",
-                "public_jwk": jwk,
-            },
-        )
-        assert res.status_code == 201, res.text
-        body = res.json()
-        assert body["token_endpoint_auth_method"] == "private_key_jwt"
-        # The public JWK is echoed back so the operator can verify
-        # what was stored.
-        assert body["public_jwk"] == jwk
-        created = storage._created[0]
-        assert created.public_jwk == jwk
-        # No symmetric key is generated for this method.
-        assert body.get("client_secret_jwt_key") is None
-
-    def test_invalid_jwk_shape_rejected(self):
+    def _post(self, method: str, extra=None):
         app, storage, audit = _build_app_and_storage()
         http = TestClient(app)
-        res = http.post(
-            "/oauth2/register",
-            json={
-                "redirect_uris": ["https://example.com/cb"],
-                "token_endpoint_auth_method": "private_key_jwt",
-                "public_jwk": {"kty": "oct", "k": "not-a-rsa-key"},
-            },
-        )
-        # Pydantic ValidationError → 422.
-        assert res.status_code == 422, res.text
-        assert "public_jwk" in str(res.json())
+        payload = {
+            "redirect_uris": ["https://example.com/cb"],
+            "token_endpoint_auth_method": method,
+        }
+        if extra:
+            payload.update(extra)
+        res = http.post("/oauth2/register", json=payload)
+        return res, storage, audit
 
-    def test_jwk_dict_required(self):
-        app, storage, audit = _build_app_and_storage()
-        http = TestClient(app)
-        res = http.post(
-            "/oauth2/register",
-            json={
-                "redirect_uris": ["https://example.com/cb"],
-                "token_endpoint_auth_method": "private_key_jwt",
-                "public_jwk": "not-a-dict",
-            },
+    def test_client_secret_basic_rejected(self):
+        res, storage, audit = self._post("client_secret_basic")
+        assert res.status_code == 400, res.text
+        assert "none" in res.json()["detail"].lower()
+        storage.create_client.assert_not_called()
+        # Rejection is audited without secrets.
+        audit.log_event.assert_awaited()
+        metadata = audit.log_event.await_args.kwargs["metadata"]
+        assert metadata["outcome"] == "failure"
+        assert metadata["reason"] == "confidential_not_allowed"
+        assert "fake-secret" not in str(metadata)
+
+    def test_client_secret_post_rejected(self):
+        res, storage, _audit = self._post("client_secret_post")
+        assert res.status_code == 400, res.text
+        storage.create_client.assert_not_called()
+
+    def test_client_secret_jwt_rejected(self):
+        res, storage, _audit = self._post("client_secret_jwt")
+        assert res.status_code == 400, res.text
+        storage.create_client.assert_not_called()
+
+    def test_private_key_jwt_rejected(self):
+        jwk = _jwk_dict(_rsa_keypair())
+        res, storage, _audit = self._post(
+            "private_key_jwt",
+            {"public_jwk": jwk},
         )
-        assert res.status_code == 422
-        assert "public_jwk" in str(res.json())
+        assert res.status_code == 400, res.text
+        storage.create_client.assert_not_called()
 
 
 class TestDcrAuthMethodAuditLogging:
-    """The auth method chosen at registration is recorded in the audit log."""
+    """Registration outcomes are audited without secrets."""
 
-    def test_audit_event_records_method(self):
+    def test_audit_event_records_public_method(self):
         app, storage, audit = _build_app_and_storage()
         http = TestClient(app)
         res = http.post(
             "/oauth2/register",
-            json={
-                "redirect_uris": ["https://example.com/cb"],
-                "token_endpoint_auth_method": "client_secret_jwt",
-            },
+            json={"redirect_uris": ["https://example.com/cb"]},
         )
         assert res.status_code == 201
-        # Inspect the audit call metadata.
         assert audit.log_event.await_count >= 1
         call_kwargs = audit.log_event.await_args.kwargs
         metadata = call_kwargs.get("metadata") or {}
-        assert metadata.get("token_endpoint_auth_method") == "client_secret_jwt"
+        assert metadata.get("token_endpoint_auth_method") == "none"
+        assert metadata.get("outcome") == "success"
+        assert "fake-secret" not in str(metadata)

@@ -234,7 +234,7 @@ class TestDcrRequiresPkce:
                 "redirect_uris": ["https://example.com/callback"],
                 "client_name": "PKCE DCR Client",
                 "grant_types": ["authorization_code"],
-                "token_endpoint_auth_method": "client_secret_basic",
+                "token_endpoint_auth_method": "none",
             },
         )
 

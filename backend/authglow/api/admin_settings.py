@@ -304,6 +304,16 @@ _FIELD_META: Dict[str, JsonDict] = {
         "label": "Reject unknown scopes",
         "restart_required": True,
     },
+    "dcr_enabled": {
+        "category": "oauth2",
+        "label": "Enable Dynamic Client Registration (RFC 7591)",
+        "restart_required": False,
+    },
+    "dcr_max_request_bytes": {
+        "category": "oauth2",
+        "label": "DCR maximum request size (bytes)",
+        "restart_required": False,
+    },
     "issuer": {"category": "oauth2", "label": "OIDC Issuer URL", "restart_required": True},
     "oidc_claims_supported": {
         "category": "oauth2",

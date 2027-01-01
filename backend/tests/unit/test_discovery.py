@@ -183,6 +183,7 @@ class TestDiscoveryMetadataHonesty:
             "code_challenge_methods_supported",
             "dpop_signing_alg_values_supported",
             "authorization_response_iss_parameter_supported",
+            "client_id_metadata_document_supported",
             "device_authorization_endpoint",
             "revocation_endpoint",
             "introspection_endpoint",
@@ -276,7 +277,7 @@ class TestDynamicClientRegistrationRejectsImplicit:
         # Storage must NOT have been called — the validator rejects before persistence.
         storage.create_client.assert_not_called()
 
-    def test_dcr_accepts_authorization_code_only(self, test_settings):
+    def test_dcr_accepts_public_authorization_code_only(self, test_settings):
         from authglow.api.oidc import router
 
         storage = self._build_mock_storage()
@@ -293,7 +294,6 @@ class TestDynamicClientRegistrationRejectsImplicit:
                 "redirect_uris": ["https://example.com/callback"],
                 "client_name": "Modern AuthCode Client",
                 "grant_types": ["authorization_code"],
-                "token_endpoint_auth_method": "client_secret_basic",
             },
         )
 
@@ -301,6 +301,7 @@ class TestDynamicClientRegistrationRejectsImplicit:
         body = response.json()
         assert body["grant_types"] == ["authorization_code"]
         assert body["client_id"]
-        assert body["client_secret"] == "fake-plaintext-secret"
+        assert body["token_endpoint_auth_method"] == "none"
+        assert "client_secret" not in body
         # The mock storage must have received exactly one create call.
         storage.create_client.assert_awaited_once()

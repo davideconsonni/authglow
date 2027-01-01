@@ -8,6 +8,7 @@ import json
 from html import escape as _html_escape
 from typing import List, Optional, Union
 from urllib.parse import urlencode, urlparse
+from uuid import uuid4
 
 import jwt
 from cryptography.hazmat.backends import default_backend
@@ -17,6 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, field_validator
+from slowapi.util import get_remote_address
 
 from authglow.api.dependencies import (
     get_oauth2_client_storage,
@@ -28,6 +30,8 @@ from authglow.core.config import Settings
 from authglow.core.json_types import JsonDict
 from authglow.core.jwt_singleton import get_jwt_service
 from authglow.core.rate_limit import limiter
+from authglow.core.resource_uri import ResourceUriReservedError
+from authglow.core.scopes import validate_scope_tokens
 from authglow.models.keystore import KeyPairMeta, KeyringInfo
 from authglow.models.oauth_client import (
     OAuth2Client,
@@ -49,25 +53,66 @@ router = APIRouter(tags=["OpenID Connect"])
 security = HTTPBearer()
 
 
-@router.get("/.well-known/openid-configuration", response_model=OpenIDConfiguration)
-@limiter.limit("120/minute")
-async def openid_configuration(
-    request: Request,
-    response: Response,
-    settings: Settings = Depends(get_settings_dep),
-) -> OpenIDConfiguration:
-    """OpenID Connect Discovery endpoint.
+def _issuer_path(settings: Settings) -> str:
+    """Return the configured issuer's canonical path prefix (``""`` if none)."""
+    path = urlparse(settings.issuer).path or ""
+    return path.rstrip("/")
 
-    Returns metadata about the OpenID Provider's configuration.
-    Spec: https://openid.net/specs/openid-connect-discovery-1_0.html
 
-    The response is publicly cacheable for one hour (performance
-    workstream Tier 1.6): the discovery document only
-    changes on operator-driven configuration changes, not on
-    per-request activity.  Public intermediaries (CDNs, reverse
-    proxies) can serve the cached document to many clients.
+def _request_route_path(request: Request) -> str:
+    """Return the app-relative request path (Starlette ``get_route_path`` shape)."""
+    raw_path = request.scope.get("path", "") or ""
+    root_path = (request.scope.get("root_path", "") or "").rstrip("/")
+    if root_path:
+        if raw_path == root_path:
+            return ""
+        if raw_path.startswith(root_path + "/"):
+            return raw_path[len(root_path) :]
+        if raw_path.startswith(root_path):
+            return raw_path[len(root_path) :]
+    return raw_path
+
+
+def _request_external_path(request: Request) -> str:
+    """Return the externally visible path (ASGI root_path + route path)."""
+    root_path = (request.scope.get("root_path", "") or "").rstrip("/")
+    route_path = _request_route_path(request)
+    if root_path:
+        return f"{root_path}{route_path or '/'}"
+    return route_path or "/"
+
+
+def _require_oidc_discovery_path(request: Request, settings: Settings) -> None:
+    """Serve OIDC Discovery only at ``<issuer>/.well-known/openid-configuration``."""
+    expected = f"{_issuer_path(settings)}/.well-known/openid-configuration"
+    if _request_external_path(request) != expected:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+
+
+def _require_rfc8414_path(request: Request, settings: Settings) -> None:
+    """Serve RFC 8414 metadata only at the spec path-insertion URL.
+
+    ``https://host/.well-known/oauth-authorization-server`` for a no-path
+    issuer, ``https://host/.well-known/oauth-authorization-server/<path>``
+    for a path issuer. Any other well-known variant is a 404.
     """
-    response.headers["Cache-Control"] = "public, max-age=3600"
+    issuer_path = _issuer_path(settings)
+    route_path = _request_route_path(request)
+    if issuer_path:
+        expected = f"/.well-known/oauth-authorization-server{issuer_path}"
+    else:
+        expected = "/.well-known/oauth-authorization-server"
+    if route_path != expected:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+
+
+def openid_configuration(settings: Settings) -> OpenIDConfiguration:
+    """Build the OIDC Discovery / RFC 8414 metadata document from settings.
+
+    The issuer is the single source of truth for every advertised URL;
+    endpoints are derived by prefixing the issuer's configured path and
+    never from Host / X-Forwarded-* headers (spec §3.1/§13.10).
+    """
     base_url = settings.issuer
 
     scopes_supported = (
@@ -126,13 +171,17 @@ async def openid_configuration(
         ]
     )
 
+    registration_endpoint = (
+        f"{base_url}/oauth2/register" if getattr(settings, "dcr_enabled", True) else None
+    )
+
     return OpenIDConfiguration(
         issuer=settings.issuer,
         authorization_endpoint=f"{base_url}/oauth2/authorize",
         token_endpoint=f"{base_url}/oauth2/token",
         userinfo_endpoint=f"{base_url}/oauth2/userinfo",
         jwks_uri=f"{base_url}/.well-known/jwks.json",
-        registration_endpoint=f"{base_url}/oauth2/register",
+        registration_endpoint=registration_endpoint,
         scopes_supported=scopes_supported,
         response_types_supported=response_types_supported,
         # OA-202 (ex A8): ``fragment``/``form_post`` were advertised but never
@@ -161,6 +210,8 @@ async def openid_configuration(
         # RFC 9207: ``iss`` is included in every authorization
         # response (success and error redirects) — mix-up mitigation.
         authorization_response_iss_parameter_supported=True,
+        # CIMD is opt-in (spec §3.1/§3.10): advertise only when enabled.
+        client_id_metadata_document_supported=bool(getattr(settings, "cimd_enabled", False)),
         claims_supported=claims_supported,
         code_challenge_methods_supported=["S256"],
         device_authorization_endpoint=f"{base_url}/oauth2/device/authorize",
@@ -173,6 +224,76 @@ async def openid_configuration(
         op_policy_uri=settings.oidc_op_policy_uri or None,
         op_tos_uri=settings.oidc_op_tos_uri or None,
     )
+
+
+@router.get("/.well-known/openid-configuration", response_model=OpenIDConfiguration)
+@limiter.limit("120/minute")
+async def get_openid_configuration(
+    request: Request,
+    response: Response,
+    settings: Settings = Depends(get_settings_dep),
+) -> OpenIDConfiguration:
+    """OpenID Connect Discovery endpoint.
+
+    Returns metadata about the OpenID Provider's configuration.
+    Spec: https://openid.net/specs/openid-connect-discovery-1_0.html
+
+    The response is publicly cacheable for one hour (performance
+    workstream Tier 1.6): the discovery document only
+    changes on operator-driven configuration changes, not on
+    per-request activity.  Public intermediaries (CDNs, reverse
+    proxies) can serve the cached document to many clients.
+    """
+    response.headers["Cache-Control"] = "public, max-age=3600"
+    _require_oidc_discovery_path(request, settings)
+    return openid_configuration(settings)
+
+
+@router.get(
+    "/{issuer_prefix:path}/.well-known/openid-configuration",
+    response_model=OpenIDConfiguration,
+)
+@limiter.limit("120/minute")
+async def get_prefixed_openid_configuration(
+    issuer_prefix: str,
+    request: Request,
+    response: Response,
+    settings: Settings = Depends(get_settings_dep),
+) -> OpenIDConfiguration:
+    """OIDC Discovery reachable under a reverse-proxy path prefix."""
+    response.headers["Cache-Control"] = "public, max-age=3600"
+    _require_oidc_discovery_path(request, settings)
+    return openid_configuration(settings)
+
+
+@router.get("/.well-known/oauth-authorization-server", response_model=OpenIDConfiguration)
+@limiter.limit("120/minute")
+async def get_authorization_server_metadata(
+    request: Request,
+    response: Response,
+    settings: Settings = Depends(get_settings_dep),
+) -> OpenIDConfiguration:
+    """RFC 8414 Authorization Server Metadata (no-path issuer)."""
+    response.headers["Cache-Control"] = "public, max-age=3600"
+    _require_rfc8414_path(request, settings)
+    return openid_configuration(settings)
+
+
+@router.get(
+    "/.well-known/oauth-authorization-server/{issuer_path:path}",
+    response_model=OpenIDConfiguration,
+)
+@limiter.limit("120/minute")
+async def get_authorization_server_metadata_with_path(
+    issuer_path: str,
+    request: Request,
+    response: Response,
+    settings: Settings = Depends(get_settings_dep),
+) -> OpenIDConfiguration:
+    """RFC 8414 Authorization Server Metadata at the path-insertion URL."""
+    response.headers["Cache-Control"] = "public, max-age=3600"
+    _require_rfc8414_path(request, settings)
+    return openid_configuration(settings)
 
 
 def _publishable_kids(keyring_info: dict) -> list:
@@ -853,7 +974,10 @@ class ClientRegistrationRequest(BaseModel):
     scope: Optional[str] = None
     grant_types: Optional[List[str]] = None
     response_types: Optional[List[str]] = None
-    token_endpoint_auth_method: Optional[str] = "client_secret_basic"
+    # Spec §3.9/§13.4: omitted defaults to ``none`` (public client, no secret).
+    # Anonymous DCR registers public clients only; explicit confidential /
+    # shared-secret methods are rejected by the handler.
+    token_endpoint_auth_method: Optional[str] = None
     software_statement: Optional[str] = None
     # OA-501: opt-in PAR requirement (RFC 9126 / FAPI). Tightening-only,
     # so safe to accept via DCR.
@@ -878,169 +1002,316 @@ class ClientRegistrationRequest(BaseModel):
         return _validate_public_jwk(v)
 
 
-def _validate_redirect_uri(uri: str) -> None:
-    """Validate a redirect URI per RFC 7591 / OAuth2 best practices.
+_DCR_DEFAULT_ALLOWED_SCOPES = ("read",)
+_DCR_LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1")
+_DCR_DEFAULT_MAX_REQUEST_BYTES = 16384
+_DCR_SUPPORTED_GRANTS = (
+    "authorization_code",
+    "refresh_token",
+    "client_credentials",
+    "urn:ietf:params:oauth:grant-type:device_code",
+)
 
-    Allows https always and http only for localhost loopback (RFC 8252).
+
+def _validate_redirect_uri(uri: str) -> None:
+    """Strictly validate a redirect URI per RFC 7591 / RFC 8252.
+
+    HTTPS is required for non-loopback hosts; RFC 8252 loopback HTTP is
+    accepted for ``localhost`` / ``127.0.0.1`` / ``::1`` only. Fragments,
+    userinfo, wildcards, control characters and malformed URIs are rejected.
+    Matching is exact (no normalization) in ``verify_redirect_uri``.
     """
+    if not isinstance(uri, str) or not uri:
+        raise ValueError("redirect_uri must be a non-empty string")
+    if len(uri) > 2048:
+        raise ValueError("redirect_uri must be at most 2048 characters")
+    if uri != uri.strip():
+        raise ValueError(f"redirect_uri '{uri}' must not have surrounding whitespace")
+    if any(ord(ch) < 0x21 or ord(ch) == 0x7F for ch in uri):
+        raise ValueError(f"redirect_uri '{uri}' must not contain whitespace or control characters")
+    if "\\" in uri:
+        raise ValueError(f"redirect_uri '{uri}' must not contain backslashes")
+    if "#" in uri:
+        raise ValueError(f"redirect_uri '{uri}' must not contain a fragment")
+    if "*" in uri:
+        raise ValueError(f"redirect_uri '{uri}' must not contain wildcards")
     parsed = urlparse(uri)
     scheme = parsed.scheme.lower()
-    host = (parsed.hostname or "").lower()
-
-    if scheme == "https":
-        return
-    if scheme == "http" and host in ("localhost", "127.0.0.1", "::1"):
-        return
-    if scheme in ("http", "https"):
+    if scheme not in ("http", "https"):
+        raise ValueError(f"redirect_uri '{uri}' has invalid scheme '{scheme}'")
+    if not uri.lower().startswith(f"{scheme}://"):
+        raise ValueError(f"redirect_uri '{uri}' must be an absolute URL")
+    if not parsed.netloc or not parsed.hostname:
+        raise ValueError(f"redirect_uri '{uri}' must include a host")
+    if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
+        raise ValueError(f"redirect_uri '{uri}' must not contain userinfo")
+    try:
+        parsed.port
+    except ValueError as exc:
+        raise ValueError(f"redirect_uri '{uri}' has an invalid port") from exc
+    host = parsed.hostname.lower()
+    if scheme == "http" and host not in _DCR_LOOPBACK_HOSTS:
         raise ValueError(
-            f"redirect_uri '{uri}' must use https (http is only allowed for localhost)"
+            f"redirect_uri '{uri}' must use https (http is only allowed for loopback)"
         )
-    raise ValueError(f"redirect_uri '{uri}' has invalid scheme '{scheme}'")
+
+
+async def _audit_dcr_event(
+    audit_service: AuditService,
+    request: Request,
+    *,
+    outcome: str,
+    reason: Optional[str] = None,
+    client_id: Optional[str] = None,
+    client_name: Optional[str] = None,
+    extra: Optional[JsonDict] = None,
+) -> None:
+    """Audit a DCR attempt/outcome without ever including secrets."""
+    metadata: JsonDict = {
+        "outcome": outcome,
+        "reason": reason,
+        "client_id": client_id,
+    }
+    if client_name:
+        metadata["client_name"] = client_name
+    if extra:
+        metadata.update(extra)
+    with contextlib.suppress(Exception):
+        await audit_service.log_event(
+            event_type="oauth_client_dynamic_registration",
+            user_id=None,
+            email=None,
+            metadata=metadata,
+            ip_address=request.client.host if request.client else None,
+            user_agent=request.headers.get("user-agent"),
+        )
+
+
+async def _dcr_reject(
+    audit_service: AuditService,
+    request: Request,
+    status_code: int,
+    detail: str,
+    *,
+    reason: str,
+    client_id: Optional[str] = None,
+    client_name: Optional[str] = None,
+    extra: Optional[JsonDict] = None,
+) -> None:
+    """Audit a failed registration and raise the HTTP error."""
+    await _audit_dcr_event(
+        audit_service,
+        request,
+        outcome="failure",
+        reason=reason,
+        client_id=client_id,
+        client_name=client_name,
+        extra=extra,
+    )
+    raise HTTPException(status_code=status_code, detail=detail)
+
+
+async def _require_dcr_enabled(
+    settings: Settings,
+    audit_service: AuditService,
+    request: Request,
+    *,
+    client_id: Optional[str] = None,
+) -> None:
+    if not bool(getattr(settings, "dcr_enabled", True)):
+        await _dcr_reject(
+            audit_service,
+            request,
+            status.HTTP_404_NOT_FOUND,
+            "Dynamic client registration is disabled.",
+            reason="dcr_disabled",
+            client_id=client_id,
+        )
 
 
 @router.post("/oauth2/register", status_code=status.HTTP_201_CREATED, response_model=None)
-@limiter.limit("120/minute")
+@limiter.limit("10/minute", key_func=get_remote_address)
 async def register_oauth_client(
     request: Request,
     payload: ClientRegistrationRequest,
     storage: OAuth2ClientStorage = Depends(get_oauth2_client_storage),
     audit_service: AuditService = Depends(get_audit_service),
+    settings: Settings = Depends(get_settings_dep),
 ) -> dict:
     """OAuth 2.0 Dynamic Client Registration endpoint (RFC 7591).
 
-    Creates a new OAuth2 client dynamically. The plaintext client_secret is
-    returned ONLY in this response and cannot be retrieved later.
+    Anonymous DCR registers **public** clients only (spec §3.9): the
+    omitted/``none`` auth method is required, no ``client_secret`` is
+    returned, and every attempt is audited without secrets.
     """
+    await _require_dcr_enabled(
+        settings, audit_service, request, client_id=payload.client_id
+    )
+
+    max_bytes = int(
+        getattr(settings, "dcr_max_request_bytes", _DCR_DEFAULT_MAX_REQUEST_BYTES)
+        or _DCR_DEFAULT_MAX_REQUEST_BYTES
+    )
+    content_length = request.headers.get("content-length")
+    if content_length is not None:
+        try:
+            if int(content_length) > max_bytes:
+                await _dcr_reject(
+                    audit_service,
+                    request,
+                    status.HTTP_413_CONTENT_TOO_LARGE,
+                    f"Registration request body exceeds the maximum of {max_bytes} bytes.",
+                    reason="request_too_large",
+                    client_id=payload.client_id,
+                )
+        except ValueError:
+            pass
+    try:
+        raw_body = await request.body()
+    except Exception:
+        raw_body = b""
+    if len(raw_body) > max_bytes:
+        await _dcr_reject(
+            audit_service,
+            request,
+            status.HTTP_413_CONTENT_TOO_LARGE,
+            f"Registration request body exceeds the maximum of {max_bytes} bytes.",
+            reason="request_too_large",
+            client_id=payload.client_id,
+        )
+
+    requested_method = payload.token_endpoint_auth_method or "none"
+    if requested_method != "none":
+        await _dcr_reject(
+            audit_service,
+            request,
+            status.HTTP_400_BAD_REQUEST,
+            "Anonymous Dynamic Client Registration accepts public clients only: "
+            "token_endpoint_auth_method must be 'none'. Confidential clients "
+            "must be created by an administrator.",
+            reason="confidential_not_allowed",
+            client_id=payload.client_id,
+            client_name=payload.client_name,
+            extra={"token_endpoint_auth_method": requested_method},
+        )
+
     for uri in payload.redirect_uris:
         try:
             _validate_redirect_uri(uri)
         except ValueError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=str(exc),
-            ) from exc
-
-    # --- DCR hardening (P.1 + P.2 + P.3) ---
-
-    # Strict method/key consistency: a ``private_key_jwt`` client
-    # without a ``public_jwk`` could never authenticate — reject at
-    # registration instead of failing closed at first token use.
-    if payload.token_endpoint_auth_method == "private_key_jwt" and not payload.public_jwk:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="token_endpoint_auth_method='private_key_jwt' requires 'public_jwk'.",
-        )
-
-    # P.1: token_endpoint_auth_method=none cannot be used with grants that
-    # always require client authentication at the token endpoint.
-    # authorization_code + PKCE is fine for public clients.
-    if payload.token_endpoint_auth_method == "none":
-        grants = payload.grant_types or ["authorization_code", "refresh_token"]
-        if "client_credentials" in grants:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="token_endpoint_auth_method='none' cannot be used "
-                "with 'client_credentials' grant_type. "
-                "Use 'client_secret_basic' or another confidential auth method.",
+            await _dcr_reject(
+                audit_service,
+                request,
+                status.HTTP_400_BAD_REQUEST,
+                str(exc),
+                reason="invalid_redirect_uri",
+                client_id=payload.client_id,
+                client_name=payload.client_name,
             )
 
-    # P.2: metadata URIs must be https (or http localhost).
     for field_name in ("client_uri", "logo_uri", "tos_uri", "policy_uri"):
         metadata_uri: Optional[str] = getattr(payload, field_name, None)
         if metadata_uri:
             try:
                 _validate_redirect_uri(metadata_uri)
             except ValueError as exc:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"{field_name}: {exc}",
-                ) from exc
+                await _dcr_reject(
+                    audit_service,
+                    request,
+                    status.HTTP_400_BAD_REQUEST,
+                    f"{field_name}: {exc}",
+                    reason="invalid_metadata_uri",
+                    client_id=payload.client_id,
+                    client_name=payload.client_name,
+                )
 
-    # P.3 (OA-205): this server has no trust anchor for DCR software
-    # statements, so none can be verified — and an unverified statement
-    # must never pass as trust. Reject explicitly (RFC 7591 §3.2.2
-    # ``unapproved_software_statement``) instead of format-checking it
-    # into a fake trust signal. Omit the field to register.
+    # P.3 (OA-205): no trust anchor for DCR software statements.
     if payload.software_statement:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="software_statement: unapproved_software_statement — "
+        await _dcr_reject(
+            audit_service,
+            request,
+            status.HTTP_400_BAD_REQUEST,
+            "software_statement: unapproved_software_statement — "
             "this server has no trust anchor configured for DCR software "
             "statements (OA-205), so none can be verified; omit the field "
             "to register.",
+            reason="unapproved_software_statement",
+            client_id=payload.client_id,
+            client_name=payload.client_name,
         )
-
-    if payload.client_id is not None:
-        from authglow.core.config import get_settings
-        from authglow.core.resource_uri import ResourceUriReservedError
-        from authglow.services.resource_uri_namespace import ResourceUriNamespace
-
-        try:
-            await ResourceUriNamespace(settings=get_settings()).validate_client_id(
-                payload.client_id
-            )
-        except ResourceUriReservedError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT, detail=str(exc)
-            ) from exc
 
     allowed_grant_types = (
         payload.grant_types
         if payload.grant_types is not None
         else ["authorization_code", "refresh_token"]
     )
-    invalid_grants = [
-        g
-        for g in allowed_grant_types
-        if g
-        not in (
-            "authorization_code",
-            "refresh_token",
-            "client_credentials",
-            "urn:ietf:params:oauth:grant-type:device_code",
-        )
-    ]
+    invalid_grants = [g for g in allowed_grant_types if g not in _DCR_SUPPORTED_GRANTS]
     if invalid_grants:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Unsupported grant_type(s): {invalid_grants}",
+        await _dcr_reject(
+            audit_service,
+            request,
+            status.HTTP_400_BAD_REQUEST,
+            f"Unsupported grant_type(s): {invalid_grants}",
+            reason="unsupported_grant_type",
+            client_id=payload.client_id,
+            client_name=payload.client_name,
         )
 
-    allowed_scopes = payload.scope.split() if payload.scope else ["read"]
+    if "client_credentials" in allowed_grant_types:
+        await _dcr_reject(
+            audit_service,
+            request,
+            status.HTTP_400_BAD_REQUEST,
+            "token_endpoint_auth_method='none' cannot be used "
+            "with 'client_credentials' grant_type. "
+            "Confidential clients must be created by an administrator.",
+            reason="public_client_credentials_not_allowed",
+            client_id=payload.client_id,
+            client_name=payload.client_name,
+        )
 
-    is_confidential = payload.token_endpoint_auth_method != "none"
+    if payload.scope and payload.scope.strip():
+        try:
+            allowed_scopes = validate_scope_tokens(payload.scope.split())
+        except ValueError as exc:
+            await _dcr_reject(
+                audit_service,
+                request,
+                status.HTTP_400_BAD_REQUEST,
+                f"scope: {exc}",
+                reason="invalid_scope",
+                client_id=payload.client_id,
+                client_name=payload.client_name,
+            )
+    else:
+        allowed_scopes = []
+    allowed_scopes = list(dict.fromkeys(allowed_scopes)) or list(_DCR_DEFAULT_ALLOWED_SCOPES)
+
+    client_id = payload.client_id or str(uuid4())
+    from authglow.services.resource_uri_namespace import ResourceUriNamespace
+
+    try:
+        await ResourceUriNamespace(settings=settings).validate_client_id(client_id)
+    except ResourceUriReservedError as exc:
+        await _dcr_reject(
+            audit_service,
+            request,
+            status.HTTP_409_CONFLICT,
+            str(exc),
+            reason="resource_uri_reserved",
+            client_id=client_id,
+            client_name=payload.client_name,
+        )
 
     plaintext_secret = storage.generate_client_secret()
-
-    # T.2: if the DCR request selects ``client_secret_jwt``, mint a
-    # fresh symmetric key and return it in plaintext exactly once,
-    # matching the ``client_secret`` pattern. The encrypted copy is
-    # persisted in ``client.client_secret_jwt_key`` (Fernet with the
-    # server's ``SECRET_KEY``); the plaintext is never stored.
-    from authglow.services.client_jwt_auth import (
-        encrypt_client_jwt_key_value,
-        generate_client_jwt_symmetric_key,
-    )
-
-    plaintext_jwt_key: Optional[str] = None
-    if payload.token_endpoint_auth_method == "client_secret_jwt":
-        plaintext_jwt_key = generate_client_jwt_symmetric_key()
-
-    # T.2: ``public_jwk`` is only meaningful for ``private_key_jwt``.
-    # We do not reject mismatched combinations at DCR time — admins
-    # can keep the JWK and switch the method later, and clients can
-    # experiment. The token endpoint enforces the method/key
-    # consistency at first use.
-    dcr_client_kwargs = {}
-    if payload.client_id is not None:
-        dcr_client_kwargs["client_id"] = payload.client_id
     client = OAuth2Client(
+        client_id=client_id,
         client_name=payload.client_name or "Dynamically Registered Client",
         client_secret=plaintext_secret,
         redirect_uris=payload.redirect_uris,
         allowed_scopes=allowed_scopes,
         grant_types=allowed_grant_types,
-        is_confidential=is_confidential,
+        is_confidential=False,
         require_pkce=True,
         require_consent=True,
         logo_uri=payload.logo_uri,
@@ -1048,51 +1319,57 @@ async def register_oauth_client(
         privacy_uri=payload.policy_uri,
         description=None,
         homepage_uri=payload.client_uri,
-        token_endpoint_auth_method=payload.token_endpoint_auth_method or "client_secret_basic",
-        public_jwk=payload.public_jwk,
+        token_endpoint_auth_method="none",
+        public_jwk=None,
         require_par=payload.require_par or False,
         # OA-503: DPoP opt-in via DCR (parity with the admin UI toggle).
         dpop_bound=payload.dpop_bound or False,
-        client_secret_jwt_key=(
-            encrypt_client_jwt_key_value(plaintext_jwt_key)
-            if plaintext_jwt_key is not None
-            else None
-        ),
-        **dcr_client_kwargs,
+        client_secret_jwt_key=None,
     )
 
     try:
         await storage.create_client(client, plaintext_secret)
-    except Exception as exc:
-        from authglow.core.resource_uri import ResourceUriReservedError
-
-        if isinstance(exc, ResourceUriReservedError):
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except ResourceUriReservedError as exc:
+        await _dcr_reject(
+            audit_service,
+            request,
+            status.HTTP_409_CONFLICT,
+            str(exc),
+            reason="resource_uri_reserved",
+            client_id=client.client_id,
+            client_name=client.client_name,
+        )
+    except Exception:
+        await _audit_dcr_event(
+            audit_service,
+            request,
+            outcome="failure",
+            reason="create_failed",
+            client_id=client.client_id,
+            client_name=client.client_name,
+        )
         raise
 
     issued_at = int(client.created_at.timestamp())
 
-    with contextlib.suppress(Exception):
-        await audit_service.log_event(
-            event_type="oauth_client_dynamic_registration",
-            user_id=None,
-            email=None,
-            metadata={
-                "client_id": client.client_id,
-                "client_name": client.client_name,
-                "grant_types": allowed_grant_types,
-                "token_endpoint_auth_method": client.token_endpoint_auth_method,
-                "require_par": client.require_par,
-                "dpop_bound": client.dpop_bound,
-            },
-            ip_address=request.client.host if request.client else None,
-        )
+    await _audit_dcr_event(
+        audit_service,
+        request,
+        outcome="success",
+        client_id=client.client_id,
+        client_name=client.client_name,
+        extra={
+            "grant_types": allowed_grant_types,
+            "token_endpoint_auth_method": "none",
+            "require_par": client.require_par,
+            "dpop_bound": client.dpop_bound,
+            "is_confidential": False,
+        },
+    )
 
     return {
         "client_id": client.client_id,
         "client_id_issued_at": issued_at,
-        "client_secret": plaintext_secret,
-        "client_secret_expires_at": 0,
         "redirect_uris": client.redirect_uris,
         "client_name": client.client_name,
         "client_uri": payload.client_uri,
@@ -1103,14 +1380,9 @@ async def register_oauth_client(
         "scope": " ".join(allowed_scopes),
         "grant_types": client.grant_types,
         "response_types": payload.response_types or ["code"],
-        "token_endpoint_auth_method": client.token_endpoint_auth_method,
-        # T.2: only populated for ``client_secret_jwt`` clients. The
-        # server never returns the encrypted blob — only the
-        # plaintext (single-use, like ``client_secret``).
-        "client_secret_jwt_key": plaintext_jwt_key,
-        # T.2: echo the public JWK back so the client operator can
-        # confirm what was stored.
-        "public_jwk": client.public_jwk,
+        "token_endpoint_auth_method": "none",
+        "require_pkce": True,
+        "require_consent": True,
     }
 
 
@@ -1237,12 +1509,18 @@ async def get_oauth_client_registration(
     client_id: str,
     request: Request,
     storage: OAuth2ClientStorage = Depends(get_oauth2_client_storage),
+    settings: Settings = Depends(get_settings_dep),
 ) -> OAuth2ClientResponse:
-    """RFC 7592: Read the client's registration.
+    """RFC 7592: Read the client's registration (repository-backed only).
 
     Authenticates the client via HTTP Basic (client_id:client_secret).
     Returns the registration metadata excluding the secret.
     """
+    if not bool(getattr(settings, "dcr_enabled", True)):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Dynamic client registration is disabled.",
+        )
     client = await _authenticate_client_for_dcr(request, storage, client_id)
     return _client_response_from_model(client)
 
@@ -1255,11 +1533,27 @@ async def update_oauth_client_registration(
     update: OAuth2ClientUpdate,
     storage: OAuth2ClientStorage = Depends(get_oauth2_client_storage),
     audit_service: AuditService = Depends(get_audit_service),
+    settings: Settings = Depends(get_settings_dep),
 ) -> OAuth2ClientResponse:
-    """RFC 7592: Update the client's registration.
+    """RFC 7592: Update the client's registration (repository-backed only).
 
-    Only the client itself (via HTTP Basic) may update its own config.
+    Only the client itself (via HTTP Basic/Bearer) may update its own config.
+    ``client_id`` is immutable.
     """
+    await _require_dcr_enabled(settings, audit_service, request, client_id=client_id)
+    max_bytes = int(
+        getattr(settings, "dcr_max_request_bytes", _DCR_DEFAULT_MAX_REQUEST_BYTES)
+        or _DCR_DEFAULT_MAX_REQUEST_BYTES
+    )
+    try:
+        raw_body = await request.body()
+    except Exception:
+        raw_body = b""
+    if len(raw_body) > max_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=f"Registration request body exceeds the maximum of {max_bytes} bytes.",
+        )
     client = await _authenticate_client_for_dcr(request, storage, client_id)
 
     update_dict = update.model_dump(exclude_unset=True)
@@ -1268,20 +1562,36 @@ async def update_oauth_client_registration(
         from authglow.services.resource_uri_namespace import ResourceUriNamespace
 
         try:
-            await ResourceUriNamespace(settings=storage.settings).validate_client_id(
+            await ResourceUriNamespace(settings=settings).validate_client_id(
                 requested_client_id
             )
-        except Exception as exc:
-            from authglow.core.resource_uri import ResourceUriReservedError
-
-            if isinstance(exc, ResourceUriReservedError):
-                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-            raise
+        except ResourceUriReservedError as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
         if requested_client_id != client.client_id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="client_id is immutable and cannot be changed on update",
             )
+    updated_redirect_uris = update_dict.get("redirect_uris")
+    if updated_redirect_uris is not None:
+        for uri in updated_redirect_uris:
+            try:
+                _validate_redirect_uri(uri)
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+                ) from exc
+    for field_name in ("client_uri", "logo_uri", "tos_uri", "policy_uri"):
+        metadata_uri = update_dict.get(field_name)
+        if metadata_uri:
+            try:
+                _validate_redirect_uri(metadata_uri)
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"{field_name}: {exc}",
+                ) from exc
+
     for field, value in update_dict.items():
         setattr(client, field, value)
 
@@ -1292,20 +1602,12 @@ async def update_oauth_client_registration(
         )
 
     try:
-        from authglow.core.config import get_settings
-        from authglow.core.resource_uri import ResourceUriReservedError
         from authglow.services.resource_uri_namespace import ResourceUriNamespace
 
-        await ResourceUriNamespace(settings=get_settings()).validate_client_id(
-            client.client_id
-        )
+        await ResourceUriNamespace(settings=settings).validate_client_id(client.client_id)
         await storage.update_client(client)
-    except Exception as exc:
-        from authglow.core.resource_uri import ResourceUriReservedError
-
-        if isinstance(exc, ResourceUriReservedError):
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-        raise
+    except ResourceUriReservedError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
     await audit_service.log_event(
         event_type="oauth_client_updated_dcr",
@@ -1328,11 +1630,10 @@ async def delete_oauth_client_registration(
     request: Request,
     storage: OAuth2ClientStorage = Depends(get_oauth2_client_storage),
     audit_service: AuditService = Depends(get_audit_service),
+    settings: Settings = Depends(get_settings_dep),
 ) -> Response:
-    """RFC 7592: Delete the client's registration.
-
-    Only the client itself (via HTTP Basic) may delete its own config.
-    """
+    """RFC 7592: Delete the client's registration (repository-backed only)."""
+    await _require_dcr_enabled(settings, audit_service, request, client_id=client_id)
     client = await _authenticate_client_for_dcr(request, storage, client_id)
 
     success = await storage.delete_client(client_id)
@@ -1349,3 +1650,9 @@ async def delete_oauth_client_registration(
         severity="info",
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/.well-known/{well_known_path:path}", include_in_schema=False)
+async def unknown_well_known_path(well_known_path: str) -> Response:
+    """Any non-spec well-known variant is a hard 404 (never a 307 redirect)."""
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")

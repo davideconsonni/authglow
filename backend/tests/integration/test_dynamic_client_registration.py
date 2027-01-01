@@ -89,13 +89,12 @@ class TestClientRegistrationEndpoint:
         assert resp.status_code == 201, resp.text
         data = resp.json()
         assert data["client_id"]
-        assert data["client_secret"] == "test-secret-xyz"
+        assert "client_secret" not in data
         assert data["client_name"] == "My App"
         assert data["redirect_uris"] == ["https://app.example.com/cb"]
-        assert data["token_endpoint_auth_method"] == "client_secret_basic"
+        assert data["token_endpoint_auth_method"] == "none"
         assert data["scope"] == "read"
         assert "client_id_issued_at" in data
-        assert data["client_secret_expires_at"] == 0
 
     def test_successful_registration_with_localhost_http(self, client):
         mock_storage = MagicMock()

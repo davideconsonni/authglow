@@ -31,6 +31,8 @@ __all__ = [  # noqa: F822
     "get_settings",
 ]
 
+_ISSUER_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
 
 def __getattr__(name: str) -> Any:
     if name == "get_or_generate_keyring":
@@ -272,6 +274,12 @@ class Settings(BaseSettings):
     # Loopback http:// Resource URIs are accepted only when this explicit
     # non-production dev switch is enabled; production always requires https.
     resource_server_allow_loopback_http: bool = False
+    # Dynamic Client Registration (RFC 7591) toggle and request size cap
+    # (MCP authorization spec §3.9). DCR is enabled by default; admins can
+    # disable it at runtime and the anonymous registration endpoint accepts
+    # public clients only.
+    dcr_enabled: bool = True
+    dcr_max_request_bytes: int = 16384
     # Protected client identifiers for CIMD / namespace collision checks
     # (spec §3.10): client IDs must not equal any of these exact strings.
     cimd_protected_identifiers: List[str] = Field(default_factory=list)
@@ -672,6 +680,54 @@ class Settings(BaseSettings):
     def validate_auth_cookie_samesite(cls, v: object) -> object:
         """Accept case-insensitive SameSite values from env (back-compat)."""
         return v.lower() if isinstance(v, str) else v
+
+    @field_validator("issuer")
+    @classmethod
+    def validate_issuer(cls, v: str) -> str:
+        """Validate and canonicalize the external issuer URL (spec §3.1).
+
+        The issuer is the single source of truth for discovery metadata,
+        token ``iss`` and authorization-response ``iss`` (RFC 9207). It must
+        be an absolute HTTP(S) URL, HTTPS outside localhost, without query,
+        fragment, userinfo or trailing slash, preserving any path prefix.
+        """
+        if not isinstance(v, str) or not v:
+            raise ValueError("ISSUER must be an absolute http(s) URL")
+        if v != v.strip():
+            raise ValueError("ISSUER must not have leading or trailing whitespace")
+        if any(ord(ch) < 0x20 or ord(ch) == 0x7F or ch.isspace() for ch in v):
+            raise ValueError("ISSUER must not contain whitespace or control characters")
+        if "?" in v or "#" in v:
+            raise ValueError("ISSUER must not contain a query or fragment")
+        if "\\" in v:
+            raise ValueError("ISSUER must not contain backslashes")
+        parsed = urlparse(v)
+        scheme = parsed.scheme.lower()
+        if scheme not in ("http", "https"):
+            raise ValueError("ISSUER must be an absolute http(s) URL")
+        if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
+            raise ValueError("ISSUER must not contain userinfo")
+        if not parsed.hostname:
+            raise ValueError("ISSUER must include a host")
+        host = parsed.hostname.lower()
+        if scheme == "http" and host not in _ISSUER_LOOPBACK_HOSTS:
+            raise ValueError("ISSUER must use https outside localhost")
+        if parsed.path.endswith("/"):
+            raise ValueError("ISSUER must not have a trailing slash")
+        if "//" in parsed.path:
+            raise ValueError("ISSUER path must not contain empty segments")
+        try:
+            port = parsed.port
+        except ValueError as exc:
+            raise ValueError("ISSUER has an invalid port") from exc
+        host_part = f"[{host}]" if ":" in host else host
+        default_port = 443 if scheme == "https" else 80
+        if port is not None and port != default_port:
+            host_part = f"{host_part}:{port}"
+        path = parsed.path
+        if path == "/":
+            path = ""
+        return f"{scheme}://{host_part}{path}"
 
     @model_validator(mode="after")
     def _validate_auth_cookie_policy(self) -> "Settings":
