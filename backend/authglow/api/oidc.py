@@ -106,13 +106,47 @@ def _require_rfc8414_path(request: Request, settings: Settings) -> None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
 
 
-def openid_configuration(settings: Settings) -> OpenIDConfiguration:
-    """Build the OIDC Discovery / RFC 8414 metadata document from settings.
+def _oidc_discovery_path_guard(
+    request: Request,
+    settings: Settings = Depends(get_settings_dep),
+) -> None:
+    _require_oidc_discovery_path(request, settings)
+
+
+def _rfc8414_path_guard(
+    request: Request,
+    settings: Settings = Depends(get_settings_dep),
+) -> None:
+    _require_rfc8414_path(request, settings)
+
+
+@router.get(
+    "/.well-known/openid-configuration",
+    response_model=OpenIDConfiguration,
+    dependencies=[Depends(_oidc_discovery_path_guard)],
+)
+@limiter.limit("120/minute")
+async def openid_configuration(
+    request: Request,
+    response: Response,
+    settings: Settings = Depends(get_settings_dep),
+) -> OpenIDConfiguration:
+    """OpenID Connect Discovery / RFC 8414 metadata document.
+
+    Returns metadata about the OpenID Provider's configuration.
+    Spec: https://openid.net/specs/openid-connect-discovery-1_0.html
+
+    The response is publicly cacheable for one hour (performance
+    workstream Tier 1.6): the discovery document only
+    changes on operator-driven configuration changes, not on
+    per-request activity.  Public intermediaries (CDNs, reverse
+    proxies) can serve the cached document to many clients.
 
     The issuer is the single source of truth for every advertised URL;
     endpoints are derived by prefixing the issuer's configured path and
     never from Host / X-Forwarded-* headers (spec §3.1/§13.10).
     """
+    response.headers["Cache-Control"] = "public, max-age=3600"
     base_url = settings.issuer
 
     scopes_supported = (
@@ -226,74 +260,27 @@ def openid_configuration(settings: Settings) -> OpenIDConfiguration:
     )
 
 
-@router.get("/.well-known/openid-configuration", response_model=OpenIDConfiguration)
-@limiter.limit("120/minute")
-async def get_openid_configuration(
-    request: Request,
-    response: Response,
-    settings: Settings = Depends(get_settings_dep),
-) -> OpenIDConfiguration:
-    """OpenID Connect Discovery endpoint.
-
-    Returns metadata about the OpenID Provider's configuration.
-    Spec: https://openid.net/specs/openid-connect-discovery-1_0.html
-
-    The response is publicly cacheable for one hour (performance
-    workstream Tier 1.6): the discovery document only
-    changes on operator-driven configuration changes, not on
-    per-request activity.  Public intermediaries (CDNs, reverse
-    proxies) can serve the cached document to many clients.
-    """
-    response.headers["Cache-Control"] = "public, max-age=3600"
-    _require_oidc_discovery_path(request, settings)
-    return openid_configuration(settings)
-
-
-@router.get(
+router.add_api_route(
     "/{issuer_prefix:path}/.well-known/openid-configuration",
+    openid_configuration,
+    methods=["GET"],
     response_model=OpenIDConfiguration,
+    dependencies=[Depends(_oidc_discovery_path_guard)],
 )
-@limiter.limit("120/minute")
-async def get_prefixed_openid_configuration(
-    issuer_prefix: str,
-    request: Request,
-    response: Response,
-    settings: Settings = Depends(get_settings_dep),
-) -> OpenIDConfiguration:
-    """OIDC Discovery reachable under a reverse-proxy path prefix."""
-    response.headers["Cache-Control"] = "public, max-age=3600"
-    _require_oidc_discovery_path(request, settings)
-    return openid_configuration(settings)
-
-
-@router.get("/.well-known/oauth-authorization-server", response_model=OpenIDConfiguration)
-@limiter.limit("120/minute")
-async def get_authorization_server_metadata(
-    request: Request,
-    response: Response,
-    settings: Settings = Depends(get_settings_dep),
-) -> OpenIDConfiguration:
-    """RFC 8414 Authorization Server Metadata (no-path issuer)."""
-    response.headers["Cache-Control"] = "public, max-age=3600"
-    _require_rfc8414_path(request, settings)
-    return openid_configuration(settings)
-
-
-@router.get(
+router.add_api_route(
+    "/.well-known/oauth-authorization-server",
+    openid_configuration,
+    methods=["GET"],
+    response_model=OpenIDConfiguration,
+    dependencies=[Depends(_rfc8414_path_guard)],
+)
+router.add_api_route(
     "/.well-known/oauth-authorization-server/{issuer_path:path}",
+    openid_configuration,
+    methods=["GET"],
     response_model=OpenIDConfiguration,
+    dependencies=[Depends(_rfc8414_path_guard)],
 )
-@limiter.limit("120/minute")
-async def get_authorization_server_metadata_with_path(
-    issuer_path: str,
-    request: Request,
-    response: Response,
-    settings: Settings = Depends(get_settings_dep),
-) -> OpenIDConfiguration:
-    """RFC 8414 Authorization Server Metadata at the path-insertion URL."""
-    response.headers["Cache-Control"] = "public, max-age=3600"
-    _require_rfc8414_path(request, settings)
-    return openid_configuration(settings)
 
 
 def _publishable_kids(keyring_info: dict) -> list:
