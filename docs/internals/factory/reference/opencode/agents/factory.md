@@ -66,7 +66,7 @@ attempt, so the index is fresh.
 - **Resume after a failure**: the branch already has commits and the workflow may give you a repair prompt with `/tmp/factory/verify-failure.md`. Read the digest, fix the root cause, run only the targeted failing tests/commands from the digest and commit. Do not restart the implementation from scratch, and do not use `git reset` to erase previous attempts.
 - **Resume after `needs-info`**: the issue comments contain the answers; continue from the existing commits.
 - **Conflict prompt**: `origin/main` was merged into the branch and has conflicts. Resolve every conflict preserving both `main` changes and the branch intent, remove all conflict markers and commit the merge. Run only targeted tests; the workflow runs the gate.
-- **Never modify the protected gate scripts**: `backend/scripts/verify.py`, `affected_tests.py`, `check_docs.py`, `factory_result_check.py`, `factory_loop.py`. If the gate itself needs a change, stop and use the `needs-info` flow. The workflow refuses to run a branch that modifies them.
+- **Never modify the protected gate scripts**: `backend/scripts/verify.py`, `affected_tests.py`, `check_docs.py`, `factory_result_check.py`, and everything under `backend/scripts/factory/`. If the gate itself needs a change, stop and use the `needs-info` flow. The workflow refuses to run a branch that modifies them.
 
 ## Implementation rules
 

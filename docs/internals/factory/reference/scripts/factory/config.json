@@ -1,0 +1,17 @@
+{
+  "agent": "factory",
+  "model": "opencode-go/deepseek-v4.1-flash",
+  "max_repairs": 2,
+  "initial_timeout_seconds": 2700,
+  "repair_timeout_seconds": 1200,
+  "gate_timeout_seconds": 2400,
+  "batch_max_minutes": 300,
+  "job_timeouts_minutes": {
+    "child_agent": 120,
+    "child_agent_step": 105,
+    "publish": 30,
+    "plan": 15,
+    "finalize": 120,
+    "finalize_publish": 30
+  }
+}

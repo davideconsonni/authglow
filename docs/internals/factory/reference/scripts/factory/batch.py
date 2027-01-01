@@ -4,7 +4,7 @@
 Triggered when the ``factory`` label is applied to an issue that has GitHub
 sub-issues. The issue is treated as a container/spec: descendants are
 processed one at a time in blocker-respecting order on ``factory/epic-<N>``,
-each child reusing the normal ``FactoryLoop`` (agent + delta/full gate +
+each child reusing the normal ``FactoryLoop`` (agent + delta/affected gate +
 repair loop) against the epic branch as base. A green child is integrated into
 the epic branch automatically; no PR is opened per child. When every
 descendant is closed or integrated, the final full gate runs once and the
@@ -21,470 +21,38 @@ import argparse
 import contextlib
 import json
 import os
-import re
 import subprocess
 import sys
 import time
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, List, Optional, Sequence, Set
+from typing import List, Optional, Sequence, Set
 
-try:  # imported as a package by tests
-    from scripts import factory_loop
-except ImportError:  # executed directly
-    import factory_loop  # type: ignore[no-redef]
-
-INTEGRATED_RE = re.compile(r"(?im)^Factory-Issue:\s*#(\d+)\s*$")
-PAUSE_LABELS = ("needs-info", "factory-failed")
-
-
-class BatchError(RuntimeError):
-    """Fatal batch error; branch state is preserved for the next resume."""
-
-
-@dataclass(frozen=True)
-class IssueNode:
-    number: int
-    title: str
-    state: str
-    labels: frozenset[str]
-    blockers: tuple[int, ...] = ()
-
-
-@dataclass(frozen=True)
-class Graph:
-    root: int
-    nodes: dict[int, IssueNode]
-    order: tuple[int, ...]
-    external_states: dict[int, str]
-
-
-@dataclass(frozen=True)
-class Action:
-    kind: str  # "done" | "cycle" | "wait" | "start" | "resume"
-    issue: Optional[int] = None
-    resume_needs_info: bool = False
-    waiting_blockers: tuple[int, ...] = ()
-    cycle_nodes: tuple[int, ...] = ()
-
-
-def parse_integrated(text: str) -> Set[int]:
-    """Extract child numbers from ``Factory-Issue: #N`` commit trailers."""
-    return {int(match.group(1)) for match in INTEGRATED_RE.finditer(text)}
-
-
-def is_done(node: IssueNode, integrated: Iterable[int]) -> bool:
-    return node.state.lower() == "closed" or node.number in set(integrated)
-
-
-def blockers_satisfied(graph: Graph, node: IssueNode, integrated: Iterable[int]) -> bool:
-    integrated_set = set(integrated)
-    for blocker in node.blockers:
-        blocker_node = graph.nodes.get(blocker)
-        if blocker_node is not None:
-            if not is_done(blocker_node, integrated_set):
-                return False
-        elif graph.external_states.get(blocker, "open").lower() != "closed":
-            return False
-    return True
-
-
-def find_cycle(graph: Graph, integrated: Iterable[int]) -> tuple[int, ...]:
-    """Return remaining nodes in/after a blocker cycle (empty when acyclic)."""
-    integrated_set = set(integrated)
-    remaining = {
-        number for number in graph.order if not is_done(graph.nodes[number], integrated_set)
-    }
-    indegree: dict[int, int] = dict.fromkeys(remaining, 0)
-    dependents: dict[int, List[int]] = {number: [] for number in remaining}
-    for number in remaining:
-        node = graph.nodes[number]
-        for blocker in node.blockers:
-            if blocker in remaining:
-                indegree[number] += 1
-                dependents[blocker].append(number)
-    queue = [number for number in graph.order if number in remaining and indegree[number] == 0]
-    processed: Set[int] = set()
-    while queue:
-        current = queue.pop(0)
-        processed.add(current)
-        for dependent in dependents[current]:
-            indegree[dependent] -= 1
-            if indegree[dependent] == 0:
-                queue.append(dependent)
-    leftover = [number for number in graph.order if number in remaining and number not in processed]
-    return tuple(leftover)
-
-
-def plan_next(
-    graph: Graph,
-    integrated: Iterable[int],
-    resumable: Iterable[int] = (),
-    resume_needs_info: Iterable[int] = (),
-) -> Action:
-    """Decide the single next batch action without executing anything."""
-    integrated_set = set(integrated)
-    resumable_set = set(resumable) & set(graph.order)
-    needs_info_set = set(resume_needs_info) & set(graph.order)
-
-    cycle = find_cycle(graph, integrated_set)
-    if cycle:
-        return Action("cycle", cycle_nodes=cycle)
-
-    remaining = [
-        number for number in graph.order if not is_done(graph.nodes[number], integrated_set)
-    ]
-    if not remaining:
-        return Action("done")
-
-    for number in graph.order:
-        if number not in remaining or number not in resumable_set:
-            continue
-        if blockers_satisfied(graph, graph.nodes[number], integrated_set):
-            return Action(
-                "resume",
-                issue=number,
-                resume_needs_info=number in needs_info_set,
-            )
-
-    ready = [
-        number
-        for number in remaining
-        if blockers_satisfied(graph, graph.nodes[number], integrated_set)
-    ]
-    if ready:
-        return Action("start", issue=ready[0])
-
-    waiting: Set[int] = set()
-    for number in remaining:
-        for blocker in graph.nodes[number].blockers:
-            if (
-                blocker not in graph.nodes
-                and graph.external_states.get(blocker, "open").lower() != "closed"
-            ):
-                waiting.add(blocker)
-    return Action("wait", waiting_blockers=tuple(sorted(waiting)))
-
-
-def _blocker_label(blocker: int, graph: Graph, integrated_set: Set[int]) -> str:
-    blocker_node = graph.nodes.get(blocker)
-    if blocker_node is None:
-        state = graph.external_states.get(blocker, "open").lower()
-        return f"#{blocker} (external, {state})"
-    if blocker_node.state.lower() == "closed":
-        return f"#{blocker} (closed)"
-    if blocker in integrated_set:
-        return f"#{blocker} (integrated)"
-    return f"#{blocker} (open)"
-
-
-def _child_state(
-    node: IssueNode, graph: Graph, integrated_set: Set[int], resumable_set: Set[int]
-) -> str:
-    if node.state.lower() == "closed":
-        return "closed"
-    if node.number in integrated_set:
-        return "integrated"
-    if not blockers_satisfied(graph, node, integrated_set):
-        return "waiting"
-    if node.number in resumable_set:
-        return "resume"
-    return "ready"
-
-
-def projected_order(
-    graph: Graph,
-    integrated: Iterable[int],
-    *,
-    resumable: Iterable[int] = (),
-    resume_needs_info: Iterable[int] = (),
-) -> tuple[List[int], Action]:
-    """Simulate the greedy ``plan_next`` loop without executing any child."""
-    resumable_set = set(resumable)
-    predicted: List[int] = []
-    simulated: Set[int] = set(integrated)
-    action = Action("done")
-    for _ in range(len(graph.order) + 1):
-        action = plan_next(
-            graph,
-            simulated,
-            resumable=resumable_set,
-            resume_needs_info=resume_needs_info,
-        )
-        if action.kind in ("start", "resume") and action.issue is not None:
-            predicted.append(action.issue)
-            simulated.add(action.issue)
-            continue
-        break
-    return predicted, action
-
-
-def build_batch_plan(
-    graph: Graph,
-    integrated: Iterable[int],
-    *,
-    resumable: Iterable[int] = (),
-    resume_needs_info: Iterable[int] = (),
-) -> str:
-    """Render the batch map (child states, blockers, projected order) as Markdown."""
-    integrated_set = set(integrated)
-    resumable_set = set(resumable)
-    predicted, terminal = projected_order(
-        graph,
-        integrated_set,
-        resumable=resumable_set,
-        resume_needs_info=resume_needs_info,
-    )
-    position = {number: index for index, number in enumerate(predicted, start=1)}
-
-    lines = [
-        f"### Factory batch plan — epic #{graph.root}",
-        "",
-        "| Issue | Title | State | Blockers | Planned |",
-        "|---|---|---|---|---|",
-    ]
-    for number in graph.order:
-        node = graph.nodes[number]
-        state = _child_state(node, graph, integrated_set, resumable_set)
-        blockers = ", ".join(
-            _blocker_label(blocker, graph, integrated_set) for blocker in node.blockers
-        )
-        title = node.title.replace("|", "\\|")
-        planned = str(position[number]) if number in position else "—"
-        lines.append(f"| #{number} | {title} | {state} | {blockers or '—'} | {planned} |")
-    lines.append("")
-    if predicted:
-        lines.append("Planned order: " + " → ".join(f"#{number}" for number in predicted))
-    else:
-        lines.append("Planned order: — (nothing runnable)")
-    if terminal.kind == "wait" and terminal.waiting_blockers:
-        lines.append(
-            "Waiting on external open blockers: "
-            + ", ".join(f"#{number}" for number in terminal.waiting_blockers)
-        )
-    elif terminal.kind == "cycle" and terminal.cycle_nodes:
-        lines.append(
-            "Dependency cycle: " + ", ".join(f"#{number}" for number in terminal.cycle_nodes)
-        )
-    return "\n".join(lines)
-
+from scripts.factory import loop as factory_loop
+from scripts.factory.batch_plan import (  # noqa: F401
+    INTEGRATED_RE,
+    PAUSE_LABELS,
+    Action,
+    Graph,
+    IssueNode,
+    blockers_satisfied,
+    build_batch_plan,
+    find_cycle,
+    is_done,
+    parse_integrated,
+    plan_next,
+    projected_order,
+)
+from scripts.factory.config import CONFIG
+from scripts.factory.errors import BatchError
+from scripts.factory.github import (
+    GitHub,
+    _labels_from_payload,
+    _run,
+    fetch_graph,
+    prepare_issue_context,
+)
 
 # --------------------------------------------------------------------- gh/git
-
-
-def _run(
-    cmd: Sequence[str],
-    cwd: Optional[Path] = None,
-    *,
-    timeout: Optional[int] = None,
-    input_text: Optional[str] = None,
-    env: Optional[dict[str, str]] = None,
-) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [str(part) for part in cmd],
-        cwd=cwd,
-        input=input_text,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=timeout,
-        env=env,
-    )
-
-
-class GitHub:
-    """Thin gh-CLI wrapper for the batch orchestration."""
-
-    def __init__(self, repo_root: Path) -> None:
-        self.repo_root = repo_root
-        self.repo = os.environ.get("GH_REPO") or os.environ.get("GITHUB_REPOSITORY") or ""
-
-    def _gh(self, *args: str, input_text: Optional[str] = None) -> subprocess.CompletedProcess[str]:
-        return _run(["gh", *args], self.repo_root, input_text=input_text, timeout=120)
-
-    def api(self, path: str, *, paginate: bool = False) -> object:
-        args = ["api"]
-        if paginate:
-            args += ["--paginate", "--slurp"]
-        args.append(path)
-        result = self._gh(*args)
-        if result.returncode != 0:
-            raise BatchError(f"gh api {path} failed:\n{result.stderr}")
-        try:
-            data = json.loads(result.stdout or "null")
-        except json.JSONDecodeError as exc:
-            raise BatchError(f"Invalid JSON from gh api {path}: {exc}") from exc
-        if paginate and isinstance(data, list):
-            flat: List[object] = []
-            for page in data:
-                if isinstance(page, list):
-                    flat.extend(page)
-                else:
-                    flat.append(page)
-            return flat
-        return data
-
-    def issue(self, number: int) -> dict[str, object]:
-        data = self.api(f"repos/{self.repo}/issues/{number}")
-        if not isinstance(data, dict):
-            raise BatchError(f"Issue #{number} payload is not an object")
-        return data
-
-    def comment(self, number: int, body: str) -> None:
-        result = self._gh("issue", "comment", str(number), "--body-file", "-", input_text=body)
-        if result.returncode != 0:
-            print(f"warning: could not comment on #{number}: {result.stderr}", file=sys.stderr)
-
-    def edit_labels(
-        self,
-        number: int,
-        *,
-        add: Sequence[str] = (),
-        remove: Sequence[str] = (),
-    ) -> None:
-        args = ["issue", "edit", str(number)]
-        for label in add:
-            args += ["--add-label", label]
-        for label in remove:
-            args += ["--remove-label", label]
-        if len(args) == 3:
-            return
-        result = self._gh(*args)
-        if result.returncode != 0:
-            print(f"warning: label edit failed on #{number}: {result.stderr}", file=sys.stderr)
-
-    def issue_view_json(self, number: int) -> dict[str, object]:
-        result = self._gh(
-            "issue",
-            "view",
-            str(number),
-            "--json",
-            "number,title,body,labels,comments",
-        )
-        if result.returncode != 0:
-            raise BatchError(f"gh issue view #{number} failed:\n{result.stderr}")
-        try:
-            data = json.loads(result.stdout)
-        except json.JSONDecodeError as exc:
-            raise BatchError(f"Invalid JSON from gh issue view #{number}: {exc}") from exc
-        if not isinstance(data, dict):
-            raise BatchError(f"Issue #{number} view is not an object")
-        return data
-
-
-def _labels_from_payload(payload: dict[str, object]) -> frozenset[str]:
-    raw = payload.get("labels") or []
-    labels: Set[str] = set()
-    if isinstance(raw, list):
-        for item in raw:
-            if isinstance(item, dict) and isinstance(item.get("name"), str):
-                labels.add(item["name"])
-            elif isinstance(item, str):
-                labels.add(item)
-    return frozenset(labels)
-
-
-def fetch_graph(root: int, gh: GitHub) -> Graph:
-    """Discover descendants recursively and their GitHub blocked_by edges."""
-    nodes: dict[int, IssueNode] = {}
-    order: List[int] = []
-    external_states: dict[int, str] = {}
-
-    def visit(parent: int) -> None:
-        subs = gh.api(f"repos/{gh.repo}/issues/{parent}/sub_issues", paginate=True)
-        if not isinstance(subs, list):
-            return
-        for sub in subs:
-            if not isinstance(sub, dict):
-                continue
-            number = int(sub["number"])
-            if number == root or number in nodes:
-                continue
-            detail = gh.issue(number)
-            blockers_payload = gh.api(
-                f"repos/{gh.repo}/issues/{number}/dependencies/blocked_by",
-                paginate=True,
-            )
-            blockers: List[int] = []
-            if isinstance(blockers_payload, list):
-                for blocker in blockers_payload:
-                    if not isinstance(blocker, dict):
-                        continue
-                    blocker_number = int(blocker["number"])
-                    blockers.append(blocker_number)
-                    if isinstance(blocker.get("state"), str):
-                        external_states[blocker_number] = blocker["state"]
-            nodes[number] = IssueNode(
-                number=number,
-                title=str(detail.get("title") or sub.get("title") or ""),
-                state=str(detail.get("state") or sub.get("state") or "open"),
-                labels=_labels_from_payload(detail),
-                blockers=tuple(blockers),
-            )
-            order.append(number)
-            visit(number)
-
-    visit(root)
-    return Graph(
-        root=root,
-        nodes=nodes,
-        order=tuple(order),
-        external_states=external_states,
-    )
-
-
-TRUSTED_COMMENT_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
-
-
-def _comment_allowed(comment: dict[str, object]) -> bool:
-    """Only trusted issue participants and the workflow bot may feed the prompt."""
-    association = str(comment.get("authorAssociation") or "").upper()
-    if association in TRUSTED_COMMENT_ASSOCIATIONS:
-        return True
-    author = comment.get("author") or {}
-    login = author.get("login") if isinstance(author, dict) else None
-    return login == "github-actions"
-
-
-def prepare_issue_context(number: int, target_dir: Path, gh: GitHub) -> None:
-    """Write the same issue files the single-issue factory workflow prepares."""
-    data = gh.issue_view_json(number)
-    title = str(data.get("title") or "")
-    body = str(data.get("body") or "")
-    labels = data.get("labels") or []
-    label_names = (
-        [str(item.get("name") if isinstance(item, dict) else item) for item in labels]
-        if isinstance(labels, list)
-        else []
-    )
-    comments = data.get("comments") or []
-    comment_lines: List[str] = []
-    spec_comments: List[str] = []
-    if isinstance(comments, list):
-        for comment in comments:
-            if not isinstance(comment, dict):
-                continue
-            if not _comment_allowed(comment):
-                continue
-            comment_body = str(comment.get("body") or "")
-            author = comment.get("author") or {}
-            login = author.get("login") if isinstance(author, dict) else None
-            comment_lines.append(f"- {comment_body}")
-            if login != "github-actions":
-                spec_comments.append(f"- {comment_body}")
-
-    target_dir.mkdir(parents=True, exist_ok=True)
-    issue_md = (
-        f"# Issue #{data.get('number', number)}: {title}\n\n"
-        f"{body}\n\n## Labels\n{', '.join(label_names)}\n\n## Comments\n" + "\n".join(comment_lines)
-    )
-    (target_dir / "issue.md").write_text(issue_md, encoding="utf-8")
-    (target_dir / "issue-body.md").write_text(body, encoding="utf-8")
-    spec = f"## Issue\n**#{number} — {title}**\n\n{body}"
-    if spec_comments:
-        spec += "\n\n### Issue comments\n\n" + "\n".join(spec_comments)
-    (target_dir / "issue-spec.md").write_text(spec + "\n", encoding="utf-8")
 
 
 class BatchRunner:
@@ -497,10 +65,10 @@ class BatchRunner:
         spec_issue: int,
         base_ref: str = "main",
         epic_branch: str = "",
-        max_repairs: int = 2,
-        max_minutes: int = 300,
-        initial_timeout: int = 1500,
-        repair_timeout: int = 900,
+        max_repairs: int = CONFIG.max_repairs,
+        max_minutes: int = CONFIG.batch_max_minutes,
+        initial_timeout: int = CONFIG.initial_timeout_seconds,
+        repair_timeout: int = CONFIG.repair_timeout_seconds,
         push_enabled: bool = True,
     ) -> None:
         self.repo_root = repo_root.resolve()
@@ -970,7 +538,12 @@ class BatchRunner:
             "--log-dir",
             str(log_dir),
         ]
-        result = _run(cmd, self.repo_root, timeout=2400, env=factory_loop.build_command_env())
+        result = _run(
+            cmd,
+            self.repo_root,
+            timeout=CONFIG.gate_timeout_seconds,
+            env=factory_loop.build_command_env(),
+        )
         if result.stdout:
             print(result.stdout, end="" if result.stdout.endswith("\n") else "\n", flush=True)
         if result.stderr:
@@ -1031,6 +604,12 @@ class BatchRunner:
         return self._finish(True, 1)
 
     # ----------------------------------------------------------- workflow modes
+
+    def plan_single(self) -> int:
+        """Single issue is a batch of one: emit the issue itself as the only ticket."""
+        self._set_output("tickets", json.dumps([str(self.root)]))
+        self._set_output("blocked", "false")
+        return 0
 
     def plan(self) -> int:
         """Publish the batch map and emit ``tickets`` for the job matrix."""
@@ -1144,7 +723,7 @@ class BatchRunner:
             return self._fail(str(exc))
 
     def finish(self) -> int:
-        """Validate the plan is done, run the final full gate and prepare the PR."""
+        """Legacy full-run finish; workflow uses --finish-gate + publish."""
         try:
             self.graph = fetch_graph(self.root, self.gh)
             if not self.graph.order:
@@ -1281,25 +860,30 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument(
         "--max-repairs",
         type=int,
-        default=int(os.environ.get("MAX_REPAIR_ATTEMPTS", "2")),
+        default=CONFIG.max_repairs,
     )
     parser.add_argument(
         "--max-minutes",
         type=int,
-        default=int(os.environ.get("FACTORY_BATCH_MAX_MINUTES", "300")),
+        default=CONFIG.batch_max_minutes,
     )
     parser.add_argument(
         "--initial-timeout",
         type=int,
-        default=int(os.environ.get("FACTORY_INITIAL_TIMEOUT_SECONDS", "1500")),
+        default=CONFIG.initial_timeout_seconds,
     )
     parser.add_argument(
         "--repair-timeout",
         type=int,
-        default=int(os.environ.get("FACTORY_REPAIR_TIMEOUT_SECONDS", "900")),
+        default=CONFIG.repair_timeout_seconds,
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--plan", action="store_true", help="publish the batch plan only")
+    mode.add_argument(
+        "--plan-single",
+        action="store_true",
+        help="emit a single issue as a batch of one ticket",
+    )
     mode.add_argument(
         "--decide-child",
         type=int,
@@ -1343,6 +927,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         initial_timeout=args.initial_timeout,
         repair_timeout=args.repair_timeout,
     )
+    if args.plan_single:
+        return runner.plan_single()
     if args.plan:
         return runner.plan()
     if args.decide_child is not None:

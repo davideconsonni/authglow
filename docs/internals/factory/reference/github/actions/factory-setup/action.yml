@@ -1,0 +1,77 @@
+name: Factory setup
+description: Install project dependencies, language tools, CLIs and build CodeGraph index
+inputs:
+  install_agent:
+    description: Install the OpenCode CLI (agent jobs only)
+    required: false
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.13"
+
+    - name: Set up uv
+      uses: astral-sh/setup-uv@v5
+      with:
+        enable-cache: true
+        cache-dependency-glob: backend/requirements.txt
+
+    - name: Install backend dependencies
+      shell: bash
+      working-directory: backend
+      run: uv pip install --system -r requirements.txt
+
+    - name: Set up Node
+      uses: actions/setup-node@v4
+      with:
+        node-version-file: frontend/.nvmrc
+        cache: npm
+        cache-dependency-path: frontend/package-lock.json
+
+    - name: Install frontend dependencies
+      shell: bash
+      working-directory: frontend
+      run: |
+        npm ci
+        cp .env.example .env
+
+    - name: Install OpenCode CLI
+      if: inputs.install_agent == 'true'
+      shell: bash
+      run: npm install --global @opencode/cli@2.6.7
+
+    - name: Install CodeGraph CLI
+      shell: bash
+      run: npm install --global @colbymchenry/codegraph@1.6.2
+
+    - name: Install language servers (TypeScript, basedpyright)
+      shell: bash
+      run: |
+        set -euo pipefail
+        npm install --global typescript@6.0.3 typescript-language-server@6.1.0
+        export UV_TOOL_BIN_DIR="$HOME/.local/bin"
+        export UV_TOOL_DIR="$HOME/.local/share/uv/tools"
+        mkdir -p "$UV_TOOL_BIN_DIR"
+        uv tool install basedpyright==1.40.3
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        export PATH="$HOME/.local/bin:$PATH"
+        tsc --version
+        typescript-language-server --version
+        basedpyright --version
+
+    - name: Build CodeGraph index
+      shell: bash
+      run: |
+        set -euo pipefail
+        codegraph --version
+        codegraph init -y
+        codegraph status
+
+    - name: Verify CodeGraph MCP
+      shell: bash
+      run: |
+        set -euo pipefail
+        python3 .github/scripts/check_codegraph_mcp.py

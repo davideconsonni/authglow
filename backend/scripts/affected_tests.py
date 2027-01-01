@@ -235,7 +235,7 @@ def map_files(
 
     ``include_it_scope=False`` keeps the cheap content/name/invariant mapping
     without adding the whole integration folder for API/middleware changes:
-    used by the factory delta lane, where the full gate runs afterwards.
+    used by the factory delta lane, where the affected gate runs afterwards.
     """
     tests = discover_test_files(BACKEND_ROOT / "tests")
     selections: Set[str] = set()

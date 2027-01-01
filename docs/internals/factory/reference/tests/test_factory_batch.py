@@ -9,8 +9,8 @@ from typing import ClassVar
 
 import pytest
 
-from scripts import factory_batch as batch
-from scripts import factory_loop
+from scripts.factory import batch
+from scripts.factory import loop as factory_loop
 
 
 def test_build_batch_plan_lists_states_blockers_and_order() -> None:

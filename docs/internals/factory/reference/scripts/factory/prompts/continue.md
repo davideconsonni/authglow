@@ -1,0 +1,1 @@
+Continue GitHub issue #{issue_number}. {situation} The current branch already contains commits from earlier attempts. Inspect `git log --oneline origin/{base_ref}..HEAD` and the diff, then complete the existing work instead of restarting from scratch. Read the attached issue file, follow AGENTS.md and TESTING.md, update the plan/acceptance file as needed. {completion}

@@ -157,8 +157,8 @@ def _backend_paths(
             selections |= affected.codegraph_affected_tests(list(files))
     if compact_full:
         # Delta is fast feedback for repairs: only directly mapped tests and
-        # changed test files, plus previously failing node IDs. The full gate
-        # (always evaluated next) covers structural escalation.
+        # changed test files, plus previously failing node IDs. The adaptive
+        # affected gate (always evaluated next) covers structural escalation.
         paths = sorted(selections)
     elif scope:
         paths = affected.selected_pytest_paths(scope, selections)

@@ -168,9 +168,9 @@ Git invariants:
   abort if markers remain; preserve branch for manual resolution. The batch scheduler reuses
   the same attempt (`FactoryLoop.resolve_in_progress_conflict`) whenever merging
   `origin/<base>` into the epic branch conflicts.
-- **Protected paths/denylist** live in one file on main (`scripts/factory_policy.py`):
-  `backend/scripts/{verify,affected_tests,check_docs,factory_*,codegraph_warmup,export_factory_kit}.py`,
-  `.github/**`, `.opencode/**`, `opencode.json`. The loop refuses protected changes locally
+- **Protected paths/denylist** live in one file on main (`scripts/factory/policy.py`):
+  `backend/scripts/{verify,affected_tests,check_docs,factory_result_check,codegraph_warmup,export_factory_kit}.py`,
+  `backend/scripts/factory/**`, `.github/**`, `.opencode/**`, `opencode.json`. The loop refuses protected changes locally
   and the `publish` job rejects any bundle whose diff to base touches the denylist; merge
   denylist changes to base via human review before running the factory again.
 - **Restart** deletes only the factory branch and starts from base; batch child branches are
@@ -349,7 +349,7 @@ Gate outputs: bounded digest (failed check label, command, cwd, exit code, actio
 human summary for PR, per-check logs. Gate sequencing: fresh → result check + affected;
 repair → result check + delta then affected; resume → result check + affected; batch final →
 full once. Protected paths: `verify.py`, `affected_tests.py`, docs check, result check,
-`factory_loop.py` (plus batch/guard/profile if desired).
+`factory/loop.py` (plus batch/guard/profile if desired).
 
 Local commands: `affected_tests.py --run` (working tree) | `--base origin/main` (committed) |
 `--files ...`; gate `--mode affected --base origin/main`; full only via gate.
@@ -553,7 +553,13 @@ flowchart TD
 
 ### 2.8 Workflow, auth, secrets
 
-**Workflow**: triggers `issues: labeled` + `workflow_dispatch` (`issue_number`, `restart`);
+**Workflow**: a single issue is a batch of one and takes the same `guard` → `plan`
+(one ticket) → reusable `child` (`agent` then `publish`) path; a single issue still opens
+one PR from `factory/issue-N`. Only batch specs continue to `finalize` /
+`finalize_publish`. Shared setup lives in `.github/actions/factory-setup/action.yml`;
+model, timeouts and limits live in `scripts/factory/config.json`; prompts in
+`scripts/factory/prompts/*.md`; code in `scripts/factory/`. Triggers `issues: labeled` +
+`workflow_dispatch` (`issue_number`, `restart`);
 permissions are scoped per job: `guard`/`plan` write issues, the `agent` job has only
 `contents: read`, `issues: read`, `id-token: write`, and every publish step has
 `contents: write`, `issues: write`, `pull-requests: write`, `actions: read`; concurrency
@@ -562,10 +568,10 @@ Single mode: `agent` job checks out default branch (fetch-depth 0,
 `persist-credentials: false`), installs deps (same as CI, cached), prepares branch locally
 (resume or create; pre-merge origin/base locally, no push) + issue context
 (issue.md, issue-body.md, issue-spec.md with filtered comments) → git identity → build
-CodeGraph index → verify MCP → OpenCode sign-in → `factory_loop.py --no-push` (writes
+CodeGraph index → verify MCP → OpenCode sign-in → `factory/loop.py --no-push` (writes
 result.json and local commits) → package artifact (always: result fallback, bundle of
 `origin/<base>..HEAD`) → upload artifact (always). Then `publish` job on a fresh runner:
-checkout main → download artifact → App token (if configured) → `factory_publish.py` from
+checkout main → download artifact → App token (if configured) → `factory/publish.py` from
 main, which verifies the untrusted artifact, rebuilds the issue from GitHub, re-runs the
 plan/acceptance check with main scripts, merges base if needed, pushes, and opens the PR /
 posts needs-info / marks failure according to `status`. Batch mode: `plan` (`--plan`,
@@ -574,7 +580,7 @@ tickets + map), `child` matrix (`max-parallel: 1`, reusable `factory-child.yml`:
 artifact; then `publish` from main verifies, integrates `Factory-Issue: #N` into the epic,
 pushes, and comments/labels or pauses the parent), `finalize` read-only job runs the final
 full gate (`--finish-gate`), and `finalize_publish` from main opens the single PR (or
-reports failure) via `factory_publish.py --kind epic`. Skeleton: Appendix F.
+reports failure) via `factory/publish.py --kind epic`. Skeleton: Appendix F.
 
 Token scoping: `GH_TOKEN` only on steps calling `gh`; `FACTORY_GIT_TOKEN` only on steps doing
 remote git; `OPENCODE_API_KEY` only on loop/batch steps (from a masked sign-in step output,
@@ -699,7 +705,7 @@ Each phase: implement deliverables, run targeted checks, update docs/changelog a
 | **0 Discovery** | Fill §2 config values (commands, lanes, FULL triggers, invariants, services, docs/migrations, protected paths, guard paths, runtime, CodeGraph versions, warmup candidates); human prereqs list; choose proof issue | Every placeholder resolved or marked N/A; full gate green on base before factory work |
 | **1 Shared gate** | `verify.py` modes/component/flags/outputs; `TESTING.md` policy; CI calls same gate; service/DB env parity; advisory job separate; container smoke conditional | Full gate matches CI; affected selects sane subset; forced failure writes digest/summary/failed nodes; docs check passes |
 | **2 Adaptive mapper** | `affected_tests.py` direct/invariant/FULL/scoped rules, targeted allowlist, diagnostics; meta-test all test dirs; frontend/docs/migrations rules; CodeGraph union hook; local CLI | Mapping matrix + meta-test pass; escalation/targeted/wiring cases correct; frontend non-src/full behavior tested; timing recorded |
-| **3 Single loop + agent** | `factory_loop.py` fresh run, issue context, agent invocation (`--standalone`, JSONL live stream, summary/errors/session), auto-commit, push, result/affected gate, failure summary; agent profile permissions/rules/test discipline; explicit allowlist agent env (main + warmup); `persist-credentials: false` + non-persistent git auth; workflow guard (role/mode/branch/PR/blockers, `GH_REPO`), deps, git identity, agent auth (OIDC or secret), simple PR with `github.token`; labels + concurrency | Proof issue happy path opens PR; agent cannot push/gh/ask; guard skips open PR/blocked/non-writer; no commits/failing gate produces digest + failure comment; agent env has no GitHub/App tokens; checkout persists no credentials |
+| **3 Single loop + agent** | `factory/loop.py` fresh run, issue context, agent invocation (`--standalone`, JSONL live stream, summary/errors/session), auto-commit, push, result/affected gate, failure summary; agent profile permissions/rules/test discipline; explicit allowlist agent env (main + warmup); `persist-credentials: false` + non-persistent git auth; workflow guard (role/mode/branch/PR/blockers, `GH_REPO`), deps, git identity, agent auth (OIDC or secret), simple PR with `github.token`; labels + concurrency | Proof issue happy path opens PR; agent cannot push/gh/ask; guard skips open PR/blocked/non-writer; no commits/failing gate produces digest + failure comment; agent env has no GitHub/App tokens; checkout persists no credentials |
 | **4 Durability** | Resume existing branch; commits-ahead gate-first; needs-info detect/comment/label/resume (`continue`); conflict merge/prompt/marker check/rollback; pre-push sync; restart deletes branch; closed-PR skip; branch-aware failure comment | Simulated failure + retry preserves commits; needs-info pauses/resumes with comments; base advance mid-run pushes without rejection; conflict resolves or aborts safely |
 | **5 Repair + result** | Repair loop ≤2, delta+affected, digest handoff, no-progress stop; `factory_result_check.py` plan/acceptance/checked-spec; protected paths before/after attempts; loop unit tests (sequence, spin, resume, acceptance-only change, pre-push sync) | Broken change fixed within budget; exhausted/no-progress fails cleanly; acceptance/plan failures caught before tests; protected modification fails before gate |
 | **6 CodeGraph** | Pinned CLI + language servers; index build; MCP config direct tools; preflight; warmup + session reuse; sync each attempt; guard plugin; context preload; affected union + tests; profile/prompt exact names | Preflight fails fast on bad config/index/tools; warmup proves real tool call + session; guard blocks raw code reads, allows docs/config/writes/merge; affected union add-only; proof run shows real CodeGraph calls |
@@ -998,7 +1004,7 @@ jobs:
       - checkout default branch; set up python
       - create GitHub App token if var configured
       - download agent artifact (continue-on-error)
-      - run backend/scripts/factory_publish.py --kind issue (GH_TOKEN app||github,
+      - run backend/scripts/factory/publish.py --kind issue (GH_TOKEN app||github,
         FACTORY_GIT_TOKEN write): verifies untrusted bundle, validates denylist/ancestor,
         rebuilds issue from GitHub, re-runs main factory_result_check, merges base if needed,
         pushes, and opens PR / posts questions / marks failure by status
@@ -1007,7 +1013,7 @@ jobs:
     if: mode == 'batch'
     permissions: { contents: read, issues: write }
     steps:
-      - checkout default branch; fetch origin/<branch>; run factory_batch.py --plan
+      - checkout default branch; fetch origin/<branch>; run factory/batch.py --plan
   child:                             # matrix of factory-child.yml (max-parallel: 1)
     needs: [guard, plan]
     uses: ./.github/workflows/factory-child.yml
@@ -1018,14 +1024,14 @@ jobs:
     env: { services: same as CI }
     steps:
       - checkout default branch; prepare epic branch locally; install deps/toolchain
-      - run factory_batch.py --finish-gate (writes result.json + verification/failure)
+      - run factory/batch.py --finish-gate (writes result.json + verification/failure)
       - upload /tmp/factory artifact (always)
   finalize_publish:                  # fresh runner, main scripts only
     needs: [guard, plan, child, finalize]
     permissions: { contents: write, issues: write, pull-requests: write, actions: read }
     steps:
       - checkout default branch; set up python; App token; download epic artifact
-      - run factory_publish.py --kind epic: verifies denylist/remote epic, merges base if
+      - run factory/publish.py --kind epic: verifies denylist/remote epic, merges base if
         needed, pushes, opens the single PR (or comments failure)
 
 # factory-child.yml (reusable workflow_call: spec_issue, issue_number, base_ref, epic_branch)
@@ -1034,17 +1040,17 @@ jobs:
     permissions: { contents: read, issues: read, id-token: write }
     steps:
       - checkout default branch; set up python; prepare epic branch locally (no push)
-      - decide env GH_TOKEN: factory_batch.py --decide-child N (outputs run)
+      - decide env GH_TOKEN: factory/batch.py --decide-child N (outputs run)
       - setup uv/node/deps/CLIs/CodeGraph/warmup/sign-in   # all if: steps.decide.outputs.run == 'true'
       - run factory child env GH_TOKEN (read) + FACTORY_GIT_TOKEN (read) + OPENCODE_API_KEY:
-        factory_batch.py --child-agent N (writes child result.json + local commits, no push)
+        factory/batch.py --child-agent N (writes child result.json + local commits, no push)
       - package child artifact (result fallback + child bundle) and upload (always if run)
   publish:                           # fresh runner, main scripts only, write token
     needs: agent
     permissions: { contents: write, issues: write, pull-requests: write, actions: read }
     steps:
       - checkout default branch; set up python; download child artifact
-      - run factory_publish.py --kind child: verifies bundle/denylist, re-runs result
+      - run factory/publish.py --kind child: verifies bundle/denylist, re-runs result
         check, integrates child into epic with Factory-Issue: #N trailer, pushes, deletes
         child branch, comments; or posts needs-info/failure and pauses the parent
 ```
@@ -1080,10 +1086,11 @@ check is PR CI (note the `test.yml` `paths` filters).
 | Labels | `factory`, `needs-info`, `factory-failed` | Single trigger |
 | Branches | `factory/issue-N`, `factory/epic-N`, `factory/epic-N-issue-M` | Durable state |
 | Agent profile/model | repo-specific | Passed to CLI |
-| Protected paths/denylist | `backend/scripts/factory_policy.py` | Single file on main; publish rejects diffs touching it |
-| `factory_loop` CLI | `--issue-number`, `--base-ref`, `--branch`, `--factory-dir`, `--repo-root`, `--max-repairs`, `--resume-needs-info`, `--no-push`, `--initial-timeout`, `--repair-timeout` | Single runs |
-| `factory_batch` CLI | `--spec-issue`, `--base-ref`, `--epic-branch`, `--repo-root`, `--factory-dir`, `--max-repairs`, `--max-minutes`, `--initial-timeout`, `--repair-timeout`; modes `--plan`, `--decide-child N`, `--child N`, `--child-agent N`, `--finish`, `--finish-gate` (default: full sequential loop) | Batch runs |
-| `factory_publish` CLI | `--kind issue|child|epic`, `--issue-number`, `--spec-issue`, `--base-ref`, `--branch`, `--epic-branch`, `--artifact-dir`, `--repo-root`, `--run-url` | Trusted publish job only |
+| Protected paths/denylist | `backend/scripts/factory/policy.py` | Single file on main; publish rejects diffs touching it |
+| Model / timeouts / limits | `backend/scripts/factory/config.json` (loaded by `config.py`) | Single config file for agent/model, initial/repair/gate timeouts, max repairs, batch cap and job timeout metadata |
+| `factory/loop.py` CLI | `python -m scripts.factory.loop --issue-number`, `--base-ref`, `--branch`, `--factory-dir`, `--repo-root`, `--max-repairs`, `--resume-needs-info`, `--no-push`, `--initial-timeout`, `--repair-timeout` | Single runs |
+| `factory/batch.py` CLI | `python -m scripts.factory.batch --spec-issue`, `--base-ref`, `--epic-branch`, `--repo-root`, `--factory-dir`; modes `--plan`, `--plan-single`, `--decide-child N`, `--child-agent N`, `--finish-gate` (plus legacy `--child`, `--finish`) | Plan/batch runs |
+| `factory/publish.py` CLI | `--kind issue|child|epic`, `--issue-number`, `--spec-issue`, `--base-ref`, `--branch`, `--epic-branch`, `--artifact-dir`, `--repo-root`, `--run-url` | Trusted publish job only |
 | `verify.py` flags | `--mode`, `--base`, `--from`, `--to`, `--component`, `--coverage`, `--failed-nodes(-out)`, `--digest-out`, `--summary-out`, `--log-dir` | Shared gate |
 | `affected_tests.py` flags | `--run`, `--base`, `--files` | Local/agent selection |
 

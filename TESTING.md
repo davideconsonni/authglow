@@ -135,7 +135,7 @@ assertions to make the gate pass.
 `.github/workflows/test.yml` calls the same `verify.py` modes
 (`--component backend/frontend`), with a Postgres service and Alembic
 migrations applied. `.github/workflows/factory.yml` provides the same
-Postgres service and runs `factory_loop.py`, which:
+Postgres service and runs `factory/loop.py`, which:
 
 1. installs the pinned CodeGraph CLI plus TypeScript/basedpyright language
    servers (`typescript@6.0.3`, `typescript-language-server@6.1.0`,
@@ -188,7 +188,7 @@ discard the branch and start from `main`; use a human merge to resolve
 
 Before the loop or batch step starts, the workflow pre-merges
 `origin/<base>` into a resumed branch that is behind, so the run executes the
-orchestrator scripts (`factory_loop.py`, `factory_batch.py`, `verify.py`, …)
+orchestrator scripts (`factory/loop.py`, `factory/batch.py`, `verify.py`, …)
 from the latest base instead of the stale copy in an old branch. If the
 pre-merge conflicts it is aborted and the normal conflict path takes over.
 
@@ -199,6 +199,12 @@ backoff), re-checking for an open PR after each failure. Transient GitHub API
 or GraphQL errors therefore do not fail an otherwise green run; if every
 attempt still fails, re-applying `factory` resumes gate-first and reopens the
 PR without another agent call.
+
+Single issues follow the same `plan` → reusable `child` (`agent` + `publish`)
+path as a batch of one; a single issue still opens one PR from `factory/issue-N`.
+Shared dependency/CLI setup is in `.github/actions/factory-setup`; model,
+timeouts and limits are in `backend/scripts/factory/config.json`; prompts are in
+`backend/scripts/factory/prompts/*.md`; the code lives in `backend/scripts/factory/`.
 
 ### Batch mode (issue with sub-issues)
 
@@ -212,7 +218,7 @@ implemented directly).
   blocker-respecting order (`blocked_by`). A child is done when its issue is
   closed or its integration commit (trailer `Factory-Issue: #<child>`) is on
   the epic branch.
-- Each child reuses the normal factory loop (`factory_loop.py`) with the epic
+- Each child reuses the normal factory loop (`factory/loop.py`) with the epic
   branch as base: agent, delta/affected gate, repair rounds, `needs-info`,
   conflict resolution. Its green commits are integrated into the epic branch
   automatically (no PR per child); the next child starts on top of them, so
@@ -268,7 +274,7 @@ the secret if it is ever exposed.
 
 The orchestrator and the agent run with separate environments:
 
-- `factory_loop.py` spawns OpenCode (main attempts and CodeGraph warmup) with an explicit
+- `factory/loop.py` spawns OpenCode (main attempts and CodeGraph warmup) with an explicit
   allowlist (`build_agent_env`): basic OS/PATH/TMP/XDG variables, `OPENCODE_API_KEY`, and
   names listed in `FACTORY_AGENT_ENV_ALLOWLIST` (for example
   `AUTHGLOW_TEST_DATABASE_URL`). GitHub/App/OIDC tokens, `FACTORY_GIT_TOKEN` and
@@ -291,11 +297,11 @@ user separation.
 
 ### Protected gate scripts
 
-The denylist lives in one file (`backend/scripts/factory_policy.py`). The factory
+The denylist lives in one file (`backend/scripts/factory/policy.py`). The factory
 refuses to run the gate on, and the publish job refuses to push, a branch that modifies:
 
-- `backend/scripts/verify.py`, `affected_tests.py`, `check_docs.py`, `factory_*.py`,
-  `codegraph_warmup.py`, `export_factory_kit.py`
+- `backend/scripts/verify.py`, `affected_tests.py`, `check_docs.py`,
+  `factory_result_check.py`, `factory/**`, `codegraph_warmup.py`, `export_factory_kit.py`
 - `.github/**`, `.opencode/**`, `opencode.json`
 
 Changes to the gate or factory itself go through normal human review on `main` first.

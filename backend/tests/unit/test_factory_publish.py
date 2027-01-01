@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import factory_publish
+from scripts.factory import publish as factory_publish
 
 
 def _git(repo: Path, *args: str) -> str:
