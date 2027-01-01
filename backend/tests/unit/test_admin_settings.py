@@ -90,3 +90,14 @@ class TestAdminSettingsEndpointStructure:
         source = config_path.read_text()
         count = source.count("frontend_base_url")
         assert count == 1, f"frontend_base_url appears {count} times in config.py source"
+
+    def test_dcr_settings_exposed_in_admin_metadata(self, test_settings):
+        from authglow.api.admin_settings import _get_settings_fields
+
+        fields = {f["key"]: f for f in _get_settings_fields(test_settings)}
+        assert "dcr_enabled" in fields
+        assert fields["dcr_enabled"]["category"] == "oauth2"
+        assert fields["dcr_enabled"]["editable"] is True
+        assert fields["dcr_enabled"]["type"] == "boolean"
+        assert "dcr_max_request_bytes" in fields
+        assert fields["dcr_max_request_bytes"]["type"] == "number"

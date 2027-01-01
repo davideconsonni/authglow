@@ -42,6 +42,7 @@ from authglow.core.config import get_settings
 from authglow.core.rate_limit import limiter
 from authglow.middleware.csrf import CSRFMiddleware
 from authglow.middleware.https_enforcement import HttpsEnforcementMiddleware
+from authglow.middleware.issuer_prefix import IssuerPrefixMiddleware
 from authglow.middleware.proxy_headers import ProxyHeadersMiddleware
 from authglow.middleware.request_body_size import MaxBodySizeMiddleware
 from authglow.middleware.request_id import RequestIDMiddleware
@@ -301,6 +302,9 @@ app.add_middleware(
 # ID. The response header is appended to ``http.response.start``
 # on the way out, after the downstream stack has run.
 app.add_middleware(RequestIDMiddleware)
+# Outermost path-prefix normalizer for path-bearing issuers behind a
+# reverse proxy that forwards the external prefix unchanged.
+app.add_middleware(IssuerPrefixMiddleware)
 
 # Router prefixes and OpenAPI tags live on the router itself (see
 # ``authglow/api/*.py``), so ``include_router`` only mounts them.
