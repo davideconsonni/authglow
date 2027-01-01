@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import factory_loop
+from scripts.factory import loop as factory_loop
 
 
 def _loop(tmp_path: Path, max_repairs: int = 2) -> factory_loop.FactoryLoop:

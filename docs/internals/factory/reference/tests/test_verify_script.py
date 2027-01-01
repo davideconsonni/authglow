@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from scripts import factory_loop, verify
+from scripts import verify
+from scripts.factory import loop as factory_loop
 
 
 def _names(checks: list[verify.Check]) -> list[str]:

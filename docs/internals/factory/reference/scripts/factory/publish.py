@@ -23,11 +23,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional, Sequence
 
-try:
-    from scripts import factory_loop, factory_policy
-except ImportError:
-    import factory_loop  # type: ignore[no-redef]
-    import factory_policy  # type: ignore[no-redef]
+from scripts.factory import git, github, policy
+from scripts.factory.errors import PublishError
+from scripts.factory.git import bundle_refs, validate_bundle  # noqa: F401
 
 ALLOWED_STATUSES = ("green", "needs-info", "failed", "wip")
 TRUSTED_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
@@ -45,10 +43,6 @@ MAX_RESULT_JSON = 65536
 MAX_ISSUE_TEXT = 60000
 
 
-class PublishError(RuntimeError):
-    """Trust-boundary or git violation that must block publishing."""
-
-
 def neutralize_closing_words(text: str) -> str:
     """Make agent-written Closes/Fixes/Resolves lines non-closing for GitHub."""
     return CLOSING_RE.sub(r"\1\2(issue \3)", text)
@@ -60,12 +54,7 @@ def bounded(text: str, limit: int) -> str:
 
 
 def _comment_allowed(comment: dict[str, Any]) -> bool:
-    association = str(comment.get("authorAssociation") or "").upper()
-    if association in TRUSTED_ASSOCIATIONS:
-        return True
-    author = comment.get("author") or {}
-    login = author.get("login") if isinstance(author, dict) else None
-    return login == "github-actions"
+    return github.comment_allowed(comment)
 
 
 def _git(
@@ -74,16 +63,7 @@ def _git(
     check: bool = False,
     use_auth: bool = True,
 ) -> subprocess.CompletedProcess[str]:
-    env = factory_loop.git_auth_env() if use_auth else factory_loop.build_command_env()
-    result = subprocess.run(
-        ["git", *args],
-        cwd=repo_root,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        env=env,
-    )
+    result = git.git_cmd(repo_root, *args, auth=use_auth)
     if check and result.returncode != 0:
         raise PublishError(
             f"git {' '.join(args)} failed:\n{result.stdout}{result.stderr}"
@@ -106,84 +86,6 @@ def read_result(artifact_dir: Path) -> tuple[str, str]:
         return "failed", f"unknown status: {status}"
     message = str(data.get("message") or "")[:2000]
     return status, message
-
-
-def bundle_refs(repo_root: Path, bundle_path: Path) -> list[str]:
-    result = _git(repo_root, "bundle", "list-heads", str(bundle_path), use_auth=False)
-    if result.returncode != 0:
-        raise PublishError(f"Invalid git bundle: {result.stderr.strip()}")
-    refs: list[str] = []
-    for line in result.stdout.splitlines():
-        parts = line.split()
-        if len(parts) == 2:
-            refs.append(parts[1])
-    return refs
-
-
-def validate_bundle(
-    repo_root: Path,
-    bundle_path: Path,
-    *,
-    expected_branch: str,
-    deny_base_ref: str,
-    remote_ref: Optional[str] = None,
-) -> str:
-    """Verify the bundle and return the incoming commit SHA.
-
-    Rejects unexpected refs, non-descending updates and denylisted diffs.
-    """
-    if not bundle_path.is_file():
-        raise PublishError("branch bundle missing from artifact")
-    expected_ref = f"refs/heads/{expected_branch}"
-    refs = bundle_refs(repo_root, bundle_path)
-    if refs != [expected_ref]:
-        raise PublishError(
-            f"Unexpected bundle refs: expected only {expected_ref}, got {refs}"
-        )
-    verify = _git(repo_root, "bundle", "verify", str(bundle_path), use_auth=False)
-    if verify.returncode != 0:
-        raise PublishError(f"git bundle verify failed: {verify.stderr.strip()}")
-    fetch_ref = f"refs/factory/incoming/{expected_branch.replace('/', '-')}"
-    fetch = _git(
-        repo_root,
-        "fetch",
-        "--no-tags",
-        "--force",
-        str(bundle_path),
-        f"{expected_ref}:{fetch_ref}",
-    )
-    if fetch.returncode != 0:
-        raise PublishError(f"Could not fetch bundle: {fetch.stderr.strip()}")
-    head = _git(repo_root, "rev-parse", fetch_ref, check=True).stdout.strip()
-    if remote_ref:
-        ancestor = _git(
-            repo_root, "merge-base", "--is-ancestor", remote_ref, head, use_auth=False
-        )
-        if ancestor.returncode != 0:
-            raise PublishError(
-                f"Remote branch {remote_ref} is not an ancestor of the incoming commit"
-            )
-    base = _git(repo_root, "rev-parse", deny_base_ref, check=True).stdout.strip()
-    merge_base = _git(repo_root, "merge-base", base, head, use_auth=False)
-    if merge_base.returncode != 0:
-        raise PublishError("Incoming commit has no merge base with the base branch")
-    diff = _git(
-        repo_root,
-        "diff",
-        "--name-only",
-        merge_base.stdout.strip(),
-        head,
-        use_auth=False,
-    )
-    if diff.returncode != 0:
-        raise PublishError(f"Could not diff incoming commit: {diff.stderr.strip()}")
-    changed = [line.strip() for line in diff.stdout.splitlines() if line.strip()]
-    denied = factory_policy.denied_paths(changed)
-    if denied:
-        raise PublishError(
-            "Incoming branch touches denylisted paths: " + ", ".join(denied)
-        )
-    return head
 
 
 @dataclass(frozen=True)
@@ -281,10 +183,8 @@ class Publisher:
 
     def _closes_lines(self) -> list[str]:
         if self.ctx.kind == "epic":
-            try:
-                from scripts import factory_batch
-            except ImportError:
-                import factory_batch  # type: ignore[no-redef]
+            from scripts.factory import batch as factory_batch
+
             graph = factory_batch.fetch_graph(
                 self.ctx.issue_number, factory_batch.GitHub(self.repo_root)
             )
@@ -383,7 +283,7 @@ class Publisher:
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-                env=factory_loop.build_command_env(),
+                env=git.build_command_env(),
             )
             checked_spec = spec_path.read_text(encoding="utf-8", errors="replace")
         if result.returncode != 0:
@@ -637,7 +537,7 @@ class Publisher:
         diff = self._git(
             "diff", "--name-only", merge_base.stdout.strip(), head
         )
-        denied = factory_policy.denied_paths(
+        denied = policy.denied_paths(
             [line.strip() for line in diff.stdout.splitlines() if line.strip()]
         )
         if denied:

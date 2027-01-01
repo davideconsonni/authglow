@@ -1,5 +1,9 @@
 name: Factory
 
+# A single issue is a batch of one: guard -> plan (one ticket) -> child matrix
+# (agent read-only + publish from main) -> PR. Batch specs continue through a
+# read-only final full gate and a trusted final publish job.
+
 on:
   issues:
     types: [labeled]
@@ -132,304 +136,10 @@ jobs:
           echo "mode=${mode}" >> "$GITHUB_OUTPUT"
           echo "branch=${BRANCH}" >> "$GITHUB_OUTPUT"
 
-  agent:
-    name: Run factory agent (read-only)
-    needs: guard
-    if: needs.guard.outputs.skip != 'true' && needs.guard.outputs.mode == 'single'
-    runs-on: ubuntu-latest
-    timeout-minutes: 340
-    permissions:
-      contents: read
-      issues: read
-      id-token: write
-    env:
-      ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
-      BASE_REF: ${{ github.event.repository.default_branch }}
-      BRANCH: ${{ needs.guard.outputs.branch }}
-      BRANCH_EXISTS: ${{ needs.guard.outputs.branch_exists }}
-      NEEDS_INFO_RESUME: ${{ needs.guard.outputs.needs_info_resume }}
-      MAX_REPAIR_ATTEMPTS: "2"
-      FACTORY_INITIAL_TIMEOUT_SECONDS: "2700"
-      FACTORY_REPAIR_TIMEOUT_SECONDS: "1200"
-      FACTORY_BATCH_MAX_MINUTES: "300"
-      FACTORY_CODEGRAPH_WARMUP: "1"
-      VERIFY_CODEGRAPH_AFFECTED: "1"
-      AUTHGLOW_TEST_DATABASE_URL: postgresql://postgres@localhost:5432/authglow_test
-      FACTORY_AGENT_ENV_ALLOWLIST: AUTHGLOW_TEST_DATABASE_URL
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_HOST_AUTH_METHOD: trust
-          POSTGRES_DB: authglow_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - name: Checkout default branch
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.repository.default_branch }}
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-
-      - name: Set up uv
-        uses: astral-sh/setup-uv@v5
-        with:
-          enable-cache: true
-          cache-dependency-glob: backend/requirements.txt
-
-      - name: Install backend dependencies
-        working-directory: backend
-        run: uv pip install --system -r requirements.txt
-
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: frontend/.nvmrc
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install frontend dependencies
-        working-directory: frontend
-        run: |
-          npm ci
-          cp .env.example .env
-
-      - name: Install OpenCode CLI
-        run: npm install --global @opencode/cli@2.6.7
-
-      - name: Install CodeGraph CLI
-        run: npm install --global @colbymchenry/codegraph@1.6.2
-
-      - name: Install language servers (TypeScript, basedpyright)
-        shell: bash
-        run: |
-          set -euo pipefail
-          npm install --global typescript@6.0.3 typescript-language-server@6.1.0
-          export UV_TOOL_BIN_DIR="$HOME/.local/bin"
-          export UV_TOOL_DIR="$HOME/.local/share/uv/tools"
-          mkdir -p "$UV_TOOL_BIN_DIR"
-          uv tool install basedpyright==1.40.3
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          export PATH="$HOME/.local/bin:$PATH"
-          tsc --version
-          typescript-language-server --version
-          basedpyright --version
-
-      - name: Prepare branch and issue context
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          FACTORY_GIT_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          export GIT_TERMINAL_PROMPT=0
-          export GIT_CONFIG_COUNT=1
-          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
-          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$FACTORY_GIT_TOKEN" | base64 -w0)"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
-          if [ "${BRANCH_EXISTS}" = "true" ]; then
-            git fetch origin "+refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}"
-            git checkout -B "${BRANCH}" "origin/${BRANCH}"
-            echo "Resuming existing branch ${BRANCH}."
-          else
-            git checkout -b "${BRANCH}" "origin/${BASE_REF}"
-            echo "Created fresh branch ${BRANCH} from origin/${BASE_REF}."
-          fi
-          # Pre-merge the latest base locally before any factory script runs; the
-          # publish job pushes the result after trust-boundary validation.
-          if [ "${BRANCH_EXISTS}" = "true" ] \
-            && ! git merge-base --is-ancestor "origin/${BASE_REF}" HEAD; then
-            if git merge --no-edit -m "chore(factory): sync ${BASE_REF} into ${BRANCH}" "origin/${BASE_REF}"; then
-              echo "Merged origin/${BASE_REF} into ${BRANCH} locally."
-            else
-              git merge --abort || true
-              echo "Pre-merge with origin/${BASE_REF} conflicted; the factory loop will resolve it."
-            fi
-          fi
-          mkdir -p /tmp/factory
-          gh issue view "$ISSUE_NUMBER" --json number,title,body,labels,comments \
-            --jq '"# Issue #\(.number): \(.title)\n\n\(.body // "")\n\n## Labels\n" + ([.labels[].name] | join(", ")) + "\n\n## Comments\n" + ([.comments[] | select(.authorAssociation == "OWNER" or .authorAssociation == "MEMBER" or .authorAssociation == "COLLABORATOR" or .author.login == "github-actions") | "- " + (.body // "")] | join("\n"))' \
-            > /tmp/factory/issue.md
-          gh issue view "$ISSUE_NUMBER" --json body --jq '.body // ""' > /tmp/factory/issue-body.md
-          {
-            gh issue view "$ISSUE_NUMBER" --json number,title,body \
-              --jq '"## Issue\n**#\(.number) - \(.title)**\n\n\(.body // "")"'
-            comments=$(gh issue view "$ISSUE_NUMBER" --json comments \
-              --jq '[.comments[] | select((.authorAssociation == "OWNER" or .authorAssociation == "MEMBER" or .authorAssociation == "COLLABORATOR" or .author.login == "github-actions") and .author.login != "github-actions") | "- " + (.body // "")] | join("\n")')
-            if [ -n "$comments" ]; then
-              printf '\n\n### Issue comments\n\n%s\n' "$comments"
-            fi
-          } > /tmp/factory/issue-spec.md
-          wc -c /tmp/factory/issue.md /tmp/factory/issue-spec.md
-
-      - name: Build CodeGraph index
-        shell: bash
-        run: |
-          set -euo pipefail
-          codegraph --version
-          codegraph init -y
-          codegraph status
-
-      - name: Verify CodeGraph MCP
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 .github/scripts/check_codegraph_mcp.py
-
-      - name: Sign in to OpenCode
-        id: opencode_auth
-        env:
-          AUDIENCE: https://opencode.ai/console
-        run: |
-          oidc=$(curl -sSf --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -r .value)
-          token=$(curl -sSf https://opencode.ai/console/auth/oauth/token \
-            -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
-            -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
-            -d client_id=sk_0bbfbd32-321c-40d8-ad0d-1fa1238f54ae \
-            -d subject_token="$oidc" | jq -r .access_token)
-          echo "::add-mask::$token"
-          echo "token=$token" >> "$GITHUB_OUTPUT"
-
-      - name: Run factory loop
-        id: factory_loop
-        timeout-minutes: 300
-        shell: bash
-        env:
-          FACTORY_GIT_TOKEN: ${{ github.token }}
-          OPENCODE_API_KEY: ${{ steps.opencode_auth.outputs.token }}
-        run: |
-          set -euo pipefail
-          if [ "${NEEDS_INFO_RESUME}" = "true" ]; then
-            python3 backend/scripts/factory_loop.py \
-              --issue-number "$ISSUE_NUMBER" \
-              --base-ref "$BASE_REF" \
-              --branch "$BRANCH" \
-              --factory-dir /tmp/factory \
-              --max-repairs "${MAX_REPAIR_ATTEMPTS}" \
-              --no-push \
-              --resume-needs-info
-          else
-            python3 backend/scripts/factory_loop.py \
-              --issue-number "$ISSUE_NUMBER" \
-              --base-ref "$BASE_REF" \
-              --branch "$BRANCH" \
-              --factory-dir /tmp/factory \
-              --max-repairs "${MAX_REPAIR_ATTEMPTS}" \
-              --no-push
-          fi
-
-      - name: Package agent artifact
-        if: always()
-        shell: bash
-        run: |
-          set -uo pipefail
-          mkdir -p /tmp/factory
-          if [ ! -f /tmp/factory/result.json ]; then
-            printf '{"status":"failed","message":"agent job ended before writing result.json"}\n' > /tmp/factory/result.json
-          fi
-          if git rev-parse --verify --quiet "refs/heads/${BRANCH}" >/dev/null 2>&1 \
-            && [ "$(git rev-list --count "origin/${BASE_REF}..${BRANCH}" 2>/dev/null || echo 0)" -gt 0 ]; then
-            git bundle create /tmp/factory/branch.bundle "refs/heads/${BRANCH}" "^origin/${BASE_REF}" || true
-          fi
-
-      - name: Upload factory agent artifact
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: factory-artifact-${{ github.run_id }}
-          path: /tmp/factory
-          if-no-files-found: error
-          retention-days: 7
-
-  publish:
-    name: Publish factory result
-    needs: [guard, agent]
-    if: |
-      always() && !cancelled() &&
-      needs.guard.outputs.skip != 'true' &&
-      needs.guard.outputs.mode == 'single'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: write
-      issues: write
-      pull-requests: write
-      actions: read
-    env:
-      ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
-      BASE_REF: ${{ github.event.repository.default_branch }}
-      BRANCH: ${{ needs.guard.outputs.branch }}
-    steps:
-      - name: Checkout default branch
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.repository.default_branch }}
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-
-      - name: Create factory GitHub App token
-        id: factory_token
-        if: vars.FACTORY_APP_CLIENT_ID != ''
-        uses: actions/create-github-app-token@v3
-        with:
-          client-id: ${{ vars.FACTORY_APP_CLIENT_ID }}
-          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-          permission-contents: read
-          permission-issues: write
-          permission-pull-requests: write
-
-      - name: Download agent artifact
-        uses: actions/download-artifact@v4
-        continue-on-error: true
-        with:
-          name: factory-artifact-${{ github.run_id }}
-          path: /tmp/factory
-
-      - name: Publish result
-        shell: bash
-        env:
-          GH_TOKEN: ${{ steps.factory_token.outputs.token || github.token }}
-          FACTORY_GIT_TOKEN: ${{ github.token }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          python3 backend/scripts/factory_publish.py \
-            --kind issue \
-            --issue-number "$ISSUE_NUMBER" \
-            --base-ref "$BASE_REF" \
-            --branch "$BRANCH" \
-            --artifact-dir /tmp/factory \
-            --repo-root "$GITHUB_WORKSPACE" \
-            --run-url "$RUN_URL"
-
   plan:
-    name: Plan factory batch
+    name: Plan factory work
     needs: guard
-    if: needs.guard.outputs.skip != 'true' && needs.guard.outputs.mode == 'batch'
+    if: needs.guard.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -442,6 +152,8 @@ jobs:
       ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
       BASE_REF: ${{ github.event.repository.default_branch }}
       BRANCH: ${{ needs.guard.outputs.branch }}
+      MODE: ${{ needs.guard.outputs.mode }}
+      PYTHONPATH: ${{ github.workspace }}/backend
     steps:
       - name: Checkout default branch
         uses: actions/checkout@v4
@@ -455,14 +167,14 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Fetch epic branch
+      - name: Fetch branch
         if: needs.guard.outputs.branch_exists == 'true'
         shell: bash
         run: |
           set -euo pipefail
           git fetch origin "${BRANCH}:refs/remotes/origin/${BRANCH}"
 
-      - name: Compute batch plan
+      - name: Compute plan
         id: plan
         shell: bash
         env:
@@ -474,20 +186,29 @@ jobs:
           export GIT_CONFIG_COUNT=1
           export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
           export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$FACTORY_GIT_TOKEN" | base64 -w0)"
-          python3 backend/scripts/factory_batch.py \
-            --spec-issue "$ISSUE_NUMBER" \
-            --base-ref "$BASE_REF" \
-            --epic-branch "$BRANCH" \
-            --repo-root "$GITHUB_WORKSPACE" \
-            --factory-dir /tmp/factory \
-            --plan
+          if [ "${MODE}" = "single" ]; then
+            python3 -m scripts.factory.batch \
+              --spec-issue "$ISSUE_NUMBER" \
+              --base-ref "$BASE_REF" \
+              --epic-branch "$BRANCH" \
+              --repo-root "$GITHUB_WORKSPACE" \
+              --factory-dir /tmp/factory \
+              --plan-single
+          else
+            python3 -m scripts.factory.batch \
+              --spec-issue "$ISSUE_NUMBER" \
+              --base-ref "$BASE_REF" \
+              --epic-branch "$BRANCH" \
+              --repo-root "$GITHUB_WORKSPACE" \
+              --factory-dir /tmp/factory \
+              --plan
+          fi
 
   child:
     name: factory
     needs: [guard, plan]
     if: |
       needs.guard.outputs.skip != 'true' &&
-      needs.guard.outputs.mode == 'batch' &&
       needs.plan.outputs.blocked != 'true' &&
       needs.plan.outputs.tickets != '' &&
       needs.plan.outputs.tickets != '[]'
@@ -504,10 +225,13 @@ jobs:
         issue: ${{ fromJSON(needs.plan.outputs.tickets) }}
     uses: ./.github/workflows/factory-child.yml
     with:
+      mode: ${{ needs.guard.outputs.mode }}
       spec_issue: ${{ github.event.issue.number || inputs.issue_number }}
       issue_number: ${{ matrix.issue }}
       base_ref: ${{ github.event.repository.default_branch }}
       epic_branch: ${{ needs.guard.outputs.branch }}
+      branch_exists: ${{ needs.guard.outputs.branch_exists }}
+      needs_info_resume: ${{ needs.guard.outputs.needs_info_resume }}
     secrets: inherit
 
   finalize:
@@ -528,8 +252,8 @@ jobs:
       ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
       BASE_REF: ${{ github.event.repository.default_branch }}
       BRANCH: ${{ needs.guard.outputs.branch }}
+      PYTHONPATH: ${{ github.workspace }}/backend
       AUTHGLOW_TEST_DATABASE_URL: postgresql://postgres@localhost:5432/authglow_test
-      FACTORY_INITIAL_TIMEOUT_SECONDS: "1800"
       FACTORY_CODEGRAPH_WARMUP: "1"
       FACTORY_AGENT_ENV_ALLOWLIST: AUTHGLOW_TEST_DATABASE_URL
     services:
@@ -554,52 +278,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-
-      - name: Set up uv
-        uses: astral-sh/setup-uv@v5
-        with:
-          enable-cache: true
-          cache-dependency-glob: backend/requirements.txt
-
-      - name: Install backend dependencies
-        working-directory: backend
-        run: uv pip install --system -r requirements.txt
-
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: frontend/.nvmrc
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install frontend dependencies
-        working-directory: frontend
-        run: |
-          npm ci
-          cp .env.example .env
-
-      - name: Install CodeGraph CLI
-        run: npm install --global @colbymchenry/codegraph@1.6.2
-
-      - name: Install language servers (TypeScript, basedpyright)
-        shell: bash
-        run: |
-          set -euo pipefail
-          npm install --global typescript@6.0.3 typescript-language-server@6.1.0
-          export UV_TOOL_BIN_DIR="$HOME/.local/bin"
-          export UV_TOOL_DIR="$HOME/.local/share/uv/tools"
-          mkdir -p "$UV_TOOL_BIN_DIR"
-          uv tool install basedpyright==1.40.3
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          export PATH="$HOME/.local/bin:$PATH"
-          tsc --version
-          typescript-language-server --version
-          basedpyright --version
-
       - name: Prepare epic branch
         shell: bash
         env:
@@ -613,9 +291,9 @@ jobs:
           export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$FACTORY_GIT_TOKEN" | base64 -w0)"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin "${BASE_REF}"
+          git fetch origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
           if git ls-remote --exit-code --heads origin "${BRANCH}" >/dev/null 2>&1; then
-            git fetch origin "${BRANCH}:refs/remotes/origin/${BRANCH}"
+            git fetch origin "+refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}"
             git checkout -B "${BRANCH}" "origin/${BRANCH}"
           else
             git checkout -b "${BRANCH}" "origin/${BASE_REF}"
@@ -629,13 +307,10 @@ jobs:
             fi
           fi
 
-      - name: Build CodeGraph index
-        shell: bash
-        run: |
-          set -euo pipefail
-          codegraph --version
-          codegraph init -y
-          codegraph status
+      - name: Factory setup
+        uses: ./.github/actions/factory-setup
+        with:
+          install_agent: "false"
 
       - name: Run batch finish gate
         id: finish
@@ -645,7 +320,7 @@ jobs:
           FACTORY_GIT_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          python3 backend/scripts/factory_batch.py \
+          python3 -m scripts.factory.batch \
             --spec-issue "$ISSUE_NUMBER" \
             --base-ref "$BASE_REF" \
             --epic-branch "$BRANCH" \
@@ -682,6 +357,7 @@ jobs:
       ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
       BASE_REF: ${{ github.event.repository.default_branch }}
       BRANCH: ${{ needs.guard.outputs.branch }}
+      PYTHONPATH: ${{ github.workspace }}/backend
     steps:
       - name: Checkout default branch
         uses: actions/checkout@v4
@@ -725,7 +401,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          python3 backend/scripts/factory_publish.py \
+          python3 -m scripts.factory.publish \
             --kind epic \
             --issue-number "$ISSUE_NUMBER" \
             --base-ref "$BASE_REF" \

@@ -29,9 +29,15 @@ def test_reference_kit_has_no_sanitized_literals() -> None:
         text = path.read_text(encoding="utf-8", errors="replace")
         for literal in kit.FORBIDDEN_LITERALS:
             assert literal not in text, f"{path.relative_to(kit.KIT_ROOT)} leaks {literal}"
-    for name in ("factory.yml", "factory-child.yml"):
-        workflow = (kit.KIT_ROOT / "github" / "workflows" / name).read_text(encoding="utf-8")
-        assert "<opencode-cli-client-id>" in workflow
+    # OpenCode sign-in now lives only in the shared child workflow.
+    workflow = (kit.KIT_ROOT / "github" / "workflows" / "factory-child.yml").read_text(
+        encoding="utf-8"
+    )
+    assert "<opencode-cli-client-id>" in workflow
+    main_workflow = (kit.KIT_ROOT / "github" / "workflows" / "factory.yml").read_text(
+        encoding="utf-8"
+    )
+    assert "sk_0bbfbd32" not in main_workflow
 
 
 def test_bundle_readmes_describe_every_reference_file() -> None:

@@ -14,12 +14,31 @@ into your repo and adapt it there.
 
 | Reference file | Copy to (your repo) | What to adapt |
 |---|---|---|
-| `github/workflows/factory.yml` | `.github/workflows/factory.yml` | Working paths (`backend/scripts...`, `frontend/.nvmrc`), package install/cache commands, test service + `AUTHGLOW_TEST_DATABASE_URL`, `FACTORY_AGENT_ENV_ALLOWLIST`, `<opencode-cli-client-id>`, timeouts, protected paths. |
-| `github/workflows/factory-child.yml` | `.github/workflows/factory-child.yml` | Same as above for the per-child reusable workflow (also `concurrency` group naming). |
-| `scripts/factory_loop.py` | e.g. `scripts/factory_loop.py` | `PROTECTED_PATHS`, `AGENT`/`MODEL`, prompt text referencing repo docs/skills, `verify.py` path (`backend/scripts/verify.py`), CodeGraph MCP config expectations. |
-| `scripts/factory_batch.py` | `scripts/factory_batch.py` | `verify.py` path (`backend/scripts/verify.py`), issue wording; branch conventions `factory/issue-N`, `factory/epic-N`, `factory/epic-N-issue-M` can stay. |
-| `scripts/factory_policy.py` | `scripts/factory_policy.py` | The single denylist of files factory branches may not touch; adapt paths/globs to your repo. |
-| `scripts/factory_publish.py` | `scripts/factory_publish.py` | Trusted publish step (bundle verification, denylist, issue rebuild, result check, push/PR/questions/failure); adapt `backend/scripts/factory_result_check.py` path, labels and wording. |
+| `github/workflows/factory.yml` | `.github/workflows/factory.yml` | Working paths (`backend/scripts...`, `frontend/.nvmrc`), test service + `AUTHGLOW_TEST_DATABASE_URL`, `FACTORY_AGENT_ENV_ALLOWLIST`, `<opencode-cli-client-id>`, branch names; single issues run through the same plan/child matrix path as batches. |
+| `github/workflows/factory-child.yml` | `.github/workflows/factory-child.yml` | Same as above for the reusable per-item workflow (`agent` read-only + `publish` from main); input names (`mode`, `epic_branch`, `branch_exists`, `needs_info_resume`). |
+| `github/actions/factory-setup/action.yml` | `.github/actions/factory-setup/action.yml` | Shared composite setup: dependency installs, OpenCode/CodeGraph CLIs, language servers, CodeGraph index. |
+| `scripts/factory/loop.py` | `scripts/factory/loop.py` | State sequence of the factory loop; repo docs/skills in `prompts/*.md`, `verify.py` path, CodeGraph MCP expectations. |
+| `scripts/factory/git.py` | `scripts/factory/git.py` | Git auth env, sanitized envs, protected paths helper, bundle verification and denylist enforcement. |
+| `scripts/factory/agent.py` | `scripts/factory/agent.py` | Agent event parsing, prompt template rendering; prompts in `prompts/*.md`. |
+| `scripts/factory/gate.py` | `scripts/factory/gate.py` | Plan/acceptance result check and adaptive gate invocation. |
+| `scripts/factory/github.py` | `scripts/factory/github.py` | GitHub CLI wrapper, issue graph discovery and trusted issue context (comment filter). |
+| `scripts/factory/batch_plan.py` | `scripts/factory/batch_plan.py` | Pure dependency graph and next-action planning. |
+| `scripts/factory/batch.py` | `scripts/factory/batch.py` | Batch scheduler and single-issue-as-batch-of-one CLI modes. |
+| `scripts/factory/__init__.py` | `scripts/factory/__init__.py` | Package marker. |
+| `scripts/factory/config.py` | `scripts/factory/config.py` | Loads the single JSON configuration file. |
+| `scripts/factory/config.json` | `scripts/factory/config.json` | Single configuration file for model, timeouts, repair/batch limits and job timeout metadata. |
+| `scripts/factory/policy.py` | `scripts/factory/policy.py` | The single denylist of files factory branches may not touch; adapt paths/globs to your repo. |
+| `scripts/factory/publish.py` | `scripts/factory/publish.py` | Trusted publish step (untrusted artifact handling, issue rebuild, result check, push/PR/questions/failure); adapt `backend/scripts/factory_result_check.py` path, labels and wording. |
+| `scripts/factory/prompts/*.md` | `scripts/factory/prompts/` | Prompt templates; adapt repo docs/skills references. |
+| `scripts/factory/prompts/completion.md` | `scripts/factory/prompts/completion.md` | Shared unattended-agent and CodeGraph constraints. |
+| `scripts/factory/prompts/implement.md` | `scripts/factory/prompts/implement.md` | Fresh implementation prompt. |
+| `scripts/factory/prompts/continue.md` | `scripts/factory/prompts/continue.md` | Resume prompt wrapper (needs-info or interrupted WIP). |
+| `scripts/factory/prompts/continue_needs_info.md` | `scripts/factory/prompts/continue_needs_info.md` | Resume after needs-info answers. |
+| `scripts/factory/prompts/continue_wip.md` | `scripts/factory/prompts/continue_wip.md` | Resume interrupted WIP attempt. |
+| `scripts/factory/prompts/continue_both.md` | `scripts/factory/prompts/continue_both.md` | Resume with both needs-info answers and WIP. |
+| `scripts/factory/prompts/conflict.md` | `scripts/factory/prompts/conflict.md` | Merge conflict resolution prompt. |
+| `scripts/factory/prompts/repair.md` | `scripts/factory/prompts/repair.md` | Gate failure repair prompt. |
+| `scripts/factory/errors.py` | `scripts/factory/errors.py` | Domain errors (`LoopError`, `BatchError`, `PublishError`). |
 | `scripts/verify.py` | `scripts/verify.py` | The whole gate: lane commands (`full`/`affected`/`delta`), components, services/env vars, parsers for your test runner, migrations dry-run, docs check. |
 | `scripts/affected_tests.py` | `scripts/affected_tests.py` | Mapping rules (imports/names), FULL triggers, targeted allowlist, CodeGraph union (opt-in via env). |
 | `scripts/factory_result_check.py` | `scripts/factory_result_check.py` | Acceptance/plan validation rules matching your issue template. |
@@ -29,7 +48,7 @@ into your repo and adapt it there.
 | `opencode/opencode.json` | `opencode.json` | CodeGraph MCP command/version and tool names. |
 | `opencode/agents/factory.md` | `.opencode/agents/factory.md` | Skills and docs it references (AuthGlow `.claude/skills/...`, `AGENTS.md`, `TESTING.md`, `docs/agents/...`); agent permissions; repo conventions. |
 | `opencode/plugins/codegraph-guard.ts` | `.opencode/plugins/codegraph-guard.ts` | Code-path prefixes, blocked extensions, exact CodeGraph tool names. |
-| `tests/test_factory_batch.py` | your test suite | Imports (`from scripts import ...`), branch names, prompt text assertions. |
+| `tests/test_factory_batch.py` | your test suite | Imports (`from scripts.factory import ...`), branch names, prompt text assertions. |
 | `tests/test_factory_loop_flow.py` | your test suite | Imports and fixture layout. |
 | `tests/test_factory_credentials.py` | your test suite | `WORKFLOW`/`CHILD_WORKFLOW` paths, env var names (`AUTHGLOW_TEST_DATABASE_URL`), workflow assertions (step names, job names). |
 | `tests/test_factory_publish.py` | your test suite | Bundle/ref/denylist rejection and status dispatch tests for the publish job. |
@@ -48,8 +67,9 @@ into your repo and adapt it there.
 
 1. Fill Phase 0 of the blueprint (commands, lanes, services, protected paths,
    agent profile, CodeGraph candidate paths).
-2. Copy the workflows and scripts, then adapt the rows above; keep `protected paths`
-   consistent between `factory_loop.py` and your agent instructions.
+2. Copy the workflows, composite action and scripts, then adapt the rows above; keep
+   denylist paths consistent between `scripts/factory/policy.py` and your agent
+   instructions. Model, timeouts and limits live in `scripts/factory/config.json`.
 3. Copy the agent profile, plugin and `opencode.json`; rename tool names only if
    your CodeGraph exposes different ones.
 4. Adapt the reference tests to your paths/names and run them; they double as the

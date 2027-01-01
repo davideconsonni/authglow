@@ -14,7 +14,9 @@ from typing import Any
 
 import pytest
 
-from scripts import factory_batch, factory_loop
+from scripts.factory import batch as factory_batch
+from scripts.factory import github as factory_github
+from scripts.factory import loop as factory_loop
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "factory.yml"
@@ -470,121 +472,109 @@ def test_workflow_checkout_does_not_persist_credentials() -> None:
 
 
 def test_workflow_scopes_tokens_to_needed_steps() -> None:
-    loop = _step_block("Run factory loop")
-    assert "GH_TOKEN" not in loop
+    loop = _step_block("Run factory agent", CHILD_WORKFLOW)
     assert "FACTORY_GIT_TOKEN" in loop
     assert "OPENCODE_API_KEY" in loop
 
-    decide = _step_block("Decide if this child is next", CHILD_WORKFLOW)
+    decide = _step_block("Decide if this issue is next", CHILD_WORKFLOW)
     assert "GH_TOKEN" in decide
     assert "FACTORY_GIT_TOKEN" in decide
     assert "OPENCODE_API_KEY" not in decide
 
-    child = _step_block("Run factory child", CHILD_WORKFLOW)
-    assert "GH_TOKEN" in child
-    assert "FACTORY_GIT_TOKEN" in child
-    assert "OPENCODE_API_KEY" in child
-
-    signin = _step_block("Sign in to OpenCode")
+    signin = _step_block("Sign in to OpenCode", CHILD_WORKFLOW)
     assert "GITHUB_ENV" not in signin
     assert "GITHUB_OUTPUT" in signin
     assert "::add-mask::" in signin
 
-    prepare = _step_block("Prepare branch and issue context")
+    prepare = _step_block("Prepare branch", CHILD_WORKFLOW)
     assert "FACTORY_GIT_TOKEN" in prepare
     assert "GIT_CONFIG_VALUE_0" in prepare
 
-    publish = _step_block("Publish result")
+    publish = _step_block("Publish result", CHILD_WORKFLOW)
     assert "GH_TOKEN" in publish
     assert "FACTORY_GIT_TOKEN" in publish
     assert "OPENCODE_API_KEY" not in publish
-    assert "factory_publish.py" in publish
+    assert "scripts.factory.publish" in publish
 
 
 def test_workflow_issue_context_filters_untrusted_comments() -> None:
-    prepare = _step_block("Prepare branch and issue context")
-    body_marker = prepare.index("issue-body.md")
-    md_part = prepare[:body_marker]
-    spec_part = prepare[body_marker:]
-    for part in (md_part, spec_part):
-        assert 'authorAssociation == "OWNER"' in part
-        assert 'authorAssociation == "MEMBER"' in part
-        assert 'authorAssociation == "COLLABORATOR"' in part
-        assert '.author.login == "github-actions"' in part
-    assert '.author.login != "github-actions"' in spec_part
+    assert factory_github.comment_allowed({"authorAssociation": "OWNER"})
+    assert factory_github.comment_allowed({"authorAssociation": "MEMBER"})
+    assert factory_github.comment_allowed({"authorAssociation": "COLLABORATOR"})
+    assert factory_github.comment_allowed(
+        {"authorAssociation": "NONE", "author": {"login": "github-actions"}}
+    )
+    assert not factory_github.comment_allowed(
+        {"authorAssociation": "NONE", "author": {"login": "external"}}
+    )
+    prepare = _step_block("Prepare branch", CHILD_WORKFLOW)
+    assert "scripts.factory.github" in prepare
+    # The issue context is rebuilt from GitHub, never from the artifact.
+    publish = _job_block("publish", CHILD_WORKFLOW)
+    assert "prepare_issue_context" not in publish
 
 
 def test_workflow_premerges_base_before_running_factory_scripts() -> None:
-    prepare = _step_block("Prepare branch and issue context")
+    prepare = _step_block("Prepare branch", CHILD_WORKFLOW)
     assert "git merge-base --is-ancestor" in prepare
     assert 'git merge --no-edit -m "chore(factory): sync ${BASE_REF} into ${BRANCH}"' in prepare
     assert "git merge --abort" in prepare
-    workflow = WORKFLOW.read_text(encoding="utf-8")
-    assert workflow.index("      - name: Prepare branch and issue context\n") < workflow.index(
-        "      - name: Run factory loop\n"
-    )
-    child_prepare = _step_block("Prepare epic branch", CHILD_WORKFLOW)
-    assert "git merge-base --is-ancestor" in child_prepare
-    assert (
-        'git merge --no-edit -m "chore(factory): sync ${BASE_REF} into ${BRANCH}"' in child_prepare
-    )
-    assert "git merge --abort" in child_prepare
     child = CHILD_WORKFLOW.read_text(encoding="utf-8")
-    assert child.index("      - name: Prepare epic branch\n") < child.index(
-        "      - name: Decide if this child is next\n"
+    assert child.index("      - name: Prepare branch\n") < child.index(
+        "      - name: Decide if this issue is next\n"
     )
-    assert child.index("      - name: Decide if this child is next\n") < child.index(
-        "      - name: Run factory child\n"
+    assert child.index("      - name: Decide if this issue is next\n") < child.index(
+        "      - name: Run factory agent\n"
     )
 
 
 def test_workflow_pr_creation_is_owned_by_publish_script() -> None:
-    # PR creation moved from Bash to the trusted Python publish step.
-    publish = _step_block("Publish result")
-    assert "factory_publish.py" in publish
+    # PR creation lives in the trusted Python publish step, not Bash.
+    publish = _step_block("Publish result", CHILD_WORKFLOW)
+    assert "scripts.factory.publish" in publish
     assert "gh pr create" not in WORKFLOW.read_text(encoding="utf-8")
+    assert "gh pr create" not in CHILD_WORKFLOW.read_text(encoding="utf-8")
     finalize_publish = _job_block("finalize_publish")
-    assert "factory_publish.py" in finalize_publish
+    assert "scripts.factory.publish" in finalize_publish
     assert "OPENCODE_API_KEY" not in finalize_publish
     child_publish = _job_block("publish", CHILD_WORKFLOW)
-    assert "factory_publish.py" in child_publish
     assert "--kind child" in child_publish
+    assert "--kind issue" in child_publish
     assert "OPENCODE_API_KEY" not in child_publish
 
 
 def test_agent_jobs_have_no_write_permissions() -> None:
-    for name, workflow in (
-        ("agent", WORKFLOW),
-        ("agent", CHILD_WORKFLOW),
+    block = _job_block("agent", CHILD_WORKFLOW)
+    assert "contents: read" in block
+    assert "issues: read" in block
+    assert "id-token: write" in block
+    for forbidden in (
+        "contents: write",
+        "issues: write",
+        "pull-requests: write",
     ):
-        block = _job_block(name, workflow)
-        assert "contents: read" in block
-        assert "issues: read" in block
-        assert "id-token: write" in block
-        for forbidden in (
-            "contents: write",
-            "issues: write",
-            "pull-requests: write",
-        ):
-            assert forbidden not in block
-        assert "OPENCODE_API_KEY" in block
+        assert forbidden not in block
+    assert "OPENCODE_API_KEY" in block
 
 
 def test_publish_jobs_run_main_scripts_without_opencode() -> None:
-    publish = _job_block("publish")
-    assert "factory_publish.py" in publish
+    publish = _job_block("publish", CHILD_WORKFLOW)
+    assert "scripts.factory.publish" in publish
     assert "persist-credentials: false" in publish
     assert "OPENCODE_API_KEY" not in publish
     assert "npm ci" not in publish
     finalize_publish = _job_block("finalize_publish")
     assert "--kind epic" in finalize_publish
+    assert "scripts.factory.publish" in finalize_publish
     assert "OPENCODE_API_KEY" not in finalize_publish
     assert "npm ci" not in finalize_publish
 
 
 def test_workflow_batch_is_plan_then_sequential_matrix_then_finalize() -> None:
-    implement_if = "if: needs.guard.outputs.skip != 'true' && needs.guard.outputs.mode == 'single'"
-    assert implement_if in _job_block("agent")
+    plan = _job_block("plan")
+    assert "--plan" in plan
+    assert "--plan-single" in plan
+    assert "tickets: ${{ steps.plan.outputs.tickets }}" in plan
 
     child = _job_block("child")
     assert "uses: ./.github/workflows/factory-child.yml" in child
@@ -592,10 +582,7 @@ def test_workflow_batch_is_plan_then_sequential_matrix_then_finalize() -> None:
     assert "fail-fast: false" in child
     assert "issue: ${{ fromJSON(needs.plan.outputs.tickets) }}" in child
     assert "needs: [guard, plan]" in child
-
-    plan = _job_block("plan")
-    assert "--plan" in plan
-    assert "tickets: ${{ steps.plan.outputs.tickets }}" in plan
+    assert "mode: ${{ needs.guard.outputs.mode }}" in child
 
     finalize = _job_block("finalize")
     assert "needs: [guard, plan, child]" in finalize
@@ -609,13 +596,31 @@ def test_workflow_batch_is_plan_then_sequential_matrix_then_finalize() -> None:
 
     finalize_publish = _job_block("finalize_publish")
     assert "needs: [guard, plan, child, finalize]" in finalize_publish
-    assert "factory_publish.py" in finalize_publish
+    assert "scripts.factory.publish" in finalize_publish
     assert "--kind epic" in finalize_publish
 
     child_workflow = CHILD_WORKFLOW.read_text(encoding="utf-8")
     assert "  workflow_call:\n" in child_workflow
     assert "--decide-child" in child_workflow
-    assert "--child" in child_workflow
-    assert child_workflow.count("if: steps.decide.outputs.run == 'true'") >= 8
+    assert "--child-agent" in child_workflow
+    assert "--no-push" in child_workflow
+    assert "uses: ./.github/actions/factory-setup" in child_workflow
     assert "actions/upload-artifact@v4" in child_workflow
     assert "actions/download-artifact@v4" in child_workflow
+    assert "Prepare factory" not in child_workflow
+
+
+def test_setup_is_shared_in_composite_action() -> None:
+    workflow = WORKFLOW.read_text(encoding="utf-8")
+    assert "uses: ./.github/actions/factory-setup" in workflow
+    action = (REPO_ROOT / ".github" / "actions" / "factory-setup" / "action.yml").read_text(
+        encoding="utf-8"
+    )
+    assert "using: composite" in action
+    assert "uv pip install" in action
+    assert "npm ci" in action
+    assert "codegraph init -y" in action
+    # Setup is not duplicated in the workflows anymore.
+    child = CHILD_WORKFLOW.read_text(encoding="utf-8")
+    assert "npm ci" not in child
+    assert "uv pip install" not in child
