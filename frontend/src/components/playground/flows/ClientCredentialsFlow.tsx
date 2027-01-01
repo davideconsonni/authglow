@@ -4,7 +4,9 @@ import { api } from '../../../lib/api'
 import { usePlaygroundStore } from '../../../stores/playgroundStore'
 import { FlowStepper } from '../FlowStepper'
 import { ResponsePanel } from '../ResponsePanel'
+import { ResourceServerPicker } from '../ResourceServerPicker'
 import { ScopePicker } from '../../shared/ScopePicker'
+import { formatFlowError } from '../../../lib/playgroundErrors'
 
 const STEPS = [
   { id: 'config', label: 'Configure' },
@@ -25,11 +27,13 @@ export function ClientCredentialsFlow() {
   const [localClientId, setLocalClientId] = useState(store.clientId)
   const [localClientSecret, setLocalClientSecret] = useState(store.clientSecret)
   const [localScopes, setLocalScopes] = useState(store.scopes)
+  const [localResource, setLocalResource] = useState(store.resource ?? '')
 
   const handleConfigNext = () => {
     store.setClientId(localClientId)
     store.setClientSecret(localClientSecret)
     store.setScopes(localScopes)
+    store.setResource?.(localResource.trim())
     setCompleted(['config'])
     setCurrentStep('request')
   }
@@ -44,6 +48,7 @@ export function ClientCredentialsFlow() {
         grant_type: 'client_credentials',
         scope: localScopes.replace(/\s+/g, ' ').trim(),
       }
+      if (localResource.trim()) formBody.resource = localResource.trim()
       const headers: Record<string, string> = {}
       if (localClientId && localClientSecret) {
         headers['Authorization'] = 'Basic ' + btoa(`${localClientId}:${localClientSecret}`)
@@ -59,7 +64,7 @@ export function ClientCredentialsFlow() {
       setCurrentStep('result')
     } catch (err: unknown) {
       if (err instanceof Error && 'status' in err) setHttpStatus((err as { status: number }).status)
-      const msg = err instanceof Error ? err.message : 'Failed'
+      const msg = formatFlowError(err)
       setError(msg)
       setResponse(JSON.stringify({ error: msg }, null, 2))
     } finally {
@@ -98,6 +103,11 @@ export function ClientCredentialsFlow() {
             <label className="block mb-1 text-xs font-medium text-text-muted">Scopes</label>
             <ScopePicker value={localScopes} onChange={setLocalScopes} placeholder="Add custom scope" />
           </div>
+          <ResourceServerPicker
+            value={localResource}
+            onChange={setLocalResource}
+            onApplySuggestedScopes={setLocalScopes}
+          />
           <button onClick={handleConfigNext} disabled={!localClientId || !localClientSecret} className="btn-cta flex items-center gap-2 rounded-xl bg-gradient-cta px-4 py-2 text-sm font-semibold text-white shadow-glow-accent hover:scale-[1.02]">
             Next <ArrowRight size={16} />
           </button>
@@ -110,6 +120,11 @@ export function ClientCredentialsFlow() {
             <code className="block text-xs font-mono text-text-secondary">POST /oauth2/token</code>
             <code className="block text-xs font-mono text-text-muted">grant_type=client_credentials</code>
             <code className="block text-xs font-mono text-text-muted">scope={localScopes}</code>
+            {localResource.trim() && (
+              <code className="block break-all text-xs font-mono text-text-muted">
+                resource={localResource.trim()}
+              </code>
+            )}
             <code className="block text-xs font-mono text-text-muted">Authorization: Basic ...</code>
           </div>
           <button
@@ -134,7 +149,13 @@ export function ClientCredentialsFlow() {
         </div>
       )}
 
-      <ResponsePanel response={response} status={httpStatus} error={error} loading={loading} />
+      <ResponsePanel
+        response={response}
+        status={httpStatus}
+        error={error}
+        loading={loading}
+        resource={localResource.trim()}
+      />
     </div>
   )
 }

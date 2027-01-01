@@ -22,6 +22,7 @@ function resetStore() {
     authCode: '',
     redirectUri: '',
     scopes: 'openid profile email offline_access',
+    resource: '',
     state: 'state-1',
     nonce: 'nonce-1',
     apiKey: '',
@@ -55,6 +56,7 @@ describe('playgroundStore setters', () => {
     s.setAuthCode('code')
     s.setRedirectUri('https://app.example/cb')
     s.setScopes('openid')
+    s.setResource('https://mcp.example.com/mcp')
     s.setState('st')
     s.setNonce('no')
     s.setApiKey('ak')
@@ -72,6 +74,7 @@ describe('playgroundStore setters', () => {
       authCode: 'code',
       redirectUri: 'https://app.example/cb',
       scopes: 'openid',
+      resource: 'https://mcp.example.com/mcp',
       state: 'st',
       nonce: 'no',
       apiKey: 'ak',
@@ -113,6 +116,7 @@ describe('clearAll', () => {
     s.setCodeChallenge('challenge')
     s.setAuthCode('code')
     s.setRedirectUri('uri')
+    s.setResource('https://mcp.example.com/mcp')
     s.setApiKey('ak')
     s.setResponseData('data')
 
@@ -129,6 +133,7 @@ describe('clearAll', () => {
       codeChallenge: '',
       authCode: '',
       redirectUri: '',
+      resource: '',
       apiKey: '',
       responseData: null,
     })

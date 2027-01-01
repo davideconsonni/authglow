@@ -123,6 +123,7 @@ def _rfc8414_path_guard(
 @router.get(
     "/.well-known/openid-configuration",
     response_model=OpenIDConfiguration,
+    response_model_exclude_none=True,
     dependencies=[Depends(_oidc_discovery_path_guard)],
 )
 @limiter.limit("120/minute")
@@ -265,6 +266,7 @@ router.add_api_route(
     openid_configuration,
     methods=["GET"],
     response_model=OpenIDConfiguration,
+    response_model_exclude_none=True,
     dependencies=[Depends(_oidc_discovery_path_guard)],
 )
 router.add_api_route(
@@ -272,6 +274,7 @@ router.add_api_route(
     openid_configuration,
     methods=["GET"],
     response_model=OpenIDConfiguration,
+    response_model_exclude_none=True,
     dependencies=[Depends(_rfc8414_path_guard)],
 )
 router.add_api_route(
@@ -279,6 +282,7 @@ router.add_api_route(
     openid_configuration,
     methods=["GET"],
     response_model=OpenIDConfiguration,
+    response_model_exclude_none=True,
     dependencies=[Depends(_rfc8414_path_guard)],
 )
 
@@ -1341,15 +1345,14 @@ async def register_oauth_client(
         },
     )
 
-    return {
+    # RFC 7591 §3.2.1: optional client metadata is omitted when not
+    # supplied; emitting explicit ``null`` values breaks strict clients
+    # (e.g. OpenCode's Zod schema rejects null registrations).
+    response = {
         "client_id": client.client_id,
         "client_id_issued_at": issued_at,
         "redirect_uris": client.redirect_uris,
         "client_name": client.client_name,
-        "client_uri": payload.client_uri,
-        "logo_uri": payload.logo_uri,
-        "tos_uri": payload.tos_uri,
-        "policy_uri": payload.policy_uri,
         "contacts": payload.contacts or [],
         "scope": " ".join(allowed_scopes),
         "grant_types": client.grant_types,
@@ -1358,6 +1361,11 @@ async def register_oauth_client(
         "require_pkce": True,
         "require_consent": True,
     }
+    for key in ("client_uri", "logo_uri", "tos_uri", "policy_uri"):
+        value = getattr(payload, key)
+        if value is not None:
+            response[key] = value
+    return response
 
 
 # --- RFC 7592: DCR Management ---

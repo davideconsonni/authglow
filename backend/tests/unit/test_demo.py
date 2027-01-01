@@ -250,6 +250,7 @@ class TestMetaEndpoint:
         assert resp.status_code == 200
         body = resp.json()
         assert body["demo_mode"] is False
+        assert body["issuer"] == test_settings.issuer
         assert "demo_user_password" not in body
         assert "demo_user_email" not in body
 
@@ -260,6 +261,7 @@ class TestMetaEndpoint:
         assert resp.status_code == 200
         body = resp.json()
         assert body["demo_mode"] is True
+        assert body["issuer"] == test_settings.issuer
         assert body["demo_user_email"] == test_settings.demo_user_email
         # app.state has no demo_password in this isolated app, so the
         # endpoint must not crash and must return an empty string rather

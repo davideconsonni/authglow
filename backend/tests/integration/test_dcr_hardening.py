@@ -69,6 +69,9 @@ class TestDcrPublicOnly:
         assert body["token_endpoint_auth_method"] == "none"
         assert "client_secret" not in body
         assert "client_secret_expires_at" not in body
+        # RFC 7591: optional metadata not supplied is omitted, not null.
+        for omitted in ("client_uri", "logo_uri", "tos_uri", "policy_uri"):
+            assert omitted not in body
         assert body["scope"] == "read"
         client, plaintext = storage.created[0]
         assert client.is_confidential is False
@@ -225,7 +228,7 @@ class TestDcrLimitsAndAudit:
         disc_app = FastAPI()
         disc_app.include_router(router)
         body = TestClient(disc_app).get("/.well-known/openid-configuration").json()
-        assert body["registration_endpoint"] is None
+        assert "registration_endpoint" not in body
 
 
 class TestDcrNamespaceCollision:

@@ -3,6 +3,8 @@ import { api } from '../lib/api'
 
 export interface DemoMeta {
   demo_mode: boolean
+  /** Configured external issuer (single source of truth for discovery). */
+  issuer?: string
   demo_banner_text?: string
   demo_user_email?: string
   demo_user_password?: string
