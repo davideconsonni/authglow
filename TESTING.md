@@ -24,6 +24,14 @@ Useful flags: `--component all|backend|frontend|docs` (CI splits the backend
 and frontend jobs), `--coverage` (CI coverage uploads), `--log-dir DIR`,
 `--digest-out FILE`, `--summary-out FILE`, `--failed-nodes-out FILE`.
 
+In `affected` mode (not delta, not FULL), setting `VERIFY_CODEGRAPH_AFFECTED=1`
+(already set in the factory job) unions the heuristic selection with
+`codegraph affected --depth 3 --stdin --quiet`, filtered to
+`backend/tests/**/test_*.py` excluding `conftest.py`, `performance/` and
+`load/`. It is an add-only signal: if CodeGraph is missing or fails, the
+heuristic mapping still runs. To compare locally:
+`VERIFY_CODEGRAPH_AFFECTED=1 python backend/scripts/verify.py --mode affected --base origin/main`.
+
 `delta` is the compact repair lane: previously failing pytest node IDs plus
 tests directly mapped from the last diff (changed test files, invariants,
 content/name matches). It deliberately does not expand structural triggers or
