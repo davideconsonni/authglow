@@ -166,6 +166,93 @@ def plan_next(
     return Action("wait", waiting_blockers=tuple(sorted(waiting)))
 
 
+def _blocker_label(blocker: int, graph: Graph, integrated_set: Set[int]) -> str:
+    blocker_node = graph.nodes.get(blocker)
+    if blocker_node is None:
+        state = graph.external_states.get(blocker, "open").lower()
+        return f"#{blocker} (external, {state})"
+    if blocker_node.state.lower() == "closed":
+        return f"#{blocker} (closed)"
+    if blocker in integrated_set:
+        return f"#{blocker} (integrated)"
+    return f"#{blocker} (open)"
+
+
+def _child_state(
+    node: IssueNode, graph: Graph, integrated_set: Set[int], resumable_set: Set[int]
+) -> str:
+    if node.state.lower() == "closed":
+        return "closed"
+    if node.number in integrated_set:
+        return "integrated"
+    if not blockers_satisfied(graph, node, integrated_set):
+        return "waiting"
+    if node.number in resumable_set:
+        return "resume"
+    return "ready"
+
+
+def build_batch_plan(
+    graph: Graph,
+    integrated: Iterable[int],
+    *,
+    resumable: Iterable[int] = (),
+    resume_needs_info: Iterable[int] = (),
+) -> str:
+    """Render the batch map (child states, blockers, projected order) as Markdown."""
+    integrated_set = set(integrated)
+    resumable_set = set(resumable)
+    predicted: List[int] = []
+    simulated: Set[int] = set(integrated_set)
+    terminal: Optional[Action] = None
+    for _ in range(len(graph.order) + 1):
+        action = plan_next(
+            graph,
+            simulated,
+            resumable=resumable_set,
+            resume_needs_info=resume_needs_info,
+        )
+        terminal = action
+        if action.kind in ("start", "resume") and action.issue is not None:
+            predicted.append(action.issue)
+            simulated.add(action.issue)
+            continue
+        break
+    position = {number: index for index, number in enumerate(predicted, start=1)}
+
+    lines = [
+        f"### Factory batch plan — epic #{graph.root}",
+        "",
+        "| Issue | Title | State | Blockers | Planned |",
+        "|---|---|---|---|---|",
+    ]
+    for number in graph.order:
+        node = graph.nodes[number]
+        state = _child_state(node, graph, integrated_set, resumable_set)
+        blockers = ", ".join(
+            _blocker_label(blocker, graph, integrated_set) for blocker in node.blockers
+        )
+        title = node.title.replace("|", "\\|")
+        planned = str(position[number]) if number in position else "—"
+        lines.append(f"| #{number} | {title} | {state} | {blockers or '—'} | {planned} |")
+    lines.append("")
+    if predicted:
+        lines.append("Planned order: " + " → ".join(f"#{number}" for number in predicted))
+    else:
+        lines.append("Planned order: — (nothing runnable)")
+    if terminal is not None:
+        if terminal.kind == "wait" and terminal.waiting_blockers:
+            lines.append(
+                "Waiting on external open blockers: "
+                + ", ".join(f"#{number}" for number in terminal.waiting_blockers)
+            )
+        elif terminal.kind == "cycle" and terminal.cycle_nodes:
+            lines.append(
+                "Dependency cycle: " + ", ".join(f"#{number}" for number in terminal.cycle_nodes)
+            )
+    return "\n".join(lines)
+
+
 # --------------------------------------------------------------------- gh/git
 
 
@@ -478,6 +565,28 @@ class BatchRunner:
                     numbers.add(int(suffix))
         return numbers
 
+    def _resume_sets(self) -> tuple[Set[int], Set[int]]:
+        resumable: Set[int] = set(self._remote_child_branches())
+        needs_info_resume: Set[int] = set()
+        for number, node in self.graph.nodes.items():
+            if node.labels & set(PAUSE_LABELS):
+                resumable.add(number)
+                if "needs-info" in node.labels:
+                    needs_info_resume.add(number)
+        return resumable, needs_info_resume
+
+    def _publish_plan(self, markdown: str) -> None:
+        print("\n=== Batch plan ===", flush=True)
+        print(markdown, flush=True)
+        summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary_path:
+            try:
+                with open(summary_path, "a", encoding="utf-8") as handle:
+                    handle.write(markdown + "\n")
+            except OSError as exc:
+                print(f"warning: could not write step summary: {exc}", file=sys.stderr)
+        self.gh.comment(self.root, markdown[:3500])
+
     def _failure_summary(self, text: str) -> None:
         self.factory_dir.mkdir(parents=True, exist_ok=True)
         (self.factory_dir / "failure-summary.md").write_text(text, encoding="utf-8")
@@ -677,6 +786,15 @@ class BatchRunner:
             self._merge_origin_main()
             self._ensure_epic_published()
             self.integrated = self._integrated_from_epic()
+            resumable, needs_info_resume = self._resume_sets()
+            self._publish_plan(
+                build_batch_plan(
+                    self.graph,
+                    self.integrated,
+                    resumable=resumable,
+                    resume_needs_info=needs_info_resume,
+                )
+            )
             while True:
                 elapsed_minutes = (time.monotonic() - self.start_time) / 60.0
                 if elapsed_minutes > self.max_minutes:
@@ -684,14 +802,7 @@ class BatchRunner:
                         "Factory batch: limite tempo della run raggiunto; "
                         "la schedulazione riprenderà dal punto corrente."
                     )
-                remote_children = self._remote_child_branches()
-                resumable: Set[int] = set(remote_children)
-                needs_info_resume: Set[int] = set()
-                for number, node in self.graph.nodes.items():
-                    if node.labels & set(PAUSE_LABELS):
-                        resumable.add(number)
-                        if "needs-info" in node.labels:
-                            needs_info_resume.add(number)
+                resumable, needs_info_resume = self._resume_sets()
                 action = plan_next(
                     self.graph,
                     self.integrated,
