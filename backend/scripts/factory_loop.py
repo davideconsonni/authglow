@@ -25,6 +25,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, List, Optional, Sequence
 
+try:
+    from scripts import codegraph_warmup
+except ImportError:
+    import codegraph_warmup  # type: ignore[no-redef]
+
 MODEL = "opencode-go/deepseek-v4.1-flash"
 AGENT = "factory"
 PROTECTED_PATHS = (
@@ -216,6 +221,7 @@ class FactoryLoop:
         initial_timeout: int = 1500,
         repair_timeout: int = 900,
         opencode_bin: Optional[str] = None,
+        codegraph_warmup: Optional[bool] = None,
     ) -> None:
         self.repo_root = repo_root.resolve()
         self.factory_dir = factory_dir
@@ -233,6 +239,13 @@ class FactoryLoop:
         self.session_id: Optional[str] = None
         self.attempt_no = 0
         self.history: List[str] = []
+        self.codegraph_warmup_enabled = (
+            codegraph_warmup
+            if codegraph_warmup is not None
+            else os.environ.get("FACTORY_CODEGRAPH_WARMUP", "0") == "1"
+        )
+        self._warmup_done = False
+        self.codegraph_context = ""
         self.issue_file = self.factory_dir / "issue.md"
         self.issue_body_file = self.factory_dir / "issue-body.md"
         self.issue_spec_file = self.factory_dir / "issue-spec.md"
@@ -266,6 +279,96 @@ class FactoryLoop:
 
     def _merge_in_progress(self) -> bool:
         return self._git("rev-parse", "-q", "--verify", "MERGE_HEAD").returncode == 0
+
+    def _load_codegraph_context(self) -> None:
+        """Preload a small CodeGraph exploration excerpt for the attached issue."""
+        if not (self.repo_root / ".codegraph").is_dir():
+            return
+        binary = shutil.which("codegraph")
+        if not binary or not self.issue_file.exists():
+            return
+        title = ""
+        for line in self.issue_file.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith("# Issue #") and ": " in line:
+                title = line.split(": ", 1)[1].strip()
+                break
+        if not title:
+            return
+        try:
+            result = _run([binary, "explore", title], self.repo_root, timeout=90)
+        except subprocess.TimeoutExpired:
+            print("[codegraph] preload timed out; continuing without excerpt.", flush=True)
+            return
+        text = (result.stdout or "").strip()
+        if result.returncode != 0 or not text:
+            print(
+                f"[codegraph] preload skipped ({result.returncode}): "
+                f"{_short(result.stderr or result.stdout)}",
+                flush=True,
+            )
+            return
+        if len(text) > 12000:
+            text = text[:12000].rstrip() + "\n... (CodeGraph excerpt truncated)"
+        self.codegraph_context = text
+        print(
+            f"[codegraph] preloaded {len(text)} chars for query: {_short(title, 100)}",
+            flush=True,
+        )
+
+    def _warmup_codegraph(self) -> None:
+        if self._warmup_done:
+            return
+        self._warmup_done = True
+        if not self.codegraph_warmup_enabled:
+            return
+        if not (self.repo_root / ".codegraph").is_dir():
+            return
+
+        def run_warmup(attempt_dir: Path, prompt: str, model: str) -> dict[str, object]:
+            attempt_dir.mkdir(parents=True, exist_ok=True)
+            events_path = attempt_dir / "events.jsonl"
+            log_path = attempt_dir / "opencode.log"
+            cmd = [
+                self.opencode_bin,
+                "run",
+                "--standalone",
+                "--archived",
+                "--auto",
+                "--agent",
+                AGENT,
+                "--model",
+                model,
+                "--format",
+                "json",
+                prompt,
+            ]
+            with (
+                events_path.open("w", encoding="utf-8") as events_handle,
+                log_path.open("w", encoding="utf-8") as log_handle,
+            ):
+                try:
+                    proc = subprocess.run(
+                        cmd,
+                        cwd=self.repo_root,
+                        stdout=events_handle,
+                        stderr=log_handle,
+                        timeout=180,
+                    )
+                    status = proc.returncode
+                except subprocess.TimeoutExpired:
+                    status = -1
+            return {"status": status, "formatter_status": 0, "errors": []}
+
+        try:
+            session_id = codegraph_warmup.warm_up_codegraph(
+                work_dir=self.attempts_dir,
+                run_agent=run_warmup,
+                model=MODEL,
+                root=self.repo_root,
+            )
+        except Exception as exc:
+            raise LoopError(f"CodeGraph MCP warmup failed: {exc}") from exc
+        self.session_id = session_id
 
     def _sync_codegraph(self) -> None:
         """Refresh the CodeGraph index before an agent attempt when present."""
@@ -377,16 +480,15 @@ class FactoryLoop:
 
     def _prompt_for(self, kind: str, digest_path: Optional[Path]) -> str:
         completion = (
-            "Work as an unattended agent: do not ask for confirmation. Use CodeGraph "
-            "first for every area/file/symbol: call the Code Mode execute tool with "
-            '`const r = await tools["codegraph"].codegraph_explore({ query: '
-            '"<symbols, file or question>" }); return r;`. Never call bare '
-            "`codegraph_explore` or `codegraph_codegraph_explore` as a direct tool "
-            "(unavailable in Code Mode). Shell fallback: `codegraph explore "
-            '"<query>"` with no pipe/head, `codegraph node <symbol>`. Before using '
-            "grep/read/glob/sed/head/cat/find on indexed source, query CodeGraph; "
-            "fall back to raw search only if CodeGraph has no match, and do not "
-            "re-verify CodeGraph results with grep. "
+            "Work as an unattended agent: do not ask for confirmation. CodeGraph is "
+            "mandatory for every source lookup: use the MCP tools "
+            "`codegraph_codegraph_explore` (symbols/flows/questions) and "
+            '`codegraph_codegraph_node` (with {"file": "<path>"} to read a code file) '
+            "before any grep/read/glob/sed/head/cat. The read/glob/grep native tools "
+            "are removed by the codegraph-guard plugin and shell reads of code files "
+            "are blocked; shell stays for git, tests, lint, build, docs/config. "
+            "Do not call bare `codegraph_explore`/`codegraph_node` or the `execute` "
+            "path: the exposed names are the namespaced CodeGraph MCP tools. "
             "During development run targeted tests for the files you touched (see "
             "TESTING.md); never run the full repository suite — the workflow runs "
             "the authoritative gate and will send you the failing checks if needed. "
@@ -403,6 +505,14 @@ class FactoryLoop:
             "criterion and record the checked checklist in "
             f"{self.acceptance_file} as instructed by the factory agent prompt. "
         )
+        if self.codegraph_context:
+            base += (
+                "\n\n## Preloaded CodeGraph context\n"
+                "The workflow already ran `codegraph explore` on the issue title. "
+                "Start from this excerpt and use `codegraph_codegraph_explore` / "
+                "`codegraph_codegraph_node` to go deeper.\n\n"
+                f"{self.codegraph_context}\n\n"
+            )
         if kind == "implement":
             return base + completion
         if kind == "continue":
@@ -422,11 +532,11 @@ class FactoryLoop:
                 f"#{self.issue_number} produced conflicts. Resolve all conflicts, "
                 "preserving both the intent of the branch and the changes from "
                 f"origin/{self.base_ref}; remove every conflict marker, then commit "
-                "the merge. Use CodeGraph first for any code lookup via the Code Mode "
-                '`execute` call `tools["codegraph"].codegraph_explore({ query: ... })` '
-                "(never bare codegraph_explore/codegraph_codegraph_explore) or shell "
-                "`codegraph explore` with no pipe, fall back to grep/read only if it "
-                "has no match. Run targeted tests only; the workflow runs the gate. "
+                "the merge. Use CodeGraph first for any code lookup via "
+                "`codegraph_codegraph_explore` / `codegraph_codegraph_node` (native "
+                "read/glob/grep are disabled and raw shell code reads are blocked; "
+                "shell stays for git/tests/docs/config). Run targeted tests only; "
+                "the workflow runs the gate. "
                 "Do not push. Do not modify the gate scripts "
                 "(backend/scripts/affected_tests.py, check_docs.py, "
                 "factory_result_check.py, factory_loop.py, verify.py)."
@@ -461,6 +571,7 @@ class FactoryLoop:
         events_path = attempt_dir / "events.jsonl"
         stderr_path = attempt_dir / "opencode.log"
         prompt = self._prompt_for(kind, digest_path)
+        self._warmup_codegraph()
 
         cmd: List[str] = [
             self.opencode_bin,
@@ -474,7 +585,7 @@ class FactoryLoop:
             "--format",
             "json",
         ]
-        if self.session_id and kind == "repair":
+        if self.session_id:
             cmd += ["--session", self.session_id]
         else:
             cmd += ["--archived"]
@@ -804,6 +915,7 @@ class FactoryLoop:
     def run(self) -> int:
         try:
             self.attempts_dir.mkdir(parents=True, exist_ok=True)
+            self._load_codegraph_context()
             self._assert_protected_untouched()
             merge_state = self._merge_main()
 
