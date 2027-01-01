@@ -34,6 +34,10 @@ const SecurityPage = lazy(() =>
   import('./pages/SecurityPage').then((m) => ({ default: m.SecurityPage })),
 )
 
+const ConnectedAppsPage = lazy(() =>
+  import('./pages/ConnectedAppsPage').then((m) => ({ default: m.ConnectedAppsPage })),
+)
+
 const AdminDashboardPage = lazy(() =>
   import('./pages/admin/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })),
 )
@@ -238,6 +242,7 @@ function App() {
             <Route path={ROUTES.SESSIONS} element={<Page><SessionsPage /></Page>} />
             <Route path={ROUTES.API_KEYS} element={<Page><ApiKeysPage /></Page>} />
             <Route path={ROUTES.DEVICE_AUTHORIZATIONS} element={<Page><DeviceAuthorizationsPage /></Page>} />
+            <Route path={ROUTES.CONNECTED_APPS} element={<LazyPage><ConnectedAppsPage /></LazyPage>} />
             <Route path={ROUTES.ADMIN.DASHBOARD} element={<LazyPage><AdminDashboardPage /></LazyPage>} />
             <Route path={ROUTES.ADMIN.USERS} element={<LazyPage><AdminUsersPage /></LazyPage>} />
             <Route path={ROUTES.ADMIN.OAUTH_CLIENTS} element={<LazyPage><AdminOAuthClientsPage /></LazyPage>} />

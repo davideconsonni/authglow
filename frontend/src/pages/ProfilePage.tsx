@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useNavigate } from 'react-router-dom'
-import { Loader2, Save, Mail, Calendar, Shield, Key, ArrowRight, Monitor, Smartphone } from 'lucide-react'
+import { Loader2, Save, Mail, Calendar, Shield, Key, ArrowRight, Monitor, Smartphone, Globe } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../hooks/useAuth'
 import { useApiQuery } from '../hooks/useApi'
@@ -232,6 +232,7 @@ export function ProfilePage() {
               <QuickLink icon={Shield} label="Security" to={ROUTES.SECURITY} />
               <QuickLink icon={Monitor} label="Sessions" to={ROUTES.SESSIONS} />
               <QuickLink icon={Key} label="API Keys" to={ROUTES.API_KEYS} />
+              <QuickLink icon={Globe} label="Connected Apps" to={ROUTES.CONNECTED_APPS} />
             </div>
           </div>
         </div>
