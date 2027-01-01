@@ -82,6 +82,14 @@ class _MintedLogin:
     issued_refresh_token: str
 
 
+@dataclass(frozen=True)
+class _BoundFederationPreflight:
+    """Validated bound federation OAuth2 context, before any token mint."""
+
+    client: object
+    decision: object
+
+
 async def _mint_login(
     *,
     federation_service: FederationService,
@@ -209,8 +217,20 @@ async def complete_federation_callback(
     oauth2_ctx: Optional[Dict[str, str]],
     client_ip: Optional[str],
     user_agent: Optional[str],
+    dpop_proof: Optional[str] = None,
 ) -> FederatedLogin:
     """Run the login stages and decide the redirect the router renders."""
+    bound_preflight: Optional[_BoundFederationPreflight] = None
+    if oauth2_ctx is not None:
+        # Bound federation validates the resource/live policy before any
+        # local session token or refresh token is minted; refusals issue
+        # nothing (spec §3.2, §3.8).
+        bound_preflight = await _prepare_bound_federation(
+            oauth2_ctx=oauth2_ctx,
+            settings=settings,
+            dpop_proof=dpop_proof,
+        )
+
     login = await _mint_login(
         federation_service=federation_service,
         user_storage=user_storage,
@@ -239,25 +259,61 @@ async def complete_federation_callback(
         oauth2_ctx=oauth2_ctx,
         settings=settings,
         session_service=session_service,
+        bound_preflight=bound_preflight,
     )
 
 
-async def _bind_oauth2_session(
+async def _prepare_bound_federation(
     *,
-    login: _MintedLogin,
     oauth2_ctx: Dict[str, str],
     settings: Settings,
-    session_service: SessionService,
-) -> FederatedLogin:
-    """Validate the OAuth2 context then mint a code or open consent."""
+    dpop_proof: Optional[str],
+) -> Optional[_BoundFederationPreflight]:
+    """Resolve and live-validate a bound federation OAuth2 context.
+
+    Returns ``None`` for a legacy (no resource binding) context.
+    """
+    from authglow.services.oauth.resource_binding import (
+        INVALID_TARGET,
+        ResourceBindingError,
+        canonicalize_resource_values,
+        evaluate_persisted_bound_transaction,
+        get_active_resource_server,
+        is_bound_value,
+        reject_bound_dpop,
+    )
+
+    raw_rsid = oauth2_ctx.get("resource_server_id")
+    raw_ruri = oauth2_ctx.get("resource_uri")
+    if not raw_ruri and isinstance(oauth2_ctx.get("resource"), str):
+        raw_ruri = oauth2_ctx.get("resource")
+    rs_bound = is_bound_value(raw_rsid)
+    ru_bound = is_bound_value(raw_ruri)
+    if not rs_bound and not ru_bound:
+        return None
+    if rs_bound and not ru_bound:
+        raise FederationCallbackError(INVALID_TARGET)
+
     from authglow.services.oauth2 import OAuth2Service
     from authglow.services.oauth_client import OAuth2ClientStorage
-    from authglow.services.oauth_consent import OAuth2ConsentService
 
     oauth2_svc = OAuth2Service()
+    try:
+        canonical = canonicalize_resource_values([raw_ruri], settings)
+        if canonical is None:
+            raise ResourceBindingError(INVALID_TARGET, "Invalid or unknown resource")
+        if rs_bound:
+            resource_server_id = str(raw_rsid)
+        else:
+            server = await get_active_resource_server(settings, canonical)
+            if server is None:
+                raise ResourceBindingError(INVALID_TARGET, "Invalid or unknown resource")
+            resource_server_id = server.resource_server_id
+    except ResourceBindingError as exc:
+        raise FederationCallbackError(exc.error) from exc
 
     client = await OAuth2ClientStorage().get_client(oauth2_ctx["client_id"])
-    if not client or not client.is_active:
+    if not client or not getattr(client, "is_active", False):
         raise FederationCallbackError("Invalid OAuth2 client_id")
 
     if not await oauth2_svc.verify_redirect_uri(
@@ -267,20 +323,85 @@ async def _bind_oauth2_session(
 
     requested_scopes = oauth2_ctx["scope"].split() if oauth2_ctx.get("scope") else ["read"]
     try:
-        processed_scopes = await oauth2_svc.process_scopes(
-            oauth2_ctx["client_id"], requested_scopes
+        reject_bound_dpop(client, dpop_proof)
+        decision = await evaluate_persisted_bound_transaction(
+            settings,
+            stored_resource_server_id=resource_server_id,
+            stored_resource_uri=canonical,
+            supplied_resource_values=None,
+            client_id=oauth2_ctx["client_id"],
+            requested_scopes=requested_scopes,
+            flow="user",
+            allow_oidc_control=True,
         )
-        validated_scope = " ".join(processed_scopes)
-    except ValueError as exc:
-        raise FederationCallbackError("Invalid scope") from exc
+    except ResourceBindingError as exc:
+        raise FederationCallbackError(exc.error) from exc
+    return _BoundFederationPreflight(client=client, decision=decision)
 
-    has_consent, _ = await OAuth2ConsentService().check_consent(
-        user_id=login.user.id,
-        client_id=oauth2_ctx["client_id"],
-        required_scopes=validated_scope.split() if validated_scope else ["read"],
-    )
+
+async def _bind_oauth2_session(
+    *,
+    login: _MintedLogin,
+    oauth2_ctx: Dict[str, str],
+    settings: Settings,
+    session_service: SessionService,
+    bound_preflight: Optional[_BoundFederationPreflight] = None,
+) -> FederatedLogin:
+    """Validate the OAuth2 context then mint a code or open consent."""
+    from authglow.services.oauth2 import OAuth2Service
+    from authglow.services.oauth_client import OAuth2ClientStorage
+    from authglow.services.oauth_consent import OAuth2ConsentService
+
+    oauth2_svc = OAuth2Service()
+
+    if bound_preflight is not None:
+        decision = bound_preflight.decision
+        client = bound_preflight.client
+        if not client or not getattr(client, "is_active", False):
+            raise FederationCallbackError("Invalid OAuth2 client_id")
+        validated_scope = " ".join(decision.allowed_scopes)  # type: ignore[attr-defined]
+        resource_server_id = decision.resource_server_id  # type: ignore[attr-defined]
+        resource_uri = decision.resource_uri  # type: ignore[attr-defined]
+        has_consent, _ = await OAuth2ConsentService().check_consent(
+            user_id=login.user.id,
+            client_id=oauth2_ctx["client_id"],
+            required_scopes=decision.allowed_scopes,  # type: ignore[attr-defined]
+            resource_server_id=resource_server_id,
+        )
+    else:
+        client = await OAuth2ClientStorage().get_client(oauth2_ctx["client_id"])
+        if not client or not client.is_active:
+            raise FederationCallbackError("Invalid OAuth2 client_id")
+
+        if not await oauth2_svc.verify_redirect_uri(
+            oauth2_ctx["client_id"], oauth2_ctx["oauth_redirect_uri"]
+        ):
+            raise FederationCallbackError("Invalid OAuth2 redirect_uri")
+
+        requested_scopes = oauth2_ctx["scope"].split() if oauth2_ctx.get("scope") else ["read"]
+        try:
+            processed_scopes = await oauth2_svc.process_scopes(
+                oauth2_ctx["client_id"], requested_scopes
+            )
+            validated_scope = " ".join(processed_scopes)
+        except ValueError as exc:
+            raise FederationCallbackError("Invalid scope") from exc
+
+        has_consent, _ = await OAuth2ConsentService().check_consent(
+            user_id=login.user.id,
+            client_id=oauth2_ctx["client_id"],
+            required_scopes=validated_scope.split() if validated_scope else ["read"],
+        )
+        resource_server_id = None
+        resource_uri = None
 
     if has_consent:
+        bound_kwargs: dict = {}
+        if resource_server_id is not None and resource_uri is not None:
+            bound_kwargs = {
+                "resource_server_id": resource_server_id,
+                "resource_uri": resource_uri,
+            }
         auth_code = await oauth2_svc.create_authorization_code(
             client_id=oauth2_ctx["client_id"],
             user_id=login.user.id,
@@ -289,6 +410,7 @@ async def _bind_oauth2_session(
             code_challenge=oauth2_ctx.get("code_challenge"),
             code_challenge_method=oauth2_ctx.get("code_challenge_method"),
             nonce=oauth2_ctx.get("oidc_nonce"),
+            **bound_kwargs,
         )
         redirect_url = f"{oauth2_ctx['oauth_redirect_uri']}?code={auth_code.code}"
         if oauth2_ctx.get("app_state"):
@@ -301,6 +423,12 @@ async def _bind_oauth2_session(
             refresh_token=login.issued_refresh_token,
         )
 
+    consent_bound_kwargs: dict = {}
+    if resource_server_id is not None and resource_uri is not None:
+        consent_bound_kwargs = {
+            "resource_server_id": resource_server_id,
+            "resource_uri": resource_uri,
+        }
     consent_session = await session_service.create_consent_session(
         user_id=login.user.id,
         client_id=oauth2_ctx["client_id"],
@@ -310,6 +438,7 @@ async def _bind_oauth2_session(
         code_challenge=oauth2_ctx.get("code_challenge") or None,
         code_challenge_method=oauth2_ctx.get("code_challenge_method") or None,
         nonce=oauth2_ctx.get("oidc_nonce") or None,
+        **consent_bound_kwargs,
     )
     return FederatedLogin(
         user=login.user,

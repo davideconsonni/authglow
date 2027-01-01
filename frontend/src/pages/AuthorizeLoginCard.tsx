@@ -39,6 +39,7 @@ interface AuthorizeLoginCardProps {
   codeChallengeMethod: string
   responseType: string
   nonce: string
+  resourceValues?: string[]
 }
 
 export function AuthorizeLoginCard({
@@ -62,6 +63,7 @@ export function AuthorizeLoginCard({
   codeChallengeMethod,
   responseType,
   nonce,
+  resourceValues = [],
 }: AuthorizeLoginCardProps) {
   const [showPassword, setShowPassword] = useState(false)
   const query = typeof window !== 'undefined' ? window.location.search : ''
@@ -221,6 +223,7 @@ export function AuthorizeLoginCard({
               code_challenge_method: codeChallengeMethod,
               response_type: responseType,
               oidc_nonce: nonce,
+              ...(resourceValues.length ? { resource: resourceValues } : {}),
             }}
           />
         </div>

@@ -98,6 +98,28 @@ describe('MFAVerifyForm', () => {
     )
   })
 
+  it('forwards resource on OAuth MFA completion and preserves it through consent redirect', async () => {
+    const resource = 'https://mcp.example.com/mcp'
+    mockSearch.params = `session_token=sess-1&oauth=1&resource=${encodeURIComponent(resource)}`
+    Object.defineProperty(window, 'location', { value: { href: '' }, writable: true, configurable: true })
+    mockApi.post.mockResolvedValueOnce({ consent_session_token: 'consent-1' })
+    const { container } = render(<MFAVerifyForm />)
+    const inputs = digits(container)
+    '123456'.split('').forEach((d, i) => fireEvent.change(inputs[i], { target: { value: d } }))
+    await waitFor(() =>
+      expect(mockApi.post).toHaveBeenCalledWith('/api/mfa/verify-oauth-login', {
+        session_token: 'sess-1',
+        code: '123456',
+        resource: [resource],
+      }),
+    )
+    await waitFor(() =>
+      expect(window.location.href).toBe(
+        `/oauth2/authorize?mfa_session_token=consent-1&resource=${encodeURIComponent(resource)}`,
+      ),
+    )
+  })
+
   it('shows a generic error on a non-lockout failure', async () => {
     mockApi.post.mockRejectedValueOnce(new Error('bad'))
     const { container } = render(<MFAVerifyForm />)
