@@ -131,8 +131,10 @@ Postgres service and runs `factory_loop.py`, which:
 
 1. installs the pinned CodeGraph CLI, builds the `.codegraph/` index on the
    branch (and syncs it before every agent attempt) and exposes
-   `codegraph_explore` via project `opencode.json`; the agent must use
-   CodeGraph before grep/read/glob;
+   CodeGraph via project `opencode.json` in Code Mode (exact call
+   `tools["codegraph"].codegraph_explore({query: ...})` inside `execute`; shell
+   fallback `codegraph explore`, never bare `codegraph_explore`); the agent
+   must use CodeGraph before grep/read/glob;
 2. runs the agent (`implement`, `continue` after `needs-info`, `conflict`
    resolution, or `repair`) while streaming agent text and tool activity to
    the Actions log;

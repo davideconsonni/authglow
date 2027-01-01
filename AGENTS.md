@@ -24,7 +24,7 @@ Before writing code or designing changes, consult the modular documentation on d
 
 ## CodeGraph
 
-If a `.codegraph/` index is present, use the `codegraph_explore` tool before grep, find, or reading source files to understand or locate code. It returns relevant symbols, source, call paths, and dependencies in one query.
+If a `.codegraph/` index is present, use CodeGraph before grep, find, or reading source files to understand or locate code. It returns relevant symbols, source, call paths, and dependencies in one query. In OpenCode Code Mode the exact callable path is `tools["codegraph"].codegraph_explore({ query: "..." })` inside the `execute` tool (never bare `codegraph_explore` or `codegraph_codegraph_explore`); the shell fallback is `codegraph explore "<query>"` (no `| head`). In non-Code-Mode clients the MCP tool may be exposed as `codegraph_codegraph_explore`.
 
 ## Build & Dev Commands
 

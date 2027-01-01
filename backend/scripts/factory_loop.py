@@ -378,10 +378,15 @@ class FactoryLoop:
     def _prompt_for(self, kind: str, digest_path: Optional[Path]) -> str:
         completion = (
             "Work as an unattended agent: do not ask for confirmation. Use CodeGraph "
-            "first: call the codegraph_explore tool (or shell `codegraph explore "
-            '"<symbols or question>"` / `codegraph node <symbol>`) before '
-            "grep/read/glob/sed/head/cat; fall back to raw search only if CodeGraph "
-            "has no match. "
+            "first for every area/file/symbol: call the Code Mode execute tool with "
+            '`const r = await tools["codegraph"].codegraph_explore({ query: '
+            '"<symbols, file or question>" }); return r;`. Never call bare '
+            "`codegraph_explore` or `codegraph_codegraph_explore` as a direct tool "
+            "(unavailable in Code Mode). Shell fallback: `codegraph explore "
+            '"<query>"` with no pipe/head, `codegraph node <symbol>`. Before using '
+            "grep/read/glob/sed/head/cat/find on indexed source, query CodeGraph; "
+            "fall back to raw search only if CodeGraph has no match, and do not "
+            "re-verify CodeGraph results with grep. "
             "During development run targeted tests for the files you touched (see "
             "TESTING.md); never run the full repository suite — the workflow runs "
             "the authoritative gate and will send you the failing checks if needed. "
@@ -417,9 +422,11 @@ class FactoryLoop:
                 f"#{self.issue_number} produced conflicts. Resolve all conflicts, "
                 "preserving both the intent of the branch and the changes from "
                 f"origin/{self.base_ref}; remove every conflict marker, then commit "
-                "the merge. Use CodeGraph first for any code lookup (codegraph_explore "
-                "tool or `codegraph explore`), fall back to grep/read only if it has no "
-                "match. Run targeted tests only; the workflow runs the gate. "
+                "the merge. Use CodeGraph first for any code lookup via the Code Mode "
+                '`execute` call `tools["codegraph"].codegraph_explore({ query: ... })` '
+                "(never bare codegraph_explore/codegraph_codegraph_explore) or shell "
+                "`codegraph explore` with no pipe, fall back to grep/read only if it "
+                "has no match. Run targeted tests only; the workflow runs the gate. "
                 "Do not push. Do not modify the gate scripts "
                 "(backend/scripts/affected_tests.py, check_docs.py, "
                 "factory_result_check.py, factory_loop.py, verify.py)."
