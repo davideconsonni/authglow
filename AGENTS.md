@@ -20,6 +20,7 @@ Before writing code or designing changes, consult the modular documentation on d
 | Secret management & GitGuardian | [`docs/internals/security/secret-management.md`](docs/internals/security/secret-management.md) |
 | OAuth2 / OIDC protocol flows | [`docs/product/flows/README.md`](docs/product/flows/README.md) |
 | Test lanes, shared gate, factory loop | [`TESTING.md`](TESTING.md) |
+| Software factory blueprint (portable, agent-executable) | [`docs/internals/factory/software-factory-blueprint.md`](docs/internals/factory/software-factory-blueprint.md) |
 | Visual design & CSS tokens | [`DESIGN.md`](DESIGN.md) |
 
 ## CodeGraph
