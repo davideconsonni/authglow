@@ -58,7 +58,7 @@ from authglow.models.user import User, UserCreate, UserResponse
 from authglow.services.audit import AuditService
 from authglow.services.email_verification import EmailVerificationService
 from authglow.services.mfa import MFAService
-from authglow.services.oauth_consent import OAuth2ConsentService
+from authglow.services.oauth_consent import OAuth2ConsentService, build_consent_view
 from authglow.services.passkey import PasskeyService
 from authglow.services.password import PasswordValidator, hash_password_async
 from authglow.services.password_reset import PasswordResetService
@@ -1246,20 +1246,13 @@ async def get_user_oauth_consents(
     from authglow.services.oauth_client import OAuth2ClientStorage
 
     client_storage = OAuth2ClientStorage()
+    settings = get_settings()
 
     for c in consents:
         client = await client_storage.get_client(c.client_id)
+        client_name = client.client_name if client else c.client_id
         result.append(
-            {
-                "consent_id": c.consent_id,
-                "client_id": c.client_id,
-                "client_name": client.client_name if client else c.client_id,
-                "scopes": c.scopes,
-                "granted_at": c.granted_at.isoformat(),
-                "expires_at": c.expires_at.isoformat() if c.expires_at else None,
-                "revoked": c.revoked,
-                "revoked_at": c.revoked_at.isoformat() if c.revoked_at else None,
-            }
+            await build_consent_view(settings, c, client_name=client_name)
         )
 
     return result

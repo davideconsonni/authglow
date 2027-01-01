@@ -60,6 +60,7 @@ export function UserDrawer({ userId, onClose, onUserUpdated }: { userId: string;
     confirmAction, setConfirmAction,
     confirming,
     handleSave, handleSetPassword, handleConfirmAction, handleRevokeSession,
+    handleRevokeConsent,
     handleSuspend, handleExport, handleDeletePasskey,
     getActionTitle, getActionMessage,
     initials,
@@ -163,7 +164,7 @@ export function UserDrawer({ userId, onClose, onUserUpdated }: { userId: string;
               </TabsContent>
 
               <TabsContent value="apps" className="m-0 focus-visible:outline-none">
-                <ConnectedAppsTab consents={oauthConsents} />
+                <ConnectedAppsTab consents={oauthConsents} onRevoke={(id) => void handleRevokeConsent(id)} />
               </TabsContent>
 
               <TabsContent value="admin-log" className="m-0 focus-visible:outline-none">

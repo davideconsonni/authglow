@@ -34,6 +34,80 @@ from authglow.services.oauth_client import OAuth2ClientStorage
 from authglow.services.user import UserService as UserStorage
 
 
+def nonempty_str(value: object) -> Optional[str]:
+    """Return *value* when it is a non-empty string, else ``None``."""
+    return value if isinstance(value, str) and value else None
+
+
+async def resolve_resource_server_display(
+    settings: Settings,
+    resource_server_id: object,
+    resource_uri: object = None,
+) -> Tuple[Optional[str], Optional[str]]:
+    """Resolve display metadata for a bound consent's Resource Server.
+
+    Returns ``(resource_server_name, resource_uri)``. The stored
+    ``resource_uri`` snapshot is the fallback when the Resource Server
+    has been deleted (its URI is permanently tombstoned).
+    """
+    bound_id = nonempty_str(resource_server_id)
+    snapshot_uri = nonempty_str(resource_uri)
+    if bound_id is None:
+        return None, None
+    try:
+        from authglow.repositories.dependencies import get_resource_server_repository
+
+        server = await get_resource_server_repository(settings=settings).get_by_id(bound_id)
+    except Exception:
+        server = None
+    if server is not None:
+        return (
+            nonempty_str(getattr(server, "name", None)),
+            nonempty_str(getattr(server, "resource_uri", None)) or snapshot_uri,
+        )
+    return None, snapshot_uri
+
+
+async def build_consent_view(
+    settings: Settings,
+    consent: OAuth2Consent,
+    *,
+    client_name: Optional[str] = None,
+    user_email: Optional[str] = None,
+) -> JsonDict:
+    """Build the API/UI representation of a consent record.
+
+    Legacy consents keep the original shape (no resource keys). Bound
+    consents add ``resource_server_id``, ``resource_server_name`` and
+    ``resource_uri`` (spec §5).
+    """
+    dto: JsonDict = {
+        "consent_id": consent.consent_id,
+        "client_id": consent.client_id,
+        "client_name": client_name if client_name is not None else consent.client_id,
+        "scopes": list(getattr(consent, "scopes", None) or []),
+        "granted_at": consent.granted_at.isoformat(),
+        "expires_at": consent.expires_at.isoformat() if consent.expires_at else None,
+        "revoked": bool(getattr(consent, "revoked", False)),
+        "revoked_at": (
+            consent.revoked_at.isoformat() if getattr(consent, "revoked_at", None) else None
+        ),
+    }
+    if user_email is not None:
+        dto["user_email"] = user_email
+    bound_id = nonempty_str(getattr(consent, "resource_server_id", None))
+    if bound_id is not None:
+        snapshot_uri = nonempty_str(getattr(consent, "resource_uri", None))
+        server_name, resolved_uri = await resolve_resource_server_display(
+            settings, bound_id, snapshot_uri
+        )
+        dto["resource_server_id"] = bound_id
+        dto["resource_server_name"] = server_name
+        dto["resource_name"] = server_name
+        dto["resource_uri"] = resolved_uri or snapshot_uri
+    return dto
+
+
 class OAuth2ConsentService:
     """Service for managing OAuth2 user consents."""
 
@@ -146,13 +220,21 @@ class OAuth2ConsentService:
             except Exception:
                 return False
 
-    async def revoke_user_client_consent(self, user_id: str, client_id: str) -> bool:
-        """Revoke consent for a specific user+client pair — O(1) direct path."""
-        consent = await self.get_user_consent(user_id, client_id)
+    async def revoke_user_client_consent(
+        self,
+        user_id: str,
+        client_id: str,
+        resource_server_id: Optional[str] = None,
+    ) -> bool:
+        """Revoke consent for a user+client (or bound user+client+resource)."""
+        consent = await self.get_user_consent(user_id, client_id, resource_server_id)
         if not consent:
             return False
 
-        async with self._lock(f"consent:{user_id}:{client_id}"):
+        lock_key = f"consent:{user_id}:{client_id}"
+        if resource_server_id is not None:
+            lock_key = f"{lock_key}:{resource_server_id}"
+        async with self._lock(lock_key):
             consent.revoked = True
             consent.revoked_at = utcnow()
             try:
@@ -161,6 +243,39 @@ class OAuth2ConsentService:
             except Exception:
                 return False
 
+    async def revoke_user_consent(
+        self, user_id: str, consent_id: str
+    ) -> Optional[OAuth2Consent]:
+        """Revoke one consent owned by *user_id* (self-service surface).
+
+        Returns the revoked consent, or ``None`` when it does not exist
+        or belongs to another user.
+        """
+        consent = await self._repository.get_by_id(consent_id)
+        if consent is None or nonempty_str(getattr(consent, "user_id", None)) != user_id:
+            return None
+
+        lock_key = f"consent:{consent.user_id}:{consent.client_id}"
+        resource_id = nonempty_str(getattr(consent, "resource_server_id", None))
+        if resource_id is not None:
+            lock_key = f"{lock_key}:{resource_id}"
+        async with self._lock(lock_key):
+            consent.revoked = True
+            consent.revoked_at = utcnow()
+            try:
+                await self._repository.update(consent)
+                return consent
+            except Exception:
+                return None
+
+    async def revoke_user_client_resource_consent(
+        self, user_id: str, client_id: str, resource_server_id: str
+    ) -> bool:
+        """Alias for bound per-(user, client, resource) revocation."""
+        return await self.revoke_user_client_consent(
+            user_id, client_id, resource_server_id=resource_server_id
+        )
+
     # ------------------------------------------------------------------
     # Listing / cleanup
     # ------------------------------------------------------------------
@@ -168,6 +283,19 @@ class OAuth2ConsentService:
     async def list_user_consents(self, user_id: str) -> List[OAuth2Consent]:
         """List all consents for a user (sorted by ``granted_at`` desc)."""
         return await self._repository.list_for_user(user_id)
+
+    async def list_user_consents_detailed(self, user_id: str) -> List[JsonDict]:
+        """List a user's consents with client + Resource Server display data."""
+        items: List[JsonDict] = []
+        for consent in await self.list_user_consents(user_id):
+            client = await self.client_storage.get_client(consent.client_id)
+            client_name = client.client_name if client else consent.client_id
+            items.append(
+                await build_consent_view(
+                    self.settings, consent, client_name=client_name
+                )
+            )
+        return items
 
     async def cleanup_expired_consents(self) -> int:
         """Delete consents that have been expired *or revoked*
@@ -200,14 +328,16 @@ class OAuth2ConsentService:
         limit: int = 50,
         offset: int = 0,
         email: Optional[str] = None,
+        resource_server_id: Optional[str] = None,
+        resource_uri: Optional[str] = None,
+        resource: Optional[str] = None,
     ) -> Tuple[List[JsonDict], int]:
-        """List all consents with user + client details for the admin
-        view. Filters by *email* substring (case-insensitive) if
-        provided. Returns ``(paginated_items, total_count)``.
+        """List all consents with user + client + resource details.
 
-        The DTO shape matches the original inline-I/O contract in
-        ``api/admin.py:1163-1225`` (the admin route used to do its
-        own fsspec enumeration — that has now been moved here).
+        Filters: *email* substring (case-insensitive), exact
+        *resource_server_id* / *resource_uri*, or *resource* substring
+        across the resource id, name and URI. Returns
+        ``(paginated_items, total_count)``.
         """
         # Read everything (no on-disk pagination) so the email
         # filter applies to the full set, matching the original
@@ -215,6 +345,10 @@ class OAuth2ConsentService:
         # File backend has no on-disk index to leverage for
         # pre-filter pagination.
         all_consents = await self._repository.list_all(limit=10_000, offset=0)
+
+        resource_filter = nonempty_str(resource)
+        resource_id_filter = nonempty_str(resource_server_id)
+        resource_uri_filter = nonempty_str(resource_uri)
 
         items: List[JsonDict] = []
         for consent in all_consents:
@@ -225,19 +359,24 @@ class OAuth2ConsentService:
                 continue
             client = await self.client_storage.get_client(consent.client_id)
             client_name = client.client_name if client else consent.client_id
-            items.append(
-                {
-                    "consent_id": consent.consent_id,
-                    "user_email": user.email,
-                    "client_id": consent.client_id,
-                    "client_name": client_name,
-                    "scopes": consent.scopes,
-                    "granted_at": consent.granted_at.isoformat(),
-                    "expires_at": consent.expires_at.isoformat() if consent.expires_at else None,
-                    "revoked": consent.revoked,
-                    "revoked_at": consent.revoked_at.isoformat() if consent.revoked_at else None,
-                }
+            item = await build_consent_view(
+                self.settings,
+                consent,
+                client_name=client_name,
+                user_email=user.email,
             )
+            if resource_id_filter is not None and item.get("resource_server_id") != resource_id_filter:
+                continue
+            if resource_uri_filter is not None and item.get("resource_uri") != resource_uri_filter:
+                continue
+            if resource_filter is not None:
+                haystack = " ".join(
+                    str(item.get(key) or "")
+                    for key in ("resource_server_id", "resource_server_name", "resource_uri")
+                ).lower()
+                if resource_filter.lower() not in haystack:
+                    continue
+            items.append(item)
 
         items.sort(key=lambda x: str(x.get("granted_at", "")), reverse=True)
         total = len(items)

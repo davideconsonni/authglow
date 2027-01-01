@@ -56,6 +56,9 @@ export const queryKeys = {
     dashboard: ['my-dash-sessions'],
     admin: ['admin-sessions'],
   },
+  consents: {
+    mine: ['my-consents'],
+  },
   profile: {
     me: ['profile-me'],
     full: ['profile-full-v2'],
@@ -71,7 +74,7 @@ export const queryKeys = {
   admin: {
     stats: ['admin-stats-v2'],
     recentUsers: ['admin-recent-users'],
-    consents: (search: string) => ['admin-consents', search],
+    consents: (search: string, resource = '') => ['admin-consents', search, resource],
     deviceAuths: (status: string) => ['admin-device-auths', status],
     passwordResets: ['admin-password-resets'],
     resetStats: ['admin-reset-stats'],

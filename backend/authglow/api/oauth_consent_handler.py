@@ -15,10 +15,13 @@ from authglow.api.dependencies import (
 )
 from authglow.api.oauth_errors import OAuth2Error
 from authglow.api.oauth_helpers import _build_oauth_redirect, _first_party_oauth_client
+from authglow.api.oauth_shared import get_current_user
 from authglow.core.config import get_settings
+from authglow.core.json_types import JsonDict
 from authglow.core.rate_limit import limiter
 from authglow.models.audit_events import AuditEventType
 from authglow.models.audit_metadata import ConsentMetadata
+from authglow.models.user import User
 from authglow.services.audit import AuditService
 from authglow.services.dpop import extract_dpop_proof
 from authglow.services.oauth.authorize_flow import build_consent_payload
@@ -33,7 +36,7 @@ from authglow.services.oauth.resource_binding import (
 )
 from authglow.services.oauth2 import OAuth2Service
 from authglow.services.oauth_client import OAuth2ClientStorage
-from authglow.services.oauth_consent import OAuth2ConsentService
+from authglow.services.oauth_consent import OAuth2ConsentService, build_consent_view
 from authglow.services.session import SessionService
 
 router = APIRouter(tags=["OAuth2 Consent"])
@@ -313,10 +316,23 @@ async def process_consent(
     remember_consent = remember.lower() == "true"
 
     if not is_approved:
+        denied_metadata: dict = {
+            "client_id": session["client_id"],
+            "scopes": session["scope"],
+        }
+        if decision is not None:
+            denied_metadata.update(
+                {
+                    "resource_server_id": decision.resource_server_id,
+                    "resource_server_name": decision.resource_server.name,
+                    "resource_name": decision.resource_server.name,
+                    "resource_uri": decision.resource_uri,
+                }
+            )
         await audit_service.log_event(
             event_type="oauth2_consent_denied",
             user_id=session["user_id"],
-            metadata={"client_id": session["client_id"], "scopes": session["scope"]},
+            metadata=denied_metadata,
             severity="info",
             ip_address=request.client.host if request.client else None,
         )
@@ -368,6 +384,12 @@ async def process_consent(
             consent_id="",  # Will be set after creation
             granted_by=session["user_id"],
             scopes=validated_scopes,
+            resource_server_id=resource_server_id if decision is not None else None,
+            resource_server_name=(
+                decision.resource_server.name if decision is not None else None
+            ),
+            resource_name=decision.resource_server.name if decision is not None else None,
+            resource_uri=resource_uri if decision is not None else None,
         ),
         severity="info",
     )
@@ -401,3 +423,82 @@ async def process_consent(
     )
 
     return {"approved": True, "authorization_code": auth_code.code, "redirect_url": redirect_url}
+
+
+@router.get("/api/oauth2/consents", response_model=None)
+@router.get("/api/profile/consents", response_model=None)
+@router.get("/api/users/me/oauth-consents", response_model=None)
+@router.get("/api/consents", response_model=None)
+async def list_my_consents(
+    current_user: User = Depends(get_current_user),
+    consent_service: OAuth2ConsentService = Depends(get_oauth2_consent_service),
+) -> List[JsonDict]:
+    """List the current user's connected apps/consents with resource context."""
+    settings = _runtime_settings()
+    consents = await consent_service.list_user_consents(current_user.id)
+    client_storage = OAuth2ClientStorage()
+    items: List[JsonDict] = []
+    for consent in consents:
+        client = await client_storage.get_client(consent.client_id)
+        client_name = client.client_name if client else consent.client_id
+        items.append(await build_consent_view(settings, consent, client_name=client_name))
+    return items
+
+
+@router.delete("/api/oauth2/consents/{consent_id}", response_model=None)
+@router.post("/api/oauth2/consents/{consent_id}/revoke", response_model=None)
+@router.delete("/api/profile/consents/{consent_id}", response_model=None)
+@router.post("/api/profile/consents/{consent_id}/revoke", response_model=None)
+@router.delete("/api/users/me/oauth-consents/{consent_id}", response_model=None)
+@router.post("/api/users/me/oauth-consents/{consent_id}/revoke", response_model=None)
+@router.delete("/api/consents/{consent_id}", response_model=None)
+@router.post("/api/consents/{consent_id}/revoke", response_model=None)
+async def revoke_my_consent(
+    consent_id: str,
+    current_user: User = Depends(get_current_user),
+    consent_service: OAuth2ConsentService = Depends(get_oauth2_consent_service),
+    audit_service: AuditService = Depends(get_audit_service),
+) -> dict:
+    """Revoke one of the current user's consents (per consent key)."""
+    consent = await consent_service.get_consent(consent_id)
+    if consent is None or getattr(consent, "user_id", None) != current_user.id:
+        raise HTTPException(status_code=404, detail="Consent not found")
+
+    success = await consent_service.revoke_consent(consent_id)
+    if not success:
+        raise HTTPException(status_code=404, detail="Consent not found")
+
+    settings = _runtime_settings()
+    metadata_kwargs: dict = {}
+    resource_server_id = getattr(consent, "resource_server_id", None)
+    if isinstance(resource_server_id, str) and resource_server_id:
+        snapshot_uri = getattr(consent, "resource_uri", None)
+        from authglow.services.oauth_consent import resolve_resource_server_display
+
+        server_name, resolved_uri = await resolve_resource_server_display(
+            settings,
+            resource_server_id,
+            snapshot_uri if isinstance(snapshot_uri, str) else None,
+        )
+        metadata_kwargs["resource_server_id"] = resource_server_id
+        if server_name is not None:
+            metadata_kwargs["resource_server_name"] = server_name
+            metadata_kwargs["resource_name"] = server_name
+        if resolved_uri is not None:
+            metadata_kwargs["resource_uri"] = resolved_uri
+
+    await audit_service.log_event(
+        event_type=AuditEventType.CONSENT_REVOKED,
+        user_id=current_user.id,
+        email=current_user.email,
+        metadata=ConsentMetadata(
+            client_id=consent.client_id,
+            consent_id=consent_id,
+            granted_by=current_user.id,
+            scopes=list(getattr(consent, "scopes", None) or []),
+            **metadata_kwargs,
+        ),
+        severity="info",
+    )
+
+    return {"message": "Consent revoked successfully", "consent_id": consent_id}

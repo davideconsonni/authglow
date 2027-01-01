@@ -4,11 +4,14 @@
 // which keeps UserDrawer focused on fetching, mutations and modal
 // orchestration.
 
+import { useState } from 'react'
 import {
   AlertTriangle, Fingerprint, Globe, History, KeyRound, Loader2,
   LogOut, Monitor, Smartphone, Trash2,
 } from 'lucide-react'
+import { api } from '../../lib/api'
 import { formatDateTime } from '../../lib/utils'
+import { notify } from '../../stores/toastStore'
 
 export interface SessionItem {
   id: string; client_id: string; scopes: string[]
@@ -40,6 +43,10 @@ export interface OAuthConsentItem {
   consent_id: string; client_id: string; client_name: string
   scopes: string[]; granted_at: string; expires_at: string | null
   revoked: boolean; revoked_at: string | null
+  resource_server_id?: string | null
+  resource_server_name?: string | null
+  resource_name?: string | null
+  resource_uri?: string | null
 }
 
 interface SessionsTabProps {
@@ -227,9 +234,34 @@ export function SecurityEventsTab({ events }: SecurityEventsTabProps) {
 
 interface ConnectedAppsTabProps {
   consents: OAuthConsentItem[] | undefined
+  onRevoke?: (consentId: string) => void
 }
 
-export function ConnectedAppsTab({ consents }: ConnectedAppsTabProps) {
+function consentResourceLabel(consent: OAuthConsentItem): string {
+  return consent.resource_server_name || consent.resource_name || consent.resource_uri || consent.resource_server_id || ''
+}
+
+export function ConnectedAppsTab({ consents, onRevoke }: ConnectedAppsTabProps) {
+  const [localRevoked, setLocalRevoked] = useState<Set<string>>(new Set())
+  const [revokingId, setRevokingId] = useState<string | null>(null)
+
+  const handleRevoke = async (consentId: string) => {
+    if (onRevoke) {
+      onRevoke(consentId)
+      return
+    }
+    setRevokingId(consentId)
+    try {
+      await api.post(`/api/admin/oauth-consents/${consentId}/revoke`)
+      setLocalRevoked(prev => new Set(prev).add(consentId))
+      notify.success('Consent revoked.')
+    } catch (err: unknown) {
+      notify.error(err instanceof Error ? err.message : 'Failed to revoke consent')
+    } finally {
+      setRevokingId(null)
+    }
+  }
+
   return (
     <div className="p-6 space-y-3">
       <h3 className="text-xs font-semibold text-text-muted uppercase tracking-wider flex items-center gap-1.5">
@@ -241,23 +273,48 @@ export function ConnectedAppsTab({ consents }: ConnectedAppsTabProps) {
         <p className="text-xs text-text-muted italic py-2">No connected apps</p>
       ) : (
         <div className="space-y-1.5">
-          {consents.filter(c => !c.revoked).map(c => (
-            <div key={c.consent_id} className="flex items-center justify-between rounded-lg border border-surface-2 bg-surface-1 px-3 py-2 text-sm">
+          {consents.filter(c => !c.revoked && !localRevoked.has(c.consent_id)).map(c => (
+            <div key={c.consent_id} data-testid={`connected-app-row-${c.consent_id}`} className="flex items-center justify-between rounded-lg border border-surface-2 bg-surface-1 px-3 py-2 text-sm">
               <div className="min-w-0">
                 <p className="text-text-primary font-medium">{c.client_name}</p>
+                {(c.resource_server_id || c.resource_uri) && (
+                  <div data-testid={`connected-app-resource-${c.consent_id}`}>
+                    {consentResourceLabel(c) && (
+                      <p className="text-xs text-text-secondary font-medium">{consentResourceLabel(c)}</p>
+                    )}
+                    {c.resource_uri && <p className="text-xs text-text-muted break-all">{c.resource_uri}</p>}
+                  </div>
+                )}
                 <p className="text-xs text-text-muted">
                   {c.scopes.join(', ')} · {formatDateTime(c.granted_at)}
                 </p>
               </div>
+              <button
+                onClick={() => void handleRevoke(c.consent_id)}
+                disabled={revokingId === c.consent_id}
+                className="shrink-0 rounded p-1 text-text-muted hover:text-semantic-error ml-2 disabled:opacity-50"
+                title="Revoke consent"
+                aria-label="Revoke consent"
+              >
+                <Trash2 size={14} />
+              </button>
             </div>
           ))}
-          {consents.filter(c => c.revoked).length > 0 && (
+          {consents.filter(c => c.revoked || localRevoked.has(c.consent_id)).length > 0 && (
             <>
               <p className="text-xs text-text-muted pt-2 pb-1 uppercase tracking-wider">Revoked</p>
-              {consents.filter(c => c.revoked).map(c => (
+              {consents.filter(c => c.revoked || localRevoked.has(c.consent_id)).map(c => (
                 <div key={c.consent_id} className="flex items-center justify-between rounded-lg border border-surface-2 bg-surface-1 px-3 py-2 text-sm opacity-60">
                   <div className="min-w-0">
                     <p className="text-text-primary font-medium">{c.client_name}</p>
+                    {(c.resource_server_id || c.resource_uri) && (
+                      <div>
+                        {consentResourceLabel(c) && (
+                          <p className="text-xs text-text-secondary">{consentResourceLabel(c)}</p>
+                        )}
+                        {c.resource_uri && <p className="text-xs text-text-muted break-all">{c.resource_uri}</p>}
+                      </div>
+                    )}
                     <p className="text-xs text-text-muted">Revoked {c.revoked_at ? formatDateTime(c.revoked_at) : ''}</p>
                   </div>
                 </div>

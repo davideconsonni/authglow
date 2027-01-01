@@ -340,6 +340,11 @@ class ConsentMetadata(OAuth2BaseMetadata):
 
     consent_id: str
     granted_by: str  # user_id
+    # Resource-bound consent context (spec §2.4/§4.4/§5); absent for legacy.
+    resource_server_id: Optional[str] = None
+    resource_server_name: Optional[str] = None
+    resource_name: Optional[str] = None
+    resource_uri: Optional[str] = None
 
 
 class DeviceCodeMetadata(OAuth2BaseMetadata):
@@ -415,6 +420,12 @@ class AdminConsentRevokedMetadata(AdminActionMetadata):
 
     consent_id: str
     client_id: str
+    # Resource-bound consent context (spec §4.4/§5); absent for legacy.
+    resource_server_id: Optional[str] = None
+    resource_server_name: Optional[str] = None
+    resource_name: Optional[str] = None
+    resource_uri: Optional[str] = None
+    revoked_by: Optional[str] = None
 
 
 class AdminTokenRevokedMetadata(AdminActionMetadata):
