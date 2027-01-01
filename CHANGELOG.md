@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Software factory portable bundle: `docs/internals/factory/README.md` (zip-and-hand-off guide with a ready prompt for a coding agent) plus `docs/internals/factory/reference/` with the sanitized working AuthGlow implementation (workflows, orchestrator scripts, gate, affected mapper, result check, docs check, CodeGraph config/guard/warmup, agent profile, unit tests). `backend/scripts/export_factory_kit.py` exports the copies and `backend/tests/unit/test_factory_kit.py` keeps them in sync and free of provider literals; the reference README maps each file to its destination and the adaptations another repository needs.
 - Software factory blueprint (`docs/internals/factory/software-factory-blueprint.md`): portable, agent-executable specification for bootstrapping the issue-to-PR factory in another repository, covering durable branches, the shared adaptive verification gate, bounded repair loop, CodeGraph enforcement, batch/epic mode, GitHub App PR authentication, observability, security, phased implementation, a proof-run matrix and embedded templates.
 - PostgreSQL performance and capacity reference (`docs/product/reference/performance.md`) with measured login/refresh baselines, before/after optimization results and multi-instance throughput; the load harness now supports separate instances via `run_baseline.py --instances N`.
 
