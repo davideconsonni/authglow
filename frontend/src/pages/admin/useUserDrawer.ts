@@ -72,7 +72,7 @@ export function useUserDrawer(userId: string, onClose: () => void, onUserUpdated
   const { data: securityEvents } = useApiQuery<{ items: SecurityEventItem[]; total: number }>(
     queryKeys.users.securityEvents(userId), `/api/admin/users/${userId}/security-events`, { enabled: true },
   )
-  const { data: oauthConsents } = useApiQuery<OAuthConsentItem[]>(
+  const { data: oauthConsents, refetch: refetchOAuthConsents } = useApiQuery<OAuthConsentItem[]>(
     queryKeys.users.oauthConsents(userId), `/api/admin/users/${userId}/oauth-consents`, { enabled: true },
   )
   const { data: adminActions } = useApiQuery<{ items: AdminActionItem[]; total: number }>(
@@ -249,6 +249,17 @@ export function useUserDrawer(userId: string, onClose: () => void, onUserUpdated
     }
   }
 
+  const handleRevokeConsent = async (consentId: string) => {
+    try {
+      await api.post(`/api/admin/oauth-consents/${consentId}/revoke`)
+      notify.success('Consent revoked.')
+      refetchOAuthConsents()
+      refreshUserData()
+    } catch (e) {
+      notify.error(e instanceof Error ? e.message : 'Failed to revoke consent')
+    }
+  }
+
   const handleSuspend = async () => {
     setSaving(true); setSuspendError(null)
     try {
@@ -370,6 +381,7 @@ export function useUserDrawer(userId: string, onClose: () => void, onUserUpdated
     addScope, removeScope,
     refreshUserData,
     handleSave, handleSetPassword, handleConfirmAction, handleRevokeSession,
+    handleRevokeConsent,
     handleSuspend, handleExport, handleDeletePasskey,
     getActionTitle, getActionMessage,
     isLocked, isSuspended, initials,

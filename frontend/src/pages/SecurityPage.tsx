@@ -4,6 +4,7 @@ import { PageHeader } from '../components/layout/PageHeader'
 import { MFAEnrollment } from '../components/profile/MFAEnrollment'
 import { BackupCodes } from '../components/profile/BackupCodes'
 import { TrustedDevices } from '../components/profile/TrustedDevices'
+import { ConnectedApps } from '../components/profile/ConnectedApps'
 import { PasskeyManager } from '../components/profile/PasskeyManager'
 import { ChangePasswordForm } from '../components/profile/ChangePasswordForm'
 import { ChangeEmailForm } from '../components/profile/ChangeEmailForm'
@@ -51,6 +52,7 @@ export function SecurityPage() {
       <div className="space-y-6">
         <PageHeader title="Security" description="Managed by your identity provider." />
         <TrustedDevices />
+        <ConnectedApps />
         <div className="rounded-2xl border border-surface-2 bg-surface-1 p-6">
           <p className="text-sm text-text-secondary">
             Password, MFA, and passkeys are managed by your identity provider (Zitadel/Google/CIE).
@@ -118,6 +120,8 @@ export function SecurityPage() {
           <TrustedDevices />
         </div>
       </div>
+
+      <ConnectedApps />
 
       <div className="space-y-4">
         <h2 className="text-sm font-semibold text-text-primary">Credentials</h2>

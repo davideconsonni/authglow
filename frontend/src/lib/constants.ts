@@ -23,6 +23,7 @@ export const ROUTES = {
   SESSIONS: '/sessions',
   API_KEYS: '/api-keys',
   DEVICE_AUTHORIZATIONS: '/device-authorizations',
+  CONNECTED_APPS: '/connected-apps',
   ADMIN: {
     DASHBOARD: '/admin',
     USERS: '/admin/users',
