@@ -158,8 +158,8 @@ class TestCIMDSettings:
         assert fields["cimd_enabled"]["type"] == "boolean"
         assert fields["cimd_enabled"]["editable"] is True
         assert fields["cimd_allowed_hosts"]["value"] == []
-        assert fields["cimd_allowed_hosts"]["editable"] is False
-        assert fields["cimd_protected_identifiers"]["editable"] is False
+        assert fields["cimd_allowed_hosts"]["editable"] is True
+        assert fields["cimd_protected_identifiers"]["editable"] is True
 
 
 # ---------------------------------------------------------------------------

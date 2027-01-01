@@ -37,7 +37,6 @@ from authglow.services.rate_limit_config import (
 from authglow.services.settings_override import (
     InvalidSettingUpdateError,
     SettingsOverrideService,
-    _scalar_type_name,
     pristine_value,
 )
 
@@ -814,7 +813,7 @@ def _get_settings_fields(
                 "label": meta["label"],
                 "category": meta["category"],
                 "restart_required": meta["restart_required"],
-                "editable": _scalar_type_name(raw_value) != "other",
+                "editable": True,
                 "overridden": overridden,
                 "env_value": pristine_value(field_name, raw_value),
             }
