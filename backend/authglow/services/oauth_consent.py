@@ -77,10 +77,17 @@ class OAuth2ConsentService:
         client_id: str,
         scopes: List[str],
         expires_at: Optional[datetime] = None,
+        resource_server_id: Optional[str] = None,
+        resource_uri: Optional[str] = None,
     ) -> OAuth2Consent:
         """Create or overwrite a consent record for a user+client pair."""
         consent = OAuth2Consent(
-            user_id=user_id, client_id=client_id, scopes=scopes, expires_at=expires_at
+            user_id=user_id,
+            client_id=client_id,
+            scopes=scopes,
+            expires_at=expires_at,
+            resource_server_id=resource_server_id,
+            resource_uri=resource_uri,
         )
         await self._repository.create(consent)
         return consent
@@ -89,15 +96,28 @@ class OAuth2ConsentService:
         """Get a consent by ID (admin operation, scans all consents)."""
         return await self._repository.get_by_id(consent_id)
 
-    async def get_user_consent(self, user_id: str, client_id: str) -> Optional[OAuth2Consent]:
+    async def get_user_consent(
+        self,
+        user_id: str,
+        client_id: str,
+        resource_server_id: Optional[str] = None,
+    ) -> Optional[OAuth2Consent]:
         """Get existing consent for user and client — O(1) direct path lookup."""
+        if resource_server_id is not None:
+            return await self._repository.get_for_user_client_resource(
+                user_id, client_id, resource_server_id
+            )
         return await self._repository.get_for_user_client(user_id, client_id)
 
     async def check_consent(
-        self, user_id: str, client_id: str, required_scopes: List[str]
+        self,
+        user_id: str,
+        client_id: str,
+        required_scopes: List[str],
+        resource_server_id: Optional[str] = None,
     ) -> Tuple[bool, Optional[OAuth2Consent]]:
         """Check if user has granted consent for the requested scopes."""
-        consent = await self.get_user_consent(user_id, client_id)
+        consent = await self.get_user_consent(user_id, client_id, resource_server_id)
         if not consent:
             return False, None
         has_all_scopes = all(scope in consent.scopes for scope in required_scopes)

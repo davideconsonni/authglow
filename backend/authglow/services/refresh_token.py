@@ -112,6 +112,8 @@ class RefreshTokenService:
         issued_ip: Optional[str] = None,
         expires_in_days: Optional[int] = None,
         parent_token_id: Optional[str] = None,
+        resource_server_id: Optional[str] = None,
+        resource_uri: Optional[str] = None,
     ) -> RefreshToken:
         """Create a new refresh token.
 
@@ -139,6 +141,8 @@ class RefreshTokenService:
             expires_at=utcnow() + timedelta(days=expires_in_days),
             issued_ip=issued_ip,
             parent_token_id=parent_token_id,
+            resource_server_id=resource_server_id,
+            resource_uri=resource_uri,
         )
 
         await self._repo.create(refresh_token)
@@ -185,6 +189,8 @@ class RefreshTokenService:
         client_id: str,
         ip_address: Optional[str] = None,
         requested_scopes: Optional[List[str]] = None,
+        resource_server_id: Optional[str] = None,
+        resource_uri: Optional[str] = None,
     ) -> Tuple[Optional[RefreshToken], Optional[str]]:
         """Validate a refresh token and automatically rotate it.
 
@@ -225,6 +231,12 @@ class RefreshTokenService:
             await self._revoke_token_family(rt, ip_address=ip_address)
             return None, "Token reuse detected - all tokens in family revoked"
 
+        # A bound refresh token keeps its resource binding through rotation.
+        if resource_server_id is None:
+            resource_server_id = getattr(rt, "resource_server_id", None)
+        if resource_uri is None:
+            resource_uri = getattr(rt, "resource_uri", None)
+
         # RFC 6749 §6 scope narrowing — read-only computation, safe
         # outside the rotation lock (granted scopes are immutable
         # during rotation). ``requested_scopes is None`` means no
@@ -258,6 +270,8 @@ class RefreshTokenService:
                     scopes=new_scopes,
                     issued_ip=ip_address,
                     parent_token_id=rt.token_id,
+                    resource_server_id=resource_server_id,
+                    resource_uri=resource_uri,
                 )
 
                 rt.replaced_by = new_token.token_id

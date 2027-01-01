@@ -16,6 +16,7 @@ from authglow.api.oauth_errors import (
     INVALID_GRANT,
     INVALID_REQUEST,
     INVALID_SCOPE,
+    INVALID_TARGET,
     OAuth2Error,
 )
 from authglow.core.datetime import utcnow
@@ -25,7 +26,17 @@ from authglow.services.oauth.client_auth import (
     enforce_grant_allowed,
     require_dpop_proof_if_bound,
 )
+from authglow.services.oauth.resource_binding import (
+    BoundResourceDecision,
+    ResourceBindingError,
+    canonicalize_resource_values,
+    evaluate_bound_transaction,
+    is_bound_value,
+    reject_bound_dpop,
+    split_bound_scopes,
+)
 from authglow.services.oauth.types import TokenContext, TokenRequest, TokenResult
+from authglow.services.resource_server import resolve_bound_access_token_lifetime
 
 
 async def handle_device_code(
@@ -133,33 +144,98 @@ async def handle_device_code(
         if not user or not user.is_active:
             raise OAuth2Error(INVALID_GRANT, "Invalid user", status_code=401)
 
-        # Scope processing — previously raw scopes from the stored
-        # request were minted verbatim.
-        try:
-            scopes_list = await oauth2_service.process_scopes(
-                resolved_device_client_id, auth.scope.split()
+        auth_rsid = getattr(auth, "resource_server_id", None)
+        auth_ruri = getattr(auth, "resource_uri", None)
+        stored_bound = is_bound_value(auth_rsid) and is_bound_value(auth_ruri)
+        bound_decision: Optional[BoundResourceDecision] = None
+
+        if not stored_bound:
+            if req.resource:
+                raise OAuth2Error(
+                    INVALID_TARGET,
+                    "Resource does not match the device authorization",
+                    status_code=400,
+                )
+            # Scope processing — previously raw scopes from the stored
+            # request were minted verbatim.
+            try:
+                scopes_list = await oauth2_service.process_scopes(
+                    resolved_device_client_id, auth.scope.split()
+                )
+            except ValueError as exc:
+                raise OAuth2Error(INVALID_SCOPE, str(exc), status_code=400) from exc
+        else:
+            try:
+                reject_bound_dpop(oauth_client, req.dpop_proof)
+                canonical = canonicalize_resource_values(req.resource, ctx.settings)
+            except ResourceBindingError as exc:
+                raise OAuth2Error(exc.error, exc.description, status_code=400) from exc
+            if canonical is None or canonical != auth_ruri:
+                raise OAuth2Error(
+                    INVALID_TARGET,
+                    "Resource does not match the device authorization",
+                    status_code=400,
+                )
+            try:
+                bound_decision = await evaluate_bound_transaction(
+                    ctx.settings,
+                    stored_resource_server_id=auth_rsid,
+                    stored_resource_uri=auth_ruri,
+                    resource_values=req.resource,
+                    client_id=resolved_device_client_id,
+                    requested_scopes=auth.scope.split() if auth.scope else [],
+                    flow="user",
+                    allow_oidc_control=True,
+                )
+            except ResourceBindingError as exc:
+                raise OAuth2Error(exc.error, exc.description, status_code=400) from exc
+            scopes_list = list(bound_decision.allowed_scopes)
+
+        bound = bound_decision is not None
+        if bound and bound_decision is not None:
+            access_scopes, _control = split_bound_scopes(scopes_list)
+            bound_lifetime = resolve_bound_access_token_lifetime(
+                bound_decision.resource_server
             )
-        except ValueError as exc:
-            raise OAuth2Error(INVALID_SCOPE, str(exc), status_code=400) from exc
+        else:
+            access_scopes = scopes_list
+            bound_lifetime = None
 
         claim_policy_service = ctx.claim_policy_service
         extra_claims = await claim_policy_service.build_claims(
             user,
             client_id=resolved_device_client_id,
-            scopes=scopes_list,
+            scopes=access_scopes,
             target=ClaimTarget.ACCESS_TOKEN,
         )
-        access_token_response = ctx.jwt_service.create_token_response(
-            user.id,
-            user.email,
-            scopes_list,
-            include_refresh=False,
-            audience=resolved_device_client_id,
-            azp=resolved_device_client_id,
-            cnf=device_dpop_cnf,
-            token_type="DPoP" if device_dpop_cnf else "Bearer",
-            extra_claims=extra_claims,
-        )
+        if bound_decision is not None:
+            access_token_response = ctx.jwt_service.create_token_response(
+                user.id,
+                user.email,
+                access_scopes,
+                include_refresh=False,
+                audience=bound_decision.resource_uri,
+                azp=resolved_device_client_id,
+                cnf=None,
+                token_type="Bearer",
+                extra_claims=extra_claims,
+                expires_in=bound_lifetime,
+                typ="at+jwt",
+                client_id=resolved_device_client_id,
+                include_email=False,
+            )
+        else:
+            access_token_response = ctx.jwt_service.create_token_response(
+                user.id,
+                user.email,
+                scopes_list,
+                include_refresh=False,
+                audience=resolved_device_client_id,
+                azp=resolved_device_client_id,
+                cnf=device_dpop_cnf,
+                token_type="DPoP" if device_dpop_cnf else "Bearer",
+                extra_claims=extra_claims,
+            )
 
         # OIDC Core §11: refresh token only with granted
         # ``offline_access`` — same gate as the authorization_code
@@ -167,13 +243,20 @@ async def handle_device_code(
         # theft detection — previously a JWT the refresh endpoint
         # could never accept.
         if "offline_access" in scopes_list:
+            rt_kwargs: dict = {}
+            if bound_decision is not None:
+                rt_kwargs = {
+                    "resource_server_id": bound_decision.resource_server_id,
+                    "resource_uri": bound_decision.resource_uri,
+                }
             rt = await ctx.refresh_token_service.create_refresh_token(
                 user_id=user.id,
                 client_id=resolved_device_client_id,
-                scopes=scopes_list,
+                scopes=access_scopes if bound_decision is not None else scopes_list,
                 issued_ip=req.client_ip,
                 # VAPT-058: lifetime is policy, not a hardcoded constant
                 expires_in_days=settings.refresh_token_expire_days,
+                **rt_kwargs,
             )
             access_token_response.refresh_token = rt.token
 

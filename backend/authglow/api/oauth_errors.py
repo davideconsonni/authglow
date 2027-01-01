@@ -43,6 +43,7 @@ INVALID_GRANT = "invalid_grant"
 UNAUTHORIZED_CLIENT = "unauthorized_client"
 UNSUPPORTED_GRANT_TYPE = "unsupported_grant_type"
 INVALID_SCOPE = "invalid_scope"
+INVALID_TARGET = "invalid_target"
 
 
 class OAuth2Error(HTTPException):

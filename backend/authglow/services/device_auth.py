@@ -58,6 +58,8 @@ class DeviceAuthorizationService:
         client_id: str,
         scope: str,
         verification_uri: str,
+        resource_server_id: Optional[str] = None,
+        resource_uri: Optional[str] = None,
     ) -> DeviceAuthorization:
         """Create a new device authorization request."""
         now = datetime.now(timezone.utc)
@@ -70,6 +72,8 @@ class DeviceAuthorizationService:
             expires_at=now + timedelta(seconds=self.settings.device_code_expire_seconds),
             interval=self.settings.device_poll_interval_seconds,
             status="pending",
+            resource_server_id=resource_server_id,
+            resource_uri=resource_uri,
         )
         await self._repo.create(auth)
         logger.info(

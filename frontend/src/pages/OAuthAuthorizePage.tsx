@@ -21,6 +21,19 @@ interface ClientInfo {
   branding?: Record<string, unknown> | null
 }
 
+interface ResourceInfo {
+  resource_server_id?: string
+  name: string
+  resource_uri: string
+  host?: string
+  description?: string | null
+  logo_uri?: string | null
+  documentation_uri?: string | null
+  policy_uri?: string | null
+  tos_uri?: string | null
+  kind?: string
+}
+
 interface AuthorizeResponse {
   redirect_url?: string
   consent_required?: boolean
@@ -29,6 +42,7 @@ interface AuthorizeResponse {
   password_expired?: boolean
   email?: string
   client_name?: string
+  client_id?: string
   client_description?: string | null
   client_logo_uri?: string | null
   client_homepage_uri?: string | null
@@ -36,7 +50,8 @@ interface AuthorizeResponse {
   client_privacy_uri?: string | null
   redirect_uri?: string | null
   branding?: Record<string, unknown> | null
-  scopes?: Array<{ name: string; description: string }>
+  scopes?: Array<{ name: string; description: string; display_name?: string | null }>
+  resource?: ResourceInfo | null
 }
 
 type Phase = 'loading' | 'login' | 'consent'
@@ -75,6 +90,8 @@ export function OAuthAuthorizePage() {
   const acrValues = searchParams.get('acr_values') || ''
   const requestUri = searchParams.get('request_uri') || ''
   const mfaSessionToken = searchParams.get('mfa_session_token') || ''
+  const resourceKey = searchParams.getAll('resource').filter(Boolean).join('\n')
+  const resourceValues = resourceKey ? resourceKey.split('\n') : []
 
   // OIDC Core §3.1.2.1: prompt=none MUST NOT display authentication UI.
   // Auto-submit the request to the backend on mount; with a session cookie
@@ -84,13 +101,14 @@ export function OAuthAuthorizePage() {
   // network error after the redirect has already been delivered).
   const isPromptNone = prompt.split(/\s+/).includes('none')
 
-  const authorizeFormBody = (): Record<string, string> => {
-    const body: Record<string, string> = {
+  const authorizeFormBody = (): Record<string, string | string[]> => {
+    const body: Record<string, string | string[]> = {
       client_id: clientId,
       redirect_uri: redirectUri,
       scope,
       state,
     }
+    if (resourceValues.length) body.resource = resourceValues
     if (responseType) body.response_type = responseType
     if (codeChallenge) {
       body.code_challenge = codeChallenge
@@ -138,9 +156,13 @@ export function OAuthAuthorizePage() {
       let cancelled = false
       const loadConsentAfterMfa = async () => {
         try {
+          const consentCheckBody: Record<string, string | string[]> = {
+            session_token: mfaSessionToken,
+          }
+          if (resourceKey) consentCheckBody.resource = resourceKey.split('\n')
           const data = await api.postForm<AuthorizeResponse & { consent_required?: boolean }>(
             '/api/oauth2/consent/check',
-            { session_token: mfaSessionToken },
+            consentCheckBody,
           )
           if (cancelled) return
           if (data.redirect_url) {
@@ -189,7 +211,7 @@ export function OAuthAuthorizePage() {
     }
     fetchClientInfo()
     return () => { cancelled = true }
-  }, [clientId, redirectUri, responseType, mfaSessionToken, searchParams])
+  }, [clientId, redirectUri, responseType, mfaSessionToken, searchParams, resourceKey])
 
   useEffect(() => {
     if (phase !== 'login') return
@@ -295,7 +317,11 @@ export function OAuthAuthorizePage() {
         return
       }
       if (data.mfa_required) {
-        window.location.href = `/auth/mfa-verify?session_token=${encodeURIComponent(data.session_token || '')}&oauth=1`
+        let mfaUrl = `/auth/mfa-verify?session_token=${encodeURIComponent(data.session_token || '')}&oauth=1`
+        for (const resourceValue of resourceValues) {
+          mfaUrl += `&resource=${encodeURIComponent(resourceValue)}`
+        }
+        window.location.href = mfaUrl
         return
       }
       if (data.password_expired) {
@@ -345,6 +371,8 @@ export function OAuthAuthorizePage() {
         redirectUri={displayRedirectUri}
         branding={displayBranding}
         scopes={consentData.scopes || []}
+        clientId={consentData.client_id ?? clientId}
+        resource={consentData.resource ?? null}
       />
     )
   }

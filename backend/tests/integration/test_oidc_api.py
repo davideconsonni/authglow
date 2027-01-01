@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from authglow.api.oidc import router
 
 
-def _make_test_token(jwt_service, sub, scopes=None, audience="test-client"):
+def _make_test_token(jwt_service, sub, scopes=None, audience="test-client-id"):
     """Helper to create a valid, aud-bound access token JWT (OIDC Core §3.1.3.7)."""
 
     if scopes is None:

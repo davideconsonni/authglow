@@ -27,5 +27,7 @@ class MFASession(BaseModel):
     code_challenge: str | None = None
     code_challenge_method: str | None = None
     nonce: str | None = None
+    resource_server_id: str | None = None
+    resource_uri: str | None = None
     created_at: datetime = Field(default_factory=utcnow)
     expires_at: datetime  # Short-lived (5 minutes)

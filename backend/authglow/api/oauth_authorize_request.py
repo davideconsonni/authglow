@@ -8,7 +8,7 @@ response: this module either returns the resolved
 the historical order of the gates and their messages.
 """
 
-from typing import FrozenSet, Optional
+from typing import FrozenSet, List, Optional
 
 from authglow.api.oauth_helpers import (
     _first_party_oauth_client,
@@ -21,6 +21,13 @@ from authglow.services.oauth.authorize_auth import AuthorizeContext
 from authglow.services.oauth.authorize_flow import (
     resolve_pushed_request,
     validate_pkce,
+)
+from authglow.services.oauth.resource_binding import (
+    ResourceBindingError,
+    canonicalize_resource_values,
+    evaluate_bound_transaction,
+    is_bound_value,
+    resolve_bound_authorization,
 )
 from authglow.services.oauth2 import OAuth2Service
 from authglow.services.oidc_claims import (
@@ -76,6 +83,7 @@ async def prepare_authorize_request(
     email: Optional[str],
     client_ip: Optional[str],
     user_agent: Optional[str],
+    resource: Optional[List[str]] = None,
 ) -> AuthorizeContext:
     """Validate the client, redirect URI, PAR/PKCE, state, type and scope.
 
@@ -122,6 +130,8 @@ async def prepare_authorize_request(
     # ``redirect_uri`` was validated at push time against the same
     # client; the presented ``client_id`` must own the request
     # (binding), and consumption is single-use.
+    pushed_resource_server_id: Optional[str] = None
+    pushed_resource_uri: Optional[str] = None
     if request_uri is not None:
         pushed = await resolve_pushed_request(par_service, client_id, request_uri)
         if pushed is None:
@@ -142,6 +152,8 @@ async def prepare_authorize_request(
         prompt = pushed.prompt
         max_age = pushed.max_age
         claims = pushed.claims
+        pushed_resource_server_id = pushed.resource_server_id
+        pushed_resource_uri = pushed.resource_uri
     elif getattr(client, "require_par", False):
         raise AuthorizeRedirectError(
             error="invalid_request",
@@ -152,7 +164,7 @@ async def prepare_authorize_request(
             state=_validate_state(state, settings.oauth2_state_min_length),
         )
 
-    pkce_error = validate_pkce(settings, client, code_challenge)
+    pkce_error = validate_pkce(settings, client, code_challenge, code_challenge_method)
     if pkce_error:
         raise AuthorizeHttpError(pkce_error)
 
@@ -205,11 +217,107 @@ async def prepare_authorize_request(
         )
 
     requested_scopes = scope.split() if scope else []
-    try:
-        processed_scopes = await oauth2_service.process_scopes(client_id, requested_scopes)
-        validated_scope = " ".join(processed_scopes)
-    except ValueError as exc:
-        raise AuthorizeHttpError("Invalid scope") from exc
+    bound_resource_server_id: Optional[str] = None
+    bound_resource_uri: Optional[str] = None
+    bound_resource_server = None
+
+    stored_bound = is_bound_value(pushed_resource_server_id) and is_bound_value(
+        pushed_resource_uri
+    )
+    if request_uri is not None and (
+        is_bound_value(pushed_resource_server_id) != is_bound_value(pushed_resource_uri)
+    ):
+        raise AuthorizeRedirectError(
+            error="invalid_target",
+            description="Invalid or unknown resource",
+            state=valid_state,
+        )
+
+    if request_uri is not None and stored_bound:
+        bound_resource_server_id = pushed_resource_server_id
+        bound_resource_uri = pushed_resource_uri
+        if resource:
+            try:
+                supplied = canonicalize_resource_values(resource, settings)
+            except ResourceBindingError as exc:
+                raise AuthorizeRedirectError(
+                    error=exc.error, description=exc.description, state=valid_state
+                ) from exc
+            if supplied != bound_resource_uri:
+                raise AuthorizeRedirectError(
+                    error="invalid_target",
+                    description="Invalid or unknown resource",
+                    state=valid_state,
+                )
+        if getattr(client, "dpop_bound", None) is True:
+            raise AuthorizeRedirectError(
+                error="invalid_request",
+                description="DPoP is not supported for resource-bound flows",
+                state=valid_state,
+            )
+        try:
+            decision = await evaluate_bound_transaction(
+                settings,
+                stored_resource_server_id=bound_resource_server_id,
+                stored_resource_uri=bound_resource_uri,
+                resource_values=[bound_resource_uri],
+                client_id=client_id,
+                requested_scopes=requested_scopes,
+                flow="user",
+                allow_oidc_control=True,
+            )
+        except ResourceBindingError as exc:
+            raise AuthorizeRedirectError(
+                error=exc.error, description=exc.description, state=valid_state
+            ) from exc
+        bound_resource_server = decision.resource_server
+        validated_scope = " ".join(decision.allowed_scopes)
+    elif request_uri is not None:
+        # Pushed legacy request: a resource parameter cannot upgrade it.
+        if resource:
+            raise AuthorizeRedirectError(
+                error="invalid_target",
+                description="Invalid or unknown resource",
+                state=valid_state,
+            )
+        try:
+            processed_scopes = await oauth2_service.process_scopes(client_id, requested_scopes)
+            validated_scope = " ".join(processed_scopes)
+        except ValueError as exc:
+            raise AuthorizeHttpError("Invalid scope") from exc
+    else:
+        try:
+            decision = await resolve_bound_authorization(
+                settings,
+                resource,
+                client_id=client_id,
+                requested_scopes=requested_scopes,
+                flow="user",
+                allow_oidc_control=True,
+            )
+        except ResourceBindingError as exc:
+            raise AuthorizeRedirectError(
+                error=exc.error, description=exc.description, state=valid_state
+            ) from exc
+        if decision is None:
+            try:
+                processed_scopes = await oauth2_service.process_scopes(
+                    client_id, requested_scopes
+                )
+                validated_scope = " ".join(processed_scopes)
+            except ValueError as exc:
+                raise AuthorizeHttpError("Invalid scope") from exc
+        else:
+            if getattr(client, "dpop_bound", None) is True:
+                raise AuthorizeRedirectError(
+                    error="invalid_request",
+                    description="DPoP is not supported for resource-bound flows",
+                    state=valid_state,
+                )
+            bound_resource_server = decision.resource_server
+            bound_resource_server_id = decision.resource_server_id
+            bound_resource_uri = decision.resource_uri
+            validated_scope = " ".join(decision.allowed_scopes)
 
     email = await _apply_id_token_hint(storage, client_id, id_token_hint, email)
     prompts = _parse_prompts(prompt)
@@ -230,6 +338,9 @@ async def prepare_authorize_request(
         email=email,
         client_ip=client_ip,
         user_agent=user_agent,
+        resource_server_id=bound_resource_server_id,
+        resource_uri=bound_resource_uri,
+        resource_server=bound_resource_server,
     )
 
 

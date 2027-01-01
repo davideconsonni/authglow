@@ -31,7 +31,7 @@ class TokenData(BaseModel):
     """Data stored in JWT token."""
 
     sub: str  # user id
-    email: str
+    email: Optional[str] = None
     scopes: List[str] = Field(default_factory=list)
     exp: datetime
     iat: datetime
@@ -41,6 +41,11 @@ class TokenData(BaseModel):
     azp: Optional[str] = (
         None  # authorized party (OIDC Core §2) — the OAuth2 client that requested the token
     )
+    # Authoritative OAuth client identity on resource-bound and
+    # client_credentials tokens (reserved claim).
+    client_id: Optional[str] = None
+    # JOSE header ``typ`` of the decoded token (e.g. at+jwt / JWT).
+    typ: Optional[str] = None
     # T.3 / RFC 9449 / RFC 7800: ``cnf`` confirmation claim binds the
     # token to a specific key. Present for DPoP-bound tokens
     # (e.g. ``{"jkt": "<thumbprint>"}``). ``None`` for legacy bearer.
@@ -93,6 +98,10 @@ class AuthorizationCode(BaseModel):
     # attempt can revoke the previously issued access token (RFC 9700).
     issued_access_token_jti: Optional[str] = None
 
+    # Resource binding (RFC 8707). Both None = legacy flow.
+    resource_server_id: Optional[str] = None
+    resource_uri: Optional[str] = None
+
 
 class DeviceAuthorization(BaseModel):
     """OAuth 2.0 Device Authorization Grant (RFC 8628).
@@ -113,6 +122,8 @@ class DeviceAuthorization(BaseModel):
     authorized_at: Optional[datetime] = None
     last_poll_at: Optional[datetime] = None
     created_at: datetime = Field(default_factory=utcnow)
+    resource_server_id: Optional[str] = None
+    resource_uri: Optional[str] = None
 
 
 class OAuth2AuthorizationRequest(BaseModel):

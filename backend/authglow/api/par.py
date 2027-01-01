@@ -7,7 +7,7 @@ the full parameter set (see ``authorize_post``).
 """
 
 import contextlib
-from typing import Annotated, Optional
+from typing import Annotated, List, Optional
 
 from fastapi import APIRouter, Depends, Form, Request, status
 
@@ -29,6 +29,10 @@ from authglow.core.rate_limit import limiter
 from authglow.models.par import PushedAuthorizationResponse
 from authglow.services.audit import AuditService
 from authglow.services.oauth.client_auth import authenticate_client, enforce_grant_allowed
+from authglow.services.oauth.resource_binding import (
+    ResourceBindingError,
+    resolve_bound_authorization,
+)
 from authglow.services.oauth2 import OAuth2Service
 from authglow.services.par import PushedAuthorizationService
 
@@ -53,6 +57,7 @@ async def pushed_authorization_request(
     prompt: Annotated[Optional[str], Form()] = None,
     max_age: Annotated[Optional[int], Form()] = None,
     claims: Annotated[Optional[str], Form()] = None,
+    resource: Annotated[Optional[List[str]], Form()] = None,
     client_assertion_type: Annotated[Optional[str], Form()] = None,
     client_assertion: Annotated[Optional[str], Form()] = None,
     oauth2_service: OAuth2Service = Depends(get_oauth2_service),
@@ -101,16 +106,22 @@ async def pushed_authorization_request(
             status_code=400,
         )
 
-    if settings.enforce_pkce and not code_challenge:
+    if not code_challenge:
+        if oauth_client.require_pkce:
+            raise OAuth2Error(
+                INVALID_REQUEST,
+                "PKCE is required for this client, but code_challenge was not provided.",
+                status_code=400,
+            )
         raise OAuth2Error(
             INVALID_REQUEST,
             "PKCE is required for all OAuth 2.0 clients (RFC 7636, Security BCP).",
             status_code=400,
         )
-    if oauth_client.require_pkce and not code_challenge:
+    if code_challenge_method != "S256":
         raise OAuth2Error(
             INVALID_REQUEST,
-            "PKCE is required for this client, but code_challenge was not provided.",
+            "PKCE code_challenge_method must be S256 (RFC 7636, Security BCP).",
             status_code=400,
         )
 
@@ -121,11 +132,38 @@ async def pushed_authorization_request(
     )
 
     requested_scopes = scope.split() if scope else []
+    bound_decision = None
     try:
-        validated = await oauth2_service.process_scopes(resolved_client_id, requested_scopes)
-    except ValueError as exc:
-        raise OAuth2Error(INVALID_SCOPE, "Invalid scope", status_code=400) from exc
+        bound_decision = await resolve_bound_authorization(
+            settings,
+            resource,
+            client_id=resolved_client_id,
+            requested_scopes=requested_scopes,
+            flow="user",
+            allow_oidc_control=True,
+        )
+    except ResourceBindingError as exc:
+        raise OAuth2Error(exc.error, exc.description, status_code=400) from exc
+    if bound_decision is not None:
+        if getattr(oauth_client, "dpop_bound", None) is True:
+            raise OAuth2Error(
+                INVALID_REQUEST,
+                "DPoP is not supported for resource-bound flows",
+                status_code=400,
+            )
+        validated = list(bound_decision.allowed_scopes)
+    else:
+        try:
+            validated = await oauth2_service.process_scopes(resolved_client_id, requested_scopes)
+        except ValueError as exc:
+            raise OAuth2Error(INVALID_SCOPE, "Invalid scope", status_code=400) from exc
 
+    create_kwargs: dict = {}
+    if bound_decision is not None:
+        create_kwargs = {
+            "resource_server_id": bound_decision.resource_server_id,
+            "resource_uri": bound_decision.resource_uri,
+        }
     par = await par_service.create_request(
         client_id=resolved_client_id,
         redirect_uri=redirect_uri,
@@ -138,6 +176,7 @@ async def pushed_authorization_request(
         prompt=prompt,
         max_age=max_age,
         claims=claims,
+        **create_kwargs,
     )
 
     with contextlib.suppress(Exception):
