@@ -41,6 +41,12 @@ from authglow.services.oauth.grants.authorization_code import handle_authorizati
 from authglow.services.oauth.grants.client_credentials import handle_client_credentials
 from authglow.services.oauth.grants.device_code import handle_device_code
 from authglow.services.oauth.grants.refresh_token import handle_refresh_token
+from authglow.services.oauth.resource_binding import (
+    ResourceBindingError,
+    evaluate_persisted_bound_transaction,
+    extract_bound_binding,
+    reject_bound_dpop,
+)
 from authglow.services.oauth.types import (
     ClaimsRequestError,
     TokenContext,
@@ -59,6 +65,22 @@ _GRANT_HANDLERS: Dict[str, TokenHandler] = {
     "refresh_token": handle_refresh_token,
     "urn:ietf:params:oauth:grant-type:device_code": handle_device_code,
 }
+
+
+def _runtime_settings():
+    """Resolve settings through the patched config module unless overridden locally."""
+    from authglow.core import config as config_module
+
+    getter = get_settings
+    if getattr(getter, "__module__", "") == "authglow.core.config":
+        return config_module.get_settings()
+    try:
+        resolved = getter()
+    except Exception:
+        return config_module.get_settings()
+    if hasattr(resolved, "storage_path"):
+        return config_module.get_settings()
+    return resolved
 
 
 @limiter.limit("60/minute")
@@ -290,6 +312,7 @@ async def oauth2_mfa_verify(
     oauth2_service: OAuth2Service = Depends(get_oauth2_service),
     mfa_service: MFAService = Depends(get_mfa_service),
     session_service: SessionService = Depends(get_session_service),
+    resource: Annotated[Optional[List[str]], Form()] = None,
 ) -> dict:
     """Verify MFA code and complete OAuth2 authorization."""
     mfa_session = await session_service.get_mfa_session(session_token)
@@ -297,7 +320,12 @@ async def oauth2_mfa_verify(
         raise HTTPException(status_code=401, detail="Invalid or expired session")
 
     user = await storage.get_user(mfa_session.user_id)
-    if not user or not user.mfa_enabled or not user.mfa_verified:
+    if (
+        not user
+        or not getattr(user, "is_active", True)
+        or not user.mfa_enabled
+        or not user.mfa_verified
+    ):
         raise HTTPException(status_code=400, detail="MFA not properly configured")
 
     is_valid = False
@@ -324,6 +352,42 @@ async def oauth2_mfa_verify(
     if not is_valid:
         raise HTTPException(status_code=401, detail="Invalid MFA code")
 
+    settings = _runtime_settings()
+    try:
+        mfa_bound, mfa_rsid, mfa_ruri = extract_bound_binding(mfa_session)
+    except ResourceBindingError as exc:
+        raise OAuth2Error(exc.error, exc.description, status_code=400) from exc
+
+    requested_scopes = mfa_session.scope.split() if mfa_session.scope else []
+    bound_decision = None
+    if mfa_bound:
+        client = await oauth2_service.client_storage.get_client(mfa_session.client_id)
+        if not client or not getattr(client, "is_active", False):
+            raise HTTPException(status_code=400, detail="Invalid or inactive OAuth client")
+        try:
+            reject_bound_dpop(client, extract_dpop_proof(request))
+            bound_decision = await evaluate_persisted_bound_transaction(
+                settings,
+                stored_resource_server_id=mfa_rsid,  # type: ignore[arg-type]
+                stored_resource_uri=mfa_ruri,  # type: ignore[arg-type]
+                supplied_resource_values=resource,
+                client_id=mfa_session.client_id,
+                requested_scopes=requested_scopes,
+                flow="user",
+                allow_oidc_control=True,
+            )
+        except ResourceBindingError as exc:
+            raise OAuth2Error(exc.error, exc.description, status_code=400) from exc
+        validated_scope = " ".join(bound_decision.allowed_scopes)
+    else:
+        try:
+            processed_scopes = await oauth2_service.process_scopes(
+                mfa_session.client_id, requested_scopes
+            )
+            validated_scope = " ".join(processed_scopes)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Invalid scope") from exc
+
     await storage.update_last_login(user.id)
 
     if trust_device:
@@ -333,22 +397,6 @@ async def oauth2_mfa_verify(
         await mfa_service.add_trusted_device(user.id, device_fingerprint, "Browser")
 
     await session_service.delete_mfa_session(session_token)
-
-    requested_scopes = mfa_session.scope.split() if mfa_session.scope else []
-    mfa_rsid = getattr(mfa_session, "resource_server_id", None)
-    mfa_ruri = getattr(mfa_session, "resource_uri", None)
-    mfa_bound = isinstance(mfa_rsid, str) and bool(mfa_rsid) and isinstance(mfa_ruri, str) and bool(mfa_ruri)
-    if mfa_bound:
-        # Scopes were validated against the Resource Server at authorize time.
-        validated_scope = mfa_session.scope
-    else:
-        try:
-            processed_scopes = await oauth2_service.process_scopes(
-                mfa_session.client_id, requested_scopes
-            )
-            validated_scope = " ".join(processed_scopes)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail="Invalid scope") from exc
 
     bound_kwargs: dict = {}
     if mfa_bound:

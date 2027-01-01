@@ -4,7 +4,7 @@ Provides admin CRUD for external IdP configurations, and the public-facing
 login/callback endpoints for federated authentication flows.
 """
 
-from typing import List, Optional
+from typing import Annotated, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import RedirectResponse
@@ -27,6 +27,7 @@ from authglow.models.federation import (
 )
 from authglow.models.user import User
 from authglow.services.audit import AuditService
+from authglow.services.dpop import extract_dpop_proof
 from authglow.services.federation import FederationService
 from authglow.services.federation_callback import (
     FederatedAccountSuspended,
@@ -57,6 +58,22 @@ def get_federation_service() -> FederationService:
 
 def get_login_history_service() -> LoginHistoryService:
     return LoginHistoryService()
+
+
+def _runtime_settings():
+    """Resolve settings through the patched config module unless overridden locally."""
+    from authglow.core import config as config_module
+
+    getter = get_settings
+    if getattr(getter, "__module__", "") == "authglow.core.config":
+        return config_module.get_settings()
+    try:
+        resolved = getter()
+    except Exception:
+        return config_module.get_settings()
+    if hasattr(resolved, "storage_path"):
+        return config_module.get_settings()
+    return resolved
 
 
 # ---------------------------------------------------------------------------
@@ -99,6 +116,7 @@ async def federation_login(
     storage: FederationStorage = Depends(get_federation_storage),
     audit_service: AuditService = Depends(get_audit_service),
     service: FederationService = Depends(get_federation_service),
+    resource: Annotated[Optional[List[str]], Query()] = None,
 ) -> RedirectResponse:
     """Initiate federated login — redirect user to the external IdP.
 
@@ -123,7 +141,8 @@ async def federation_login(
             status_code=400, detail="Provider issuer must start with http:// or https://"
         )
 
-    callback_uri = f"{get_settings().base_url.rstrip('/')}/api/federation/callback"
+    settings = _runtime_settings()
+    callback_uri = f"{settings.base_url.rstrip('/')}/api/federation/callback"
     state_token = FederationStateToken()
 
     oauth2_context: Optional[dict] = None
@@ -138,6 +157,37 @@ async def federation_login(
             "response_type": response_type or "code",
             "oidc_nonce": oidc_nonce or "",
         }
+        if resource:
+            from authglow.services.oauth.resource_binding import (
+                ResourceBindingError,
+                reject_bound_dpop,
+                resolve_bound_authorization,
+            )
+
+            requested_scopes = (scope or "read").split()
+            try:
+                decision = await resolve_bound_authorization(
+                    settings,
+                    resource,
+                    client_id=client_id,
+                    requested_scopes=requested_scopes,
+                    flow="user",
+                    allow_oidc_control=True,
+                )
+            except ResourceBindingError as exc:
+                raise HTTPException(status_code=400, detail=exc.error) from exc
+            if decision is not None:
+                from authglow.services.oauth_client import OAuth2ClientStorage
+
+                client = await OAuth2ClientStorage().get_client(client_id)
+                try:
+                    reject_bound_dpop(client, extract_dpop_proof(request))
+                except ResourceBindingError as exc:
+                    raise HTTPException(status_code=400, detail=exc.error) from exc
+                oauth2_context["resource_server_id"] = decision.resource_server_id
+                oauth2_context["resource_uri"] = decision.resource_uri
+    elif resource:
+        raise HTTPException(status_code=400, detail="invalid_request")
 
     signed = state_token.sign(
         provider_id=provider.id,
@@ -253,7 +303,7 @@ async def federation_callback(
 
     service = federation_service
     redirect_uri = state_claims["redirect_uri"]
-    settings = get_settings()
+    settings = _runtime_settings()
     client_ip = request.client.host if request.client else None
     user_agent = request.headers.get("user-agent")
     oauth2_ctx = FederationStateToken.get_oauth2_context(state_claims)
@@ -274,6 +324,7 @@ async def federation_callback(
             oauth2_ctx=oauth2_ctx,
             client_ip=client_ip,
             user_agent=user_agent,
+            dpop_proof=extract_dpop_proof(request),
         )
 
         await audit_service.log_event(
@@ -387,6 +438,13 @@ async def federated_consent_check(
     if not session:
         return {"consent_required": False}
 
+    from authglow.services.oauth.authorize_flow import build_consent_payload
+    from authglow.services.oauth.resource_binding import (
+        ResourceBindingError,
+        evaluate_persisted_bound_transaction,
+        extract_bound_binding,
+        reject_bound_dpop,
+    )
     from authglow.services.oauth_client import OAuth2ClientStorage
 
     client_storage = OAuth2ClientStorage()
@@ -395,31 +453,45 @@ async def federated_consent_check(
         await session_service.delete_consent_session(session_token)
         return {"consent_required": False}
 
-    scope_labels: dict = {
-        "openid": "Verify your identity",
-        "profile": "Access your profile information (name, picture)",
-        "email": "Access your email address",
-        "offline_access": "Allow offline access (refresh tokens)",
-        "read": "Read access to your data",
-        "write": "Write access to your data",
-    }
-    scope_items = [
-        {"name": s, "description": scope_labels.get(s, f"Access to {s}")}
-        for s in (session["scope"].split() if session.get("scope") else ["read"])
-    ]
+    requested_scopes = session["scope"].split() if session.get("scope") else ["read"]
+    try:
+        bound, resource_server_id, resource_uri = extract_bound_binding(session)
+    except ResourceBindingError:
+        await session_service.delete_consent_session(session_token)
+        return {"consent_required": False}
 
-    return {
+    resource_server = None
+    if bound:
+        settings = _runtime_settings()
+        try:
+            reject_bound_dpop(client, None)
+            decision = await evaluate_persisted_bound_transaction(
+                settings,
+                stored_resource_server_id=resource_server_id,  # type: ignore[arg-type]
+                stored_resource_uri=resource_uri,  # type: ignore[arg-type]
+                supplied_resource_values=None,
+                client_id=session["client_id"],
+                requested_scopes=requested_scopes,
+                flow="user",
+                allow_oidc_control=True,
+            )
+        except ResourceBindingError:
+            await session_service.delete_consent_session(session_token)
+            return {"consent_required": False}
+        resource_server = decision.resource_server
+        requested_scopes = list(decision.allowed_scopes)
+
+    payload = {
         "consent_required": True,
         "session_token": session["session_token"],
-        "client_name": client.client_name,
-        "client_description": client.description,
-        "client_logo_uri": client.logo_uri,
-        "client_homepage_uri": client.homepage_uri,
-        "client_terms_uri": client.terms_uri,
-        "client_privacy_uri": client.privacy_uri,
-        "branding": client.branding.model_dump() if client.branding else None,
-        "scopes": scope_items,
+        **build_consent_payload(
+            client,
+            " ".join(requested_scopes),
+            resource_server=resource_server,
+            client_id=session["client_id"] if bound else None,
+        ),
     }
+    return payload
 
 
 @router.post("/api/federation/providers", response_model=ExternalIdpConfigResponse)

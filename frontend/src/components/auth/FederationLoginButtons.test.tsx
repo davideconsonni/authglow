@@ -62,6 +62,29 @@ describe('FederationLoginButtons', () => {
     expect(href).toContain('oidc_nonce=nonce')
   })
 
+  it('forwards resource values in the OAuth2 context', async () => {
+    mockApi.get.mockResolvedValueOnce([{ id: 'sso', label: 'SSO' }])
+    const resource = 'https://mcp.example.com/mcp'
+    render(
+      <FederationLoginButtons
+        oauth2Context={{
+          client_id: 'c1',
+          oauth_redirect_uri: 'https://client.example/cb',
+          scope: 'mcp:tools',
+          app_state: 'st',
+          code_challenge: 'chal',
+          code_challenge_method: 'S256',
+          response_type: 'code',
+          oidc_nonce: 'nonce',
+          resource: [resource],
+        }}
+      />,
+    )
+    const link = await screen.findByTestId('fed-provider-sso')
+    const href = new URL(link.getAttribute('href') as string)
+    expect(href.searchParams.getAll('resource')).toEqual([resource])
+  })
+
   it('shows a retry fallback when the providers request fails', async () => {
     mockApi.get.mockRejectedValueOnce(new Error('no federation'))
     render(<FederationLoginButtons />)

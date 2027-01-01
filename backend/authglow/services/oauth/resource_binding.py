@@ -311,6 +311,61 @@ async def evaluate_bound_transaction(
     )
 
 
+async def evaluate_persisted_bound_transaction(
+    settings: Settings,
+    *,
+    stored_resource_server_id: str,
+    stored_resource_uri: str,
+    supplied_resource_values: Optional[Iterable[str]],
+    client_id: str,
+    requested_scopes: Iterable[str],
+    flow: str = "user",
+    allow_oidc_control: bool = True,
+) -> BoundResourceDecision:
+    """Validate a persisted bound transaction with an optional client echo.
+
+    Intermediate steps (MFA completion, consent continuation, consent
+    approval) keep the binding server-side; a client MAY echo the
+    ``resource`` parameter, in which case it must canonicalize to the
+    stored canonical URI. An absent echo keeps the stored binding.
+    """
+    supplied = canonicalize_resource_values(supplied_resource_values, settings)
+    if supplied is not None and supplied != stored_resource_uri:
+        raise ResourceBindingError(INVALID_TARGET, "Invalid or unknown resource")
+    return await evaluate_bound_transaction(
+        settings,
+        stored_resource_server_id=stored_resource_server_id,
+        stored_resource_uri=stored_resource_uri,
+        resource_values=[supplied if supplied is not None else stored_resource_uri],
+        client_id=client_id,
+        requested_scopes=requested_scopes,
+        flow=flow,
+        allow_oidc_control=allow_oidc_control,
+    )
+
+
+def extract_bound_binding(source: object) -> tuple[bool, Optional[str], Optional[str]]:
+    """Extract ``(is_bound, resource_server_id, resource_uri)``.
+
+    Accepts a dict (consent session) or an object (MFA session). A half
+    populated binding is refused with ``invalid_target``; both absent
+    means legacy mode.
+    """
+    if isinstance(source, dict):
+        rsid = source.get("resource_server_id")
+        ruri = source.get("resource_uri")
+    else:
+        rsid = getattr(source, "resource_server_id", None)
+        ruri = getattr(source, "resource_uri", None)
+    rs_bound = is_bound_value(rsid)
+    ru_bound = is_bound_value(ruri)
+    if rs_bound != ru_bound:
+        raise ResourceBindingError(INVALID_TARGET, "Invalid or unknown resource")
+    if not rs_bound:
+        return False, None, None
+    return True, str(rsid), str(ruri)
+
+
 def reject_bound_dpop(client: object, dpop_proof: Optional[str]) -> None:
     """Resource-bound flows are Bearer-only (spec §13.7): reject DPoP."""
     if getattr(client, "dpop_bound", None) is True or bool(dpop_proof):
@@ -388,6 +443,8 @@ __all__ = [
     "consent_scope_items",
     "evaluate_bound_grant",
     "evaluate_bound_transaction",
+    "evaluate_persisted_bound_transaction",
+    "extract_bound_binding",
     "get_active_resource_server",
     "get_resource_server_by_id",
     "is_bound_value",
