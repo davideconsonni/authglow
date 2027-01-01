@@ -244,6 +244,21 @@ class TestGetUserPermissions:
 
 
 class TestInitializeDefaults:
+    def test_default_permission_names_returns_sorted_seed_catalog(self, rbac_service):
+        expected = [
+            "admin.read",
+            "clients.manage",
+            "keys.manage",
+            "roles.manage",
+            "roles.read",
+            "sessions.manage",
+            "system.manage",
+            "users.manage",
+        ]
+        assert rbac_service.default_permission_names() == expected
+        # Read-only: listing the catalog must not seed any storage.
+        assert asyncio_run(rbac_service.list_permissions()) == []
+
     def test_initialize_defaults(self, rbac_service):
         asyncio_run(rbac_service.initialize_defaults())
         administrator_role = asyncio_run(rbac_service.get_role_by_name(ADMIN_ROLE_NAME))

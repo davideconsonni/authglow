@@ -35,6 +35,60 @@ from authglow.repositories.protocols import (
 )
 
 
+def _default_permissions() -> List[Permission]:
+    """Return the default permission vocabulary seeded by ``initialize_defaults``."""
+    return [
+        Permission(
+            name="users.manage",
+            resource="users",
+            action="manage",
+            description="User lifecycle: CRUD, MFA, passwords, suspend, bulk, invite",
+        ),
+        Permission(
+            name="sessions.manage",
+            resource="sessions",
+            action="manage",
+            description="Operational hygiene: sessions, consents, device authorizations, password resets",
+        ),
+        Permission(
+            name="clients.manage",
+            resource="oauth_clients",
+            action="manage",
+            description="Integration surface: OAuth clients, claim policies, playground, federation, webhooks",
+        ),
+        Permission(
+            name="keys.manage",
+            resource="api_keys",
+            action="manage",
+            description="Key material: API keys admin, JWK rotation and revocation",
+        ),
+        Permission(
+            name="system.manage",
+            resource="system",
+            action="manage",
+            description="Platform settings and rate limits",
+        ),
+        Permission(
+            name="roles.manage",
+            resource="roles",
+            action="manage",
+            description="RBAC roles, permissions and assignments",
+        ),
+        Permission(
+            name="admin.read",
+            resource="admin",
+            action="read",
+            description="View-only access to all admin sections",
+        ),
+        Permission(
+            name="roles.read",
+            resource="roles",
+            action="read",
+            description="View roles",
+        ),
+    ]
+
+
 class RBACService:
     """Service for Role-Based Access Control."""
 
@@ -278,6 +332,11 @@ class RBACService:
     # Initialize default roles and permissions
     # ------------------------------------------------------------------
 
+    def default_permission_names(self) -> List[str]:
+        """Return the sorted names of the permissions seeded by
+        :meth:`initialize_defaults`, without touching storage."""
+        return sorted(p.name for p in _default_permissions())
+
     async def initialize_defaults(self) -> None:
         """Initialize the default permission vocabulary and the
         ``Authglow Administrator`` system role.
@@ -288,56 +347,7 @@ class RBACService:
         the RBAC read endpoints. Every permission is actually
         enforced, route by route (see ``core.permissions``).
         """
-        default_permissions = [
-            Permission(
-                name="users.manage",
-                resource="users",
-                action="manage",
-                description="User lifecycle: CRUD, MFA, passwords, suspend, bulk, invite",
-            ),
-            Permission(
-                name="sessions.manage",
-                resource="sessions",
-                action="manage",
-                description="Operational hygiene: sessions, consents, device authorizations, password resets",
-            ),
-            Permission(
-                name="clients.manage",
-                resource="oauth_clients",
-                action="manage",
-                description="Integration surface: OAuth clients, claim policies, playground, federation, webhooks",
-            ),
-            Permission(
-                name="keys.manage",
-                resource="api_keys",
-                action="manage",
-                description="Key material: API keys admin, JWK rotation and revocation",
-            ),
-            Permission(
-                name="system.manage",
-                resource="system",
-                action="manage",
-                description="Platform settings and rate limits",
-            ),
-            Permission(
-                name="roles.manage",
-                resource="roles",
-                action="manage",
-                description="RBAC roles, permissions and assignments",
-            ),
-            Permission(
-                name="admin.read",
-                resource="admin",
-                action="read",
-                description="View-only access to all admin sections",
-            ),
-            Permission(
-                name="roles.read",
-                resource="roles",
-                action="read",
-                description="View roles",
-            ),
-        ]
+        default_permissions = _default_permissions()
 
         for perm in default_permissions:
             existing = await self.get_permission_by_name(perm.name)
