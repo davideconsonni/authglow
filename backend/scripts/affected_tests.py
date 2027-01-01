@@ -12,6 +12,11 @@ Maps changed source modules to their test files using three signals:
    ``authglow/core/``, repository protocol/base contracts) escalate
    to the full unit (+integration) suite, mirroring the AGENTS.md rule.
 
+The FULL scope mirrors the CI default pytest selection: unit, integration,
+contracts and conformance (performance benchmarks stay opt-in). The UNIT
+scope really runs the whole ``tests/unit`` suite plus any directly selected
+tests, as documented above.
+
 Usage (from ``backend/``)::
 
     python scripts/affected_tests.py                     # working-tree changes
@@ -35,6 +40,22 @@ from typing import Dict, List, Optional, Set
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = BACKEND_ROOT.parent
+
+# The CI default selection (bare pytest also collects conformance and
+# contracts; performance benchmarks are opt-in via the marker).
+DEFAULT_BACKEND_SUITES = (
+    "tests/unit",
+    "tests/integration",
+    "tests/contracts",
+    "tests/conformance",
+)
+
+# Fast global-invariant tests that must run whenever the registry they guard
+# changes, even if a heuristic would miss them.
+INVARIANT_TESTS = {
+    "backend/authglow/core/config.py": ("tests/unit/test_admin_settings.py",),
+    "backend/authglow/services/rbac.py": ("tests/unit/test_rbac.py",),
+}
 
 # Files whose change can affect any test: escalate scope instead of mapping.
 # (path-prefix match, relative to the repo root, forward slashes)
@@ -124,6 +145,10 @@ def map_files(files: List[str]) -> "tuple[str, Set[str], List[str], List[str]]":
         if not rel.startswith("backend/"):
             ignored.append(rel)
             continue
+        selections.update(INVARIANT_TESTS.get(rel, ()))
+        if rel.startswith("backend/tests/") and rel.endswith("conftest.py"):
+            scope = "FULL"
+            continue
         if any(rel.startswith(t) or rel == t for t in FULL_IT_TRIGGERS):
             scope = "FULL"
             continue
@@ -137,6 +162,8 @@ def map_files(files: List[str]) -> "tuple[str, Set[str], List[str], List[str]]":
             needle = stem_dir(rel)
         elif rel.endswith(".py") and "/authglow/" in f"/{rel}":
             needle = rel[len("backend/") : -len(".py")].replace("/", ".")
+        elif rel.endswith(".py") and rel.startswith("backend/scripts/"):
+            needle = f"scripts.{stem(rel)}"
         else:
             ignored.append(rel)
             continue
@@ -167,11 +194,29 @@ def map_files(files: List[str]) -> "tuple[str, Set[str], List[str], List[str]]":
     return scope, selections, frontend, ignored
 
 
+def selected_pytest_paths(scope: str, selections: Set[str]) -> List[str]:
+    """Return pytest paths/node paths for a mapped scope.
+
+    FULL mirrors the CI default selection (unit, integration, contracts and
+    conformance). UNIT means the whole unit suite plus selected tests outside
+    it, matching the documented escalation semantics.
+    """
+    if scope == "FULL":
+        return list(DEFAULT_BACKEND_SUITES)
+    if scope == "UNIT":
+        paths = ["tests/unit"]
+        paths.extend(
+            sorted(path for path in selections if not path.startswith("tests/unit/"))
+        )
+        return paths
+    return sorted(selections)
+
+
 def stem_dir(rel: str) -> str:
     """Dotted package path for an ``__init__.py`` (e.g. backend/authglow/core/ -> authglow.core)."""
     path = Path(rel)
     parts = [p for p in path.parts[1:] if p != "authglow" and p not in ("backend", "__init__.py")]
-    joined = ".".join(["authglow"] + parts)
+    joined = ".".join(["authglow", *parts])
     return joined
 
 
@@ -233,11 +278,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"skipped (not test-relevant): {rel}", file=sys.stderr)
 
     if scope == "FULL":
-        print("scope: FULL (unit + integration)")
-        pytest_paths: List[str] = ["tests/unit", "tests/integration"]
+        print("scope: FULL (unit + integration + contracts + conformance)")
+        pytest_paths: List[str] = selected_pytest_paths(scope, selections)
     elif scope == "UNIT":
-        pytest_paths = sorted(selections) or ["tests/unit"]
-        print("scope: selected tests + core-escalation to unit")
+        pytest_paths = selected_pytest_paths(scope, selections)
+        print("scope: selected tests + full unit suite")
     elif selections:
         pytest_paths = sorted(selections)
         print(f"scope: {len(pytest_paths)} affected test file(s)")

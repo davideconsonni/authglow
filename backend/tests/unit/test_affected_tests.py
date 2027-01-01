@@ -1,0 +1,70 @@
+"""Tests for the affected-test selector used by CI and the factory."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from scripts import affected_tests as affected
+
+KNOWN_TEST_DIRS = {"unit", "integration", "contracts", "conformance", "performance", "load"}
+
+
+def test_full_scope_matches_ci_default_suites() -> None:
+    assert set(affected.DEFAULT_BACKEND_SUITES) == {
+        "tests/unit",
+        "tests/integration",
+        "tests/contracts",
+        "tests/conformance",
+    }
+    assert affected.selected_pytest_paths("FULL", set()) == list(affected.DEFAULT_BACKEND_SUITES)
+
+
+def test_unit_scope_really_runs_full_unit_suite() -> None:
+    paths = affected.selected_pytest_paths("UNIT", {"tests/contracts/test_json_schema.py"})
+    assert paths[0] == "tests/unit"
+    assert "tests/contracts/test_json_schema.py" in paths
+
+
+def test_core_change_escalates_to_full() -> None:
+    scope, selections, _frontend, _ignored = affected.map_files(["backend/authglow/core/config.py"])
+    assert scope == "FULL"
+    assert "tests/unit/test_admin_settings.py" in selections
+
+
+def test_rbac_change_selects_guardian_invariant_test() -> None:
+    scope, selections, _frontend, _ignored = affected.map_files(
+        ["backend/authglow/services/rbac.py"]
+    )
+    assert scope != "FULL"
+    assert "tests/unit/test_rbac.py" in selections
+
+
+def test_script_change_selects_its_unit_tests() -> None:
+    _scope, selections, _frontend, _ignored = affected.map_files(["backend/scripts/verify.py"])
+    assert "tests/unit/test_verify_script.py" in selections
+
+
+def test_changed_contract_test_selects_itself() -> None:
+    scope, selections, _frontend, _ignored = affected.map_files(
+        ["backend/tests/contracts/test_oauth_contracts.py"]
+    )
+    assert scope == ""
+    assert selections == {"tests/contracts/test_oauth_contracts.py"}
+
+
+def test_nested_conftest_triggers_full() -> None:
+    scope, _selections, _frontend, _ignored = affected.map_files(
+        ["backend/tests/contracts/conftest.py"]
+    )
+    assert scope == "FULL"
+
+
+def test_every_backend_test_directory_is_classified() -> None:
+    tests_dir = Path(affected.BACKEND_ROOT) / "tests"
+    actual = {
+        child.name
+        for child in tests_dir.iterdir()
+        if child.is_dir() and not child.name.startswith("__")
+    }
+    assert actual <= KNOWN_TEST_DIRS
+    assert {"unit", "integration", "contracts", "conformance"} <= actual
