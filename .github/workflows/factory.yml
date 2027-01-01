@@ -9,6 +9,11 @@ on:
         description: "Issue number to implement"
         required: true
         type: string
+      restart:
+        description: "Delete the existing factory branch and restart from the base branch"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   id-token: write
@@ -30,6 +35,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       skip: ${{ steps.guards.outputs.skip }}
+      branch_exists: ${{ steps.guards.outputs.branch_exists }}
+      needs_info_resume: ${{ steps.guards.outputs.needs_info_resume }}
     steps:
       - name: Check trigger, actor, branch and blockers
         id: guards
@@ -38,6 +45,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
           ACTOR: ${{ github.actor }}
+          RESTART: ${{ inputs.restart || 'false' }}
         run: |
           set -euo pipefail
           case "$ISSUE_NUMBER" in
@@ -50,43 +58,96 @@ jobs:
             *) echo "Actor ${ACTOR} is not allowed to trigger factory (role: ${role:-none})"; exit 1 ;;
           esac
 
-          # A retry clears previous triage/failure markers.
-          gh issue edit "$ISSUE_NUMBER" --remove-label factory-failed >/dev/null 2>&1 || true
-          gh issue edit "$ISSUE_NUMBER" --remove-label needs-info >/dev/null 2>&1 || true
-
           BRANCH="factory/issue-${ISSUE_NUMBER}"
+          had_needs_info=$(gh issue view "$ISSUE_NUMBER" --json labels \
+            --jq '[.labels[].name] | index("needs-info") != null')
 
           existing_pr=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
           if [ -n "$existing_pr" ]; then
             gh issue comment "$ISSUE_NUMBER" --body "Factory: esiste già la PR #${existing_pr} per questa issue; salto l'esecuzione."
-            echo "skip=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "skip=true"
+              echo "branch_exists=false"
+              echo "needs_info_resume=false"
+            } >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${BRANCH}" >/dev/null 2>&1; then
-            gh issue comment "$ISSUE_NUMBER" --body "Factory: esiste già il branch \`${BRANCH}\` senza PR aperta; eliminalo prima di rilanciare."
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            exit 0
+          branch_exists=false
+          if [ "${RESTART}" = "true" ]; then
+            if gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${BRANCH}" >/dev/null 2>&1; then
+              gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/heads/${BRANCH}" >/dev/null 2>&1 || true
+            fi
+          else
+            old_prs=$(gh pr list --head "$BRANCH" --state all --json number,state \
+              --jq '[.[] | select(.state != "OPEN")] | length')
+            if [ "${old_prs:-0}" -gt 0 ] && gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${BRANCH}" >/dev/null 2>&1; then
+              gh issue comment "$ISSUE_NUMBER" --body "Factory: esiste una PR chiusa o mergiata per il branch \`${BRANCH}\`. Usa \`workflow_dispatch\` con \`restart: true\` per ripartire da zero."
+              {
+                echo "skip=true"
+                echo "branch_exists=false"
+                echo "needs_info_resume=false"
+              } >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${BRANCH}" >/dev/null 2>&1; then
+              branch_exists=true
+            fi
           fi
 
           blocked=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${ISSUE_NUMBER}" --jq '.issue_dependencies_summary.blocked_by // 0')
           if [ "${blocked:-0}" -gt 0 ]; then
             gh issue comment "$ISSUE_NUMBER" --body "Factory: la issue è ancora bloccata da ${blocked} issue aperte; non avvio l'implementazione."
-            echo "skip=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "skip=true"
+              echo "branch_exists=false"
+              echo "needs_info_resume=false"
+            } >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
+          # A retry clears previous triage/failure markers; the existing branch is kept.
+          gh issue edit "$ISSUE_NUMBER" --remove-label factory-failed >/dev/null 2>&1 || true
+          gh issue edit "$ISSUE_NUMBER" --remove-label needs-info >/dev/null 2>&1 || true
+
+          needs_info_resume=false
+          if [ "${had_needs_info}" = "true" ] && [ "${branch_exists}" = "true" ]; then
+            needs_info_resume=true
+          fi
+
           echo "skip=false" >> "$GITHUB_OUTPUT"
+          echo "branch_exists=${branch_exists}" >> "$GITHUB_OUTPUT"
+          echo "needs_info_resume=${needs_info_resume}" >> "$GITHUB_OUTPUT"
 
   implement:
     name: Implement issue and open PR
     needs: guard
     if: needs.guard.outputs.skip != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
       BASE_REF: ${{ github.event.repository.default_branch }}
+      BRANCH: factory/issue-${{ github.event.issue.number || inputs.issue_number }}
+      BRANCH_EXISTS: ${{ needs.guard.outputs.branch_exists }}
+      NEEDS_INFO_RESUME: ${{ needs.guard.outputs.needs_info_resume }}
+      MAX_REPAIR_ATTEMPTS: "2"
+      AUTHGLOW_TEST_DATABASE_URL: postgresql://postgres@localhost:5432/authglow_test
+      DATABASE_URL: postgresql://postgres@localhost:5432/authglow_test
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: authglow_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - name: Checkout default branch
         uses: actions/checkout@v4
@@ -133,7 +194,15 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -b "factory/issue-${ISSUE_NUMBER}"
+          git fetch origin "${BASE_REF}"
+          if [ "${BRANCH_EXISTS}" = "true" ]; then
+            git fetch origin "${BRANCH}:refs/remotes/origin/${BRANCH}"
+            git checkout -B "${BRANCH}" "origin/${BRANCH}"
+            echo "Resuming existing branch ${BRANCH}."
+          else
+            git checkout -b "${BRANCH}" "origin/${BASE_REF}"
+            echo "Created fresh branch ${BRANCH} from origin/${BASE_REF}."
+          fi
           mkdir -p /tmp/factory
           gh issue view "$ISSUE_NUMBER" --json number,title,body,labels,comments \
             --jq '"# Issue #\(.number): \(.title)\n\n\(.body // "")\n\n## Labels\n" + ([.labels[].name] | join(", ")) + "\n\n## Comments\n" + ([.comments[] | "- " + (.body // "")] | join("\n"))' \
@@ -164,80 +233,33 @@ jobs:
           echo "::add-mask::$token"
           echo "OPENCODE_API_KEY=$token" >> "$GITHUB_ENV"
 
-      - name: Run OpenCode factory agent
+      - name: Run factory loop
+        id: factory_loop
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -uo pipefail
-          opencode run --standalone --archived --auto --agent factory \
-            --model opencode-go/deepseek-v4.1-flash \
-            --format json \
-            --file /tmp/factory/issue.md \
-            "Implement GitHub issue #${ISSUE_NUMBER} in this repository. Read the attached issue file first, then follow AGENTS.md and the repository skills. If the issue has a 'Plan item: <ID>' line, update the matching active plan before finishing. Verify every acceptance criterion and record the checked checklist in /tmp/factory/acceptance.md as instructed by the factory agent prompt. Commit your changes on the current branch. Do not push, open a pull request, or switch branches." \
-            > /tmp/factory/events.jsonl 2> /tmp/factory/opencode.log
-          status=$?
-          if [ -s /tmp/factory/opencode.log ]; then
-            echo "--- opencode stderr ---"
-            cat /tmp/factory/opencode.log
-          fi
-          python3 - <<'PY'
-          import json
-          import pathlib
-          import sys
-
-          events = []
-          for line in pathlib.Path("/tmp/factory/events.jsonl").read_text(
-              encoding="utf-8", errors="replace"
-          ).splitlines():
-              if not line.strip():
-                  continue
-              try:
-                  events.append(json.loads(line))
-              except json.JSONDecodeError:
-                  continue
-
-          error_messages = []
-          texts = []
-          last_tool = -1
-          for index, event in enumerate(events):
-              event_type = event.get("type")
-              if event_type == "error":
-                  error_messages.append(str(event.get("error") or event.get("part") or event))
-              elif event_type == "tool_use":
-                  last_tool = index
-              elif event_type == "text":
-                  part = event.get("part") or {}
-                  text = part.get("text")
-                  if isinstance(text, str) and text.strip():
-                      texts.append((index, text.strip()))
-
-          final_texts = [text for index, text in texts if index > last_tool]
-          if not final_texts and texts:
-              final_texts = [texts[-1][1]]
-          summary = "\n\n".join(final_texts).strip()
-          if not summary:
-              summary = "_OpenCode completed without a written summary._"
-          pathlib.Path("/tmp/factory/agent-summary.md").write_text(
-              summary + "\n", encoding="utf-8"
-          )
-
-          if error_messages:
-              print("OpenCode error events: " + "; ".join(error_messages), file=sys.stderr)
-              sys.exit(1)
-          PY
-          py_status=$?
-          if [ -s /tmp/factory/agent-summary.md ]; then
-            echo "--- final summary ---"
-            head -c 4000 /tmp/factory/agent-summary.md
-            echo
-          fi
-          if [ "$status" -ne 0 ] || [ "$py_status" -ne 0 ]; then
-            exit 1
+          set -euo pipefail
+          if [ "${NEEDS_INFO_RESUME}" = "true" ]; then
+            python3 backend/scripts/factory_loop.py \
+              --issue-number "$ISSUE_NUMBER" \
+              --base-ref "$BASE_REF" \
+              --branch "$BRANCH" \
+              --factory-dir /tmp/factory \
+              --max-repairs "${MAX_REPAIR_ATTEMPTS}" \
+              --resume-needs-info
+          else
+            python3 backend/scripts/factory_loop.py \
+              --issue-number "$ISSUE_NUMBER" \
+              --base-ref "$BASE_REF" \
+              --branch "$BRANCH" \
+              --factory-dir /tmp/factory \
+              --max-repairs "${MAX_REPAIR_ATTEMPTS}"
           fi
 
       - name: Handle blocking questions
         id: needs_info
+        if: steps.factory_loop.outcome == 'success'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -250,7 +272,7 @@ jobs:
               head -c 4000 /tmp/factory/needs-info.md
               echo
               echo
-              echo "Quando hai risposto, riapplica la label \`factory\` per riprendere."
+              echo "Quando hai risposto, riapplica la label \`factory\` per riprendere dal branch corrente."
             } > /tmp/factory/needs-info-comment.md
             gh issue comment "$ISSUE_NUMBER" --body-file /tmp/factory/needs-info-comment.md
             gh issue edit "$ISSUE_NUMBER" --remove-label factory --add-label needs-info || true
@@ -258,66 +280,6 @@ jobs:
           else
             echo "blocked=false" >> "$GITHUB_OUTPUT"
           fi
-
-      - name: Commit remaining changes
-        if: steps.needs_info.outputs.blocked != 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          if ! git diff --quiet || ! git diff --cached --quiet || [ -n "$(git ls-files --others --exclude-standard)" ]; then
-            git add -A
-            git commit -m "chore(factory): implement issue #${ISSUE_NUMBER}"
-          fi
-          if [ "$(git rev-list --count "origin/${BASE_REF}..HEAD")" -eq 0 ]; then
-            echo "::error::OpenCode produced no commits for issue #${ISSUE_NUMBER}"
-            exit 1
-          fi
-          git log --oneline "origin/${BASE_REF}..HEAD"
-
-      - name: Verify plan update and acceptance criteria
-        if: steps.needs_info.outputs.blocked != 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 backend/scripts/factory_result_check.py \
-            --issue-body /tmp/factory/issue-body.md \
-            --issue-spec /tmp/factory/issue-spec.md \
-            --acceptance /tmp/factory/acceptance.md \
-            --base-ref "${BASE_REF}"
-
-      - name: Verify affected checks
-        if: steps.needs_info.outputs.blocked != 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          git diff --name-only "origin/${BASE_REF}...HEAD" > /tmp/factory/changed-files.txt
-          echo "Changed files:"
-          cat /tmp/factory/changed-files.txt
-          : > /tmp/factory/verification.md
-
-          (cd backend && python scripts/affected_tests.py --base "origin/${BASE_REF}" --run) 2>&1 \
-            | tee /tmp/factory/verify-backend.log
-          backend_summary="$(grep -E 'passed|failed|error' /tmp/factory/verify-backend.log | tail -n 1 || true)"
-          echo "- Backend affected tests: passed — \`cd backend && python scripts/affected_tests.py --base origin/${BASE_REF} --run\`" >> /tmp/factory/verification.md
-          if [ -n "$backend_summary" ]; then
-            printf '  - Result: %s\n' "$backend_summary" >> /tmp/factory/verification.md
-          fi
-
-          if grep -q '^frontend/' /tmp/factory/changed-files.txt; then
-            (cd frontend && npm run typecheck && npm run lint) 2>&1 \
-              | tee /tmp/factory/verify-frontend.log
-            mapfile -t frontend_src < <(grep '^frontend/src/' /tmp/factory/changed-files.txt | sed 's#^frontend/##' || true)
-            if [ "${#frontend_src[@]}" -gt 0 ]; then
-              (cd frontend && npx vitest related --run --passWithNoTests "${frontend_src[@]}") 2>&1 \
-                | tee -a /tmp/factory/verify-frontend.log
-            fi
-            echo "- Frontend checks: passed — \`cd frontend\` typecheck, lint, related Vitest tests" >> /tmp/factory/verification.md
-          else
-            echo "- Frontend checks: not applicable (no frontend files changed)" >> /tmp/factory/verification.md
-          fi
-
-          python backend/scripts/check_docs.py 2>&1 | tee /tmp/factory/verify-docs.log
-          echo "- Documentation drift check: passed — \`python backend/scripts/check_docs.py\`" >> /tmp/factory/verification.md
 
       - name: Push branch and open pull request
         id: open_pr
@@ -328,7 +290,6 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          BRANCH="factory/issue-${ISSUE_NUMBER}"
           git push -u origin "$BRANCH"
           title="$(gh issue view "$ISSUE_NUMBER" --json title --jq .title)"
           {
@@ -399,11 +360,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          BRANCH="factory/issue-${ISSUE_NUMBER}"
-          # Clean up a branch pushed by this run when no PR was opened, so a retry can start fresh.
-          open_pr=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
-          if [ -z "$open_pr" ]; then
-            gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/heads/${BRANCH}" >/dev/null 2>&1 || true
-          fi
           gh issue edit "$ISSUE_NUMBER" --add-label factory-failed || true
-          gh issue comment "$ISSUE_NUMBER" --body "Factory: esecuzione fallita. Dettagli nel run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          {
+            echo "Factory: esecuzione fallita. Il branch \`${BRANCH}\` è stato conservato: riapplica la label \`factory\` per riprendere da dove era rimasto (oppure usa \`workflow_dispatch\` con \`restart: true\` per ripartire da ${BASE_REF})."
+            echo
+            echo "Dettagli nel run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            if [ -s /tmp/factory/failure-summary.md ]; then
+              echo
+              echo "---"
+              echo
+              head -c 2500 /tmp/factory/failure-summary.md
+            fi
+          } > /tmp/factory/failure-comment.md
+          gh issue comment "$ISSUE_NUMBER" --body-file /tmp/factory/failure-comment.md

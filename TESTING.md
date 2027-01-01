@@ -1,0 +1,146 @@
+# Testing policy
+
+AuthGlow has one verification gate shared by manual runs, CI and the factory
+workflow: [`backend/scripts/verify.py`](backend/scripts/verify.py). Do not
+recreate ad-hoc test selections in scripts or prompts; call the gate.
+
+## The gate and its modes
+
+Run it from the repository root (or check the exact command printed by CI):
+
+```bash
+# Authoritative gate: same checks as the blocking CI "Test Suite" jobs
+python backend/scripts/verify.py --mode full
+
+# Only what your branch/working tree can affect (use after committing for a branch diff)
+python backend/scripts/verify.py --mode affected --base origin/main
+
+# Incremental feedback used by the factory repair loop
+python backend/scripts/verify.py --mode delta --from <base-sha> --to <head-sha> \
+  --failed-nodes <file-with-node-ids>
+```
+
+Useful flags: `--component all|backend|frontend|docs` (CI splits the backend
+and frontend jobs), `--coverage` (CI coverage uploads), `--log-dir DIR`,
+`--digest-out FILE`, `--summary-out FILE`, `--failed-nodes-out FILE`.
+
+In `delta` mode structural triggers (for example a `core/` change) run the
+whole unit suite as fast feedback; the authoritative `full` gate is still
+evaluated afterwards, so integration/contracts/conformance are not skipped.
+
+The backend tests that need PostgreSQL read `AUTHGLOW_TEST_DATABASE_URL`
+(for example `postgresql://postgres:postgres@localhost:5432/authglow_test`).
+In CI and in the factory job that variable points at a `postgres:16` service
+container: CI applies Alembic migrations to the service database first, while
+the factory relies on the migration SQL dry-run and the per-test migrated
+temporary databases (Postgres test fixtures create and drop their own
+databases). Without the variable those tests are skipped locally by design —
+that is not a green gate for a PR.
+
+## Test lanes
+
+| Suite | Location | When it runs |
+|---|---|---|
+| Unit + global invariants | `backend/tests/unit/` (includes `test_admin_settings.py`, `test_rbac.py`) | Always in `affected`, `delta` (mapped) and `full` |
+| Integration | `backend/tests/integration/` | `full`; selected by mapping in `affected`/`delta`; Postgres tests require `AUTHGLOW_TEST_DATABASE_URL` |
+| Contracts | `backend/tests/contracts/` | `full`; selected when repositories/models/protocols/migrations change |
+| Conformance | `backend/tests/conformance/` | `full`; selected when API/services/OAuth/OIDC flows change |
+| Performance | `backend/tests/performance/` | Never in PR/factory gates; only manually with `pytest -m performance` |
+| Load | `backend/tests/load/` | Manual only (Locust), not part of pytest |
+| Frontend unit/component | `frontend/src/**/*.test.tsx` | `vitest related` on the delta/affected files; full Vitest in `full` |
+| Frontend typecheck + lint | `frontend/` | Every frontend change and every `full` gate |
+| Documentation drift | `backend/scripts/check_docs.py` | Always in `full`; when docs/API/env/config change in `affected`/`delta` |
+| Migrations | Alembic SQL dry-run | Always in `full`; when migrations change in `affected`/`delta` |
+| Playwright E2E / functional | `frontend` E2E configs | Dedicated manual/workflow lane; never in the factory loop |
+| Container smoke | `.github/workflows/test.yml` | CI only (`container-smoke` job); not part of the factory gate |
+
+`FULL` in `affected_tests.py` means the CI default pytest selection: `unit`,
+`integration`, `contracts`, `conformance` (performance is excluded by the
+`performance` marker). The `full` gate also runs frontend full Vitest,
+typecheck/lint, docs and the migration SQL dry-run.
+
+Static checks (`ruff`, `mypy`, `pip-audit`) stay advisory in CI until the
+repository is clean; do not add them to the factory loop.
+
+## Fast local loop
+
+During development run targeted tests only — the exact test files or node
+ids you are touching:
+
+```bash
+cd backend
+python -m pytest tests/unit/test_rbac.py -q --tb=line
+python scripts/affected_tests.py --run          # working tree changes
+python scripts/affected_tests.py --base origin/main  # committed branch diff
+```
+
+Before declaring a change done (and before opening a PR), run the same gate
+the factory runs:
+
+```bash
+python backend/scripts/verify.py --mode affected --base origin/main
+# or, for the complete CI-equivalent gate:
+python backend/scripts/verify.py --mode full
+```
+
+The factory agent must commit and run the `affected` gate before finishing.
+The workflow then runs `delta` + `full` itself. A red gate is not a finished
+task.
+
+## Global invariants
+
+Some tests guard cross-file registries and are expected to fail when the
+registry changes without the matching update:
+
+- `backend/tests/unit/test_admin_settings.py` — every `Settings` field in
+  `core/config.py` must be in admin settings `_FIELD_META` or explicitly
+  excluded/documented.
+- `backend/tests/unit/test_rbac.py` — the seeded permission catalog and its
+  count must match `services/rbac.py`.
+- Repository contract tests in `backend/tests/contracts/` — file and Postgres
+  backends must satisfy the same protocols.
+
+When you add a setting, permission, repository or migration, update the
+corresponding invariant in the same change. Do not delete or weaken the
+assertions to make the gate pass.
+
+## CI and the factory
+
+`.github/workflows/test.yml` calls the same `verify.py` modes
+(`--component backend/frontend`), with a Postgres service and Alembic
+migrations applied. `.github/workflows/factory.yml` provides the same
+Postgres service and runs `factory_loop.py`, which:
+
+1. runs the agent (`implement`, `continue` after `needs-info`, `conflict`
+   resolution, or `repair`);
+2. commits any leftovers and pushes `factory/issue-<N>` after every attempt;
+3. runs the `delta` gate (previously failing node ids + files changed in the
+   last attempt), then the `full` gate when the delta is green;
+4. on failure feeds a bounded digest back to the agent in the same OpenCode
+   session, up to `MAX_REPAIR_ATTEMPTS` (default 2) repair rounds.
+
+The branch is durable state: failures never delete it. Re-applying the
+`factory` label or running the workflow with the issue number resumes from
+the existing branch; if the gate is already green it opens the PR without
+another agent call. `needs-info` pauses the run and the same resume path
+continues after you answer. Use `workflow_dispatch` with `restart: true` to
+discard the branch and start from `main`; use a human merge to resolve
+`main` conflicts if the agent cannot.
+
+### Protected gate scripts
+
+The factory refuses to run the gate on a branch that modifies:
+
+- `backend/scripts/verify.py`
+- `backend/scripts/affected_tests.py`
+- `backend/scripts/check_docs.py`
+- `backend/scripts/factory_result_check.py`
+- `backend/scripts/factory_loop.py`
+
+Changes to the gate itself go through normal human review on `main` first.
+
+## Adding a new test lane
+
+Update the manifest in `backend/scripts/verify.py` and the mapping tests in
+`backend/tests/unit/test_affected_tests.py` / `test_verify_script.py`; every
+directory under `backend/tests/` must stay classified by the meta-test.
