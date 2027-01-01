@@ -1,0 +1,164 @@
+"""Behaviour tests for the factory repair loop (no git/opencode/CI needed)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from scripts import factory_loop
+
+
+def _loop(tmp_path: Path, max_repairs: int = 2) -> factory_loop.FactoryLoop:
+    loop = factory_loop.FactoryLoop(
+        repo_root=tmp_path,
+        factory_dir=tmp_path / "factory",
+        issue_number="139",
+        base_ref="main",
+        max_repairs=max_repairs,
+    )
+    loop.attempts_dir.mkdir(parents=True, exist_ok=True)
+    return loop
+
+
+def _failure(loop: factory_loop.FactoryLoop, phase: str = "full") -> factory_loop.GateOutcome:
+    digest = loop.factory_dir / "verify-failure.md"
+    digest.write_text("# Verification failure\n\nboom\n", encoding="utf-8")
+    summary = loop.attempts_dir / "failure-summary.md"
+    summary.write_text("- Backend tests: failed\n", encoding="utf-8")
+    failed_nodes = loop.attempts_dir / "failed-nodes.txt"
+    failed_nodes.write_text("tests/unit/test_rbac.py::test_x\n", encoding="utf-8")
+    return factory_loop.GateOutcome(False, digest, failed_nodes, summary, phase)
+
+
+def _ok(loop: factory_loop.FactoryLoop) -> factory_loop.GateOutcome:
+    summary = loop.attempts_dir / "ok-summary.md"
+    summary.write_text("- Backend tests: passed\n", encoding="utf-8")
+    return factory_loop.GateOutcome(
+        True,
+        loop.factory_dir / "verify-failure.md",
+        loop.attempts_dir / "failed-nodes.txt",
+        summary,
+        "passed",
+    )
+
+
+def _agent_ok(summary: str = "fixed") -> factory_loop.AgentResult:
+    return factory_loop.AgentResult(True, "ses_1", summary, [], False)
+
+
+def test_repair_loop_succeeds_after_one_repair(tmp_path: Path) -> None:
+    loop = _loop(tmp_path)
+    loop.history = []
+    loop.attempt_no = 1
+    calls: list[str] = []
+    outcomes = iter([_ok(loop)])
+
+    loop._invoke_agent = lambda kind, attempt_no, digest_path=None: (  # type: ignore[method-assign]
+        calls.append(kind) or _agent_ok()
+    )
+    loop._head = lambda: "abc"  # type: ignore[method-assign]
+    loop._is_dirty = lambda: True  # type: ignore[method-assign]
+    loop._commit_remaining = lambda message: None  # type: ignore[method-assign]
+    loop._commits_ahead = lambda: 1  # type: ignore[method-assign]
+    loop._assert_protected_untouched = lambda: None  # type: ignore[method-assign]
+    loop._push_branch = lambda: None  # type: ignore[method-assign]
+    loop._needs_info_present = lambda: False  # type: ignore[method-assign]
+    loop._evaluate_gates = lambda attempt_no, **kwargs: next(outcomes)  # type: ignore[method-assign]
+
+    code = loop._repair_loop(_failure(loop), "implement")
+    assert code == 0
+    assert calls == ["repair"]
+    verification = loop.verification_file.read_text(encoding="utf-8")
+    assert "Attempt 1 (implement): failed at full gate" in verification
+    assert "Attempt 2 (repair): passed" in verification
+
+
+def test_repair_loop_stops_when_no_progress(tmp_path: Path) -> None:
+    loop = _loop(tmp_path)
+    loop.history = []
+    loop.attempt_no = 1
+    calls: list[str] = []
+
+    loop._invoke_agent = lambda kind, attempt_no, digest_path=None: (  # type: ignore[method-assign]
+        calls.append(kind) or _agent_ok()
+    )
+    loop._head = lambda: "abc"  # type: ignore[method-assign]
+    loop._is_dirty = lambda: False  # type: ignore[method-assign]
+    loop._push_branch = lambda: None  # type: ignore[method-assign]
+    loop._needs_info_present = lambda: False  # type: ignore[method-assign]
+
+    code = loop._repair_loop(_failure(loop), "implement")
+    assert code == 1
+    assert calls == ["repair"]
+    assert "no changes" in loop.failure_summary_file.read_text(encoding="utf-8")
+
+
+def test_repair_loop_honours_max_repairs(tmp_path: Path) -> None:
+    loop = _loop(tmp_path, max_repairs=2)
+    loop.history = []
+    loop.attempt_no = 1
+    calls: list[str] = []
+
+    loop._invoke_agent = lambda kind, attempt_no, digest_path=None: (  # type: ignore[method-assign]
+        calls.append(kind) or _agent_ok()
+    )
+    loop._head = lambda: "abc"  # type: ignore[method-assign]
+    loop._is_dirty = lambda: True  # type: ignore[method-assign]
+    loop._commit_remaining = lambda message: None  # type: ignore[method-assign]
+    loop._commits_ahead = lambda: 1  # type: ignore[method-assign]
+    loop._assert_protected_untouched = lambda: None  # type: ignore[method-assign]
+    loop._push_branch = lambda: None  # type: ignore[method-assign]
+    loop._needs_info_present = lambda: False  # type: ignore[method-assign]
+    loop._evaluate_gates = lambda attempt_no, **kwargs: _failure(loop)  # type: ignore[method-assign]
+
+    code = loop._repair_loop(_failure(loop), "implement")
+    assert code == 1
+    assert calls == ["repair", "repair"]
+    assert "after 2 repair round(s)" in loop.failure_summary_file.read_text(encoding="utf-8")
+
+
+def test_resume_with_green_gate_opens_without_agent_call(tmp_path: Path) -> None:
+    loop = _loop(tmp_path)
+    loop.history = []
+    loop._assert_protected_untouched = lambda: None  # type: ignore[method-assign]
+    loop._merge_main = lambda: "clean"  # type: ignore[method-assign]
+    loop._commits_ahead = lambda: 1  # type: ignore[method-assign]
+    loop._evaluate_gates = lambda attempt_no, **kwargs: _ok(loop)  # type: ignore[method-assign]
+
+    def fail_if_called(*args: object, **kwargs: object) -> None:
+        raise AssertionError("agent must not be invoked when the resumed branch is green")
+
+    loop._invoke_agent = fail_if_called  # type: ignore[method-assign]
+    code = loop.run()
+    assert code == 0
+    assert loop.verification_file.exists()
+    assert "resume" in loop.verification_file.read_text(encoding="utf-8")
+
+
+def test_repair_loop_handles_acceptance_only_change(tmp_path: Path) -> None:
+    loop = _loop(tmp_path)
+    loop.history = []
+    loop.attempt_no = 1
+    loop.acceptance_file.write_text("- [ ] Criterion one\n", encoding="utf-8")
+    calls: list[str] = []
+    outcomes = iter([_ok(loop)])
+
+    def agent(
+        kind: str, attempt_no: int, digest_path: Path | None = None
+    ) -> factory_loop.AgentResult:
+        calls.append(kind)
+        loop.acceptance_file.write_text("- [x] Criterion one\n", encoding="utf-8")
+        return _agent_ok()
+
+    loop._invoke_agent = agent  # type: ignore[method-assign]
+    loop._head = lambda: "abc"  # type: ignore[method-assign]
+    loop._is_dirty = lambda: False  # type: ignore[method-assign]
+    loop._commit_remaining = lambda message: None  # type: ignore[method-assign]
+    loop._commits_ahead = lambda: 1  # type: ignore[method-assign]
+    loop._assert_protected_untouched = lambda: None  # type: ignore[method-assign]
+    loop._push_branch = lambda: None  # type: ignore[method-assign]
+    loop._needs_info_present = lambda: False  # type: ignore[method-assign]
+    loop._evaluate_gates = lambda attempt_no, **kwargs: next(outcomes)  # type: ignore[method-assign]
+
+    code = loop._repair_loop(_failure(loop, "result"), "implement")
+    assert code == 0
+    assert calls == ["repair"]

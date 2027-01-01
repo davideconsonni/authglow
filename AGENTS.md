@@ -19,6 +19,7 @@ Before writing code or designing changes, consult the modular documentation on d
 | Audit logging integration | [`docs/internals/guides/audit-logging.md`](docs/internals/guides/audit-logging.md) |
 | Secret management & GitGuardian | [`docs/internals/security/secret-management.md`](docs/internals/security/secret-management.md) |
 | OAuth2 / OIDC protocol flows | [`docs/product/flows/README.md`](docs/product/flows/README.md) |
+| Test lanes, shared gate, factory loop | [`TESTING.md`](TESTING.md) |
 | Visual design & CSS tokens | [`DESIGN.md`](DESIGN.md) |
 
 ## CodeGraph
@@ -33,6 +34,8 @@ If a `.codegraph/` index is present, use the `codegraph_explore` tool before gre
 uvicorn main:app --reload            # Dev server
 pytest tests/unit/test_jwt.py        # Run single test file
 python3 scripts/affected_tests.py --run  # Run only tests affected by changed files (or ./scripts/affected_tests.py --run)
+python3 scripts/verify.py --mode affected --base origin/main  # Shared gate (see TESTING.md)
+python3 scripts/verify.py --mode full  # Complete CI-equivalent gate (from repo root: backend/scripts/verify.py)
 python scripts/check_docs.py             # Documentation drift check (links, endpoints, .env coverage)
 pytest                                   # Run full suite (parallel via -n auto configured in pyproject.toml)
 ruff check authglow/                 # Lint
@@ -53,13 +56,18 @@ npx playwright test                  # E2E tests
 
 ## Anti-Regression & Testing Rules
 
+The complete lane policy, commands and factory integration live in
+[`TESTING.md`](TESTING.md). Read it before adding tests or touching the gate.
+
 1. **Test Scope (Strict Enforcement)**:
    - **Never run bare `pytest`, `npm test`, or Playwright across the entire repository during task implementation.**
    - **Plans & Subagents**: When writing or executing implementation plans (e.g., via `writing-plans`, `executing-plans`, `subagent-driven-development`), every task's verification step MUST name the exact targeted test file (e.g., `pytest tests/unit/test_jwt.py`) or use `./scripts/affected_tests.py --run`. Writing generic `pytest` or `npm test` as a task verification command is forbidden.
    - **Backend mapping**: Run `./scripts/affected_tests.py --run` from `backend/` (or `python3 scripts/affected_tests.py --run`) to test only affected files.
    - **Frontend mapping**: Run `npx vitest related --run <changed files>` or `npm test -- path/to/file.test.ts`.
    - **Playwright/E2E**: Never run Playwright E2E suites during regular unit/service/component development unless the task specifically modifies an E2E spec.
-   - **Full Suite**: Run the full suite ONLY for `core/` changes or prior to final PR completion. Pytest is preconfigured with `-n auto` in `pyproject.toml` so it always parallelizes across all available CPU cores.
+   - **Shared gate**: Before declaring a task done, run the same gate as CI and the factory: `python backend/scripts/verify.py --mode affected --base origin/main` (or `--mode full` when a core/structural change requires it). Never finish with a red gate.
+   - **Full Suite**: Run the full suite ONLY via `python backend/scripts/verify.py --mode full` or for `core/` changes / prior to final PR completion. Pytest is preconfigured with `-n auto` in `pyproject.toml` so it always parallelizes across all available CPU cores.
+   - **Protected gate scripts**: `backend/scripts/verify.py`, `affected_tests.py`, `check_docs.py`, `factory_result_check.py`, `factory_loop.py` are not modified by factory branches; gate changes go through human review on `main`.
 2. **Bash Timeout**: Pass `timeout: 300000` to the Bash/shell tool when executing the full test suite.
 3. **Test Isolation**:
    - Never modify `tests/conftest.py` for isolated feature testing.
