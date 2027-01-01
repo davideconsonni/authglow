@@ -597,6 +597,9 @@ jobs:
       BASE_REF: ${{ github.event.repository.default_branch }}
       BRANCH: ${{ needs.guard.outputs.branch }}
       AUTHGLOW_TEST_DATABASE_URL: postgresql://postgres@localhost:5432/authglow_test
+      FACTORY_INITIAL_TIMEOUT_SECONDS: "1800"
+      FACTORY_CODEGRAPH_WARMUP: "1"
+      FACTORY_AGENT_ENV_ALLOWLIST: AUTHGLOW_TEST_DATABASE_URL
     services:
       postgres:
         image: postgres:16
@@ -647,6 +650,27 @@ jobs:
           npm ci
           cp .env.example .env
 
+      - name: Install OpenCode CLI
+        run: npm install --global @opencode/cli@2.6.7
+
+      - name: Install CodeGraph CLI
+        run: npm install --global @colbymchenry/codegraph@1.6.2
+
+      - name: Install language servers (TypeScript, basedpyright)
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --global typescript@6.0.3 typescript-language-server@6.1.0
+          export UV_TOOL_BIN_DIR="$HOME/.local/bin"
+          export UV_TOOL_DIR="$HOME/.local/share/uv/tools"
+          mkdir -p "$UV_TOOL_BIN_DIR"
+          uv tool install basedpyright==1.40.3
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          tsc --version
+          typescript-language-server --version
+          basedpyright --version
+
       - name: Prepare epic branch
         shell: bash
         env:
@@ -677,12 +701,42 @@ jobs:
             fi
           fi
 
+      - name: Build CodeGraph index
+        shell: bash
+        run: |
+          set -euo pipefail
+          codegraph --version
+          codegraph init -y
+          codegraph status
+
+      - name: Verify CodeGraph MCP
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/check_codegraph_mcp.py
+
+      - name: Sign in to OpenCode
+        id: opencode_auth
+        env:
+          AUDIENCE: https://opencode.ai/console
+        run: |
+          oidc=$(curl -sSf --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -r .value)
+          token=$(curl -sSf https://opencode.ai/console/auth/oauth/token \
+            -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+            -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
+            -d client_id=<opencode-cli-client-id> \
+            -d subject_token="$oidc" | jq -r .access_token)
+          echo "::add-mask::$token"
+          echo "token=$token" >> "$GITHUB_OUTPUT"
+
       - name: Run batch finish
         id: finish
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           FACTORY_GIT_TOKEN: ${{ github.token }}
+          OPENCODE_API_KEY: ${{ steps.opencode_auth.outputs.token }}
         run: |
           set -euo pipefail
           python3 backend/scripts/factory_batch.py \
@@ -692,6 +746,15 @@ jobs:
             --repo-root "$GITHUB_WORKSPACE" \
             --factory-dir /tmp/factory \
             --finish
+
+      - name: Upload conflict resolution events
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-events-${{ github.run_id }}-finalize
+          path: /tmp/factory/batch-conflict/attempts
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Create factory GitHub App token
         id: factory_token

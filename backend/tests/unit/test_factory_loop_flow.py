@@ -5,6 +5,8 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from scripts import factory_loop
 
 
@@ -204,3 +206,55 @@ def test_push_after_sync_merges_latest_base_before_pushing(tmp_path: Path) -> No
     assert ("fetch", "origin", loop.base_ref) in events
     assert ("merge", "--no-edit", f"origin/{loop.base_ref}") in events
     assert events[-1] == ("push",)
+
+
+def test_resolve_in_progress_conflict_commits_and_leaves_push_to_caller(tmp_path: Path) -> None:
+    loop = _loop(tmp_path)
+    calls: list[tuple[str, ...]] = []
+    loop._invoke_agent = lambda kind, attempt_no, digest_path=None: (  # type: ignore[method-assign]
+        calls.append(("agent", kind)) or _agent_ok()
+    )
+    loop._has_conflict_leftovers = lambda: False  # type: ignore[method-assign]
+    loop._commit_remaining = lambda message: calls.append(("commit", message))  # type: ignore[method-assign]
+    loop._merge_in_progress = lambda: False  # type: ignore[method-assign]
+    loop._assert_protected_untouched = lambda: calls.append(("protected",))  # type: ignore[method-assign]
+    loop._abort_merge = lambda: calls.append(("abort",))  # type: ignore[method-assign]
+
+    loop.resolve_in_progress_conflict()
+
+    assert calls[0] == ("agent", "conflict")
+    assert calls[1][0] == "commit"
+    assert "resolve conflicts for issue #139" in calls[1][1]
+    assert ("protected",) in calls
+    assert ("abort",) not in calls
+
+
+def test_resolve_in_progress_conflict_aborts_on_leftover_markers(tmp_path: Path) -> None:
+    loop = _loop(tmp_path)
+    calls: list[tuple[str, ...]] = []
+    loop._invoke_agent = lambda kind, attempt_no, digest_path=None: _agent_ok()  # type: ignore[method-assign]
+    loop._has_conflict_leftovers = lambda: True  # type: ignore[method-assign]
+    loop._commit_remaining = lambda message: calls.append(("commit", message))  # type: ignore[method-assign]
+    loop._abort_merge = lambda: calls.append(("abort",))  # type: ignore[method-assign]
+
+    with pytest.raises(factory_loop.LoopError, match="Conflict markers remained"):
+        loop.resolve_in_progress_conflict()
+
+    assert ("abort",) in calls
+    assert not any(entry[0] == "commit" for entry in calls)
+
+
+def test_resolve_in_progress_conflict_aborts_when_agent_fails(tmp_path: Path) -> None:
+    loop = _loop(tmp_path)
+    calls: list[tuple[str, ...]] = []
+    loop._invoke_agent = lambda kind, attempt_no, digest_path=None: factory_loop.AgentResult(  # type: ignore[method-assign]
+        False, None, "", ["boom"], False
+    )
+    loop._commit_remaining = lambda message: calls.append(("commit", message))  # type: ignore[method-assign]
+    loop._abort_merge = lambda: calls.append(("abort",))  # type: ignore[method-assign]
+
+    with pytest.raises(factory_loop.LoopError, match="Agent run failed"):
+        loop.resolve_in_progress_conflict()
+
+    assert ("abort",) in calls
+    assert not any(entry[0] == "commit" for entry in calls)

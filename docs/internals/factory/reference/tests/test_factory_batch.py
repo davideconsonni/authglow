@@ -434,3 +434,69 @@ def test_batch_finish_runs_final_gate_when_plan_done(
     closes = (tmp_path / "factory" / "closes-lines.txt").read_text(encoding="utf-8").splitlines()
     assert closes == ["Closes #138", "Closes #147"]
     assert (tmp_path / "factory" / "verification.md").exists()
+
+
+def _conflict_runner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[batch.BatchRunner, list[tuple[str, ...]]]:
+    monkeypatch.setattr(batch, "prepare_issue_context", lambda number, target, gh: None)
+    runner = batch.BatchRunner(repo_root=tmp_path, factory_dir=tmp_path / "factory", spec_issue=138)
+    runner.gh = _FakeGh()  # type: ignore[assignment]
+    calls: list[tuple[str, ...]] = []
+
+    def fake_git(*args: str) -> subprocess.CompletedProcess[str]:
+        calls.append(args)
+        failing = args[0] == "merge-base" or args[:2] == ("merge", "--no-edit")
+        returncode = 1 if failing else 0
+        return subprocess.CompletedProcess(["git", *args], returncode, "", "")
+
+    runner._git = fake_git  # type: ignore[method-assign]
+    return runner, calls
+
+
+def test_merge_origin_main_resolves_conflict_with_agent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    loops: list[object] = []
+
+    class _ConflictLoop:
+        def __init__(self, **kwargs: object) -> None:
+            self.kwargs = kwargs
+            self.resolved = False
+            loops.append(self)
+
+        def resolve_in_progress_conflict(self) -> None:
+            self.resolved = True
+
+    monkeypatch.setattr(factory_loop, "FactoryLoop", _ConflictLoop)
+    runner, calls = _conflict_runner(tmp_path, monkeypatch)
+
+    runner._merge_origin_main()
+
+    assert len(loops) == 1
+    loop = loops[0]
+    assert loop.resolved  # type: ignore[attr-defined]
+    assert loop.kwargs["issue_number"] == "138"  # type: ignore[attr-defined]
+    assert loop.kwargs["branch"] == "factory/epic-138"  # type: ignore[attr-defined]
+    assert ("merge", "--abort") not in calls
+    assert ("push", "origin", "HEAD:refs/heads/factory/epic-138") in calls
+
+
+def test_merge_origin_main_aborts_when_agent_cannot_resolve_conflict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class _FailingLoop:
+        def __init__(self, **kwargs: object) -> None:
+            self.kwargs = kwargs
+
+        def resolve_in_progress_conflict(self) -> None:
+            raise factory_loop.LoopError("agent could not resolve")
+
+    monkeypatch.setattr(factory_loop, "FactoryLoop", _FailingLoop)
+    runner, calls = _conflict_runner(tmp_path, monkeypatch)
+
+    with pytest.raises(batch.BatchError, match="automatic resolution failed"):
+        runner._merge_origin_main()
+
+    assert ("merge", "--abort") in calls
+    assert ("push", "origin", "HEAD:refs/heads/factory/epic-138") not in calls

@@ -546,6 +546,9 @@ def test_workflow_batch_is_plan_then_sequential_matrix_then_finalize() -> None:
     assert "needs.plan.outputs.blocked != 'true'" in finalize
     assert "--finish" in finalize
     assert "steps.finish.outputs.blocked != 'true'" in finalize
+    assert "Install OpenCode CLI" in finalize
+    assert "OPENCODE_API_KEY: ${{ steps.opencode_auth.outputs.token }}" in finalize
+    assert "check_codegraph_mcp.py" in finalize
 
     child_workflow = CHILD_WORKFLOW.read_text(encoding="utf-8")
     assert "  workflow_call:\n" in child_workflow
