@@ -27,6 +27,7 @@ export const ROUTES = {
     DASHBOARD: '/admin',
     USERS: '/admin/users',
     OAUTH_CLIENTS: '/admin/oauth-clients',
+    RESOURCE_SERVERS: '/admin/resource-servers',
     SESSIONS: '/admin/sessions',
     CONSENTS: '/admin/consents',
     API_KEYS: '/admin/api-keys',

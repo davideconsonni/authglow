@@ -214,7 +214,17 @@ class OAuth2ConsentRepository(Protocol):
         """Admin-only: find a consent by its UUID. Cold path."""
 
     async def get_for_user_client(self, user_id: str, client_id: str) -> Optional[OAuth2Consent]:
-        """O(1) direct lookup on the File backend."""
+        """O(1) direct lookup on the File backend (legacy / no-resource consent)."""
+
+    async def get_for_user_client_resource(
+        self, user_id: str, client_id: str, resource_server_id: str
+    ) -> Optional[OAuth2Consent]:
+        """Lookup the consent bound to ``(user, client, resource_server_id)``."""
+
+    async def list_active_for_resource_server(
+        self, resource_server_id: str
+    ) -> List[OAuth2Consent]:
+        """Return non-revoked, non-expired consents bound to *resource_server_id*."""
 
     async def update(self, consent: OAuth2Consent) -> None:
         """Persist changes (e.g. revocation)."""

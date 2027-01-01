@@ -22,6 +22,7 @@ The service layer in ``services/oauth_consent.py`` owns:
   consumed by ``api/admin.py``.
 """
 
+import hashlib
 from typing import List, Optional
 
 from authglow.core.config import Settings
@@ -48,18 +49,24 @@ class FileOAuth2ConsentRepository(BaseFileRepository, OAuth2ConsentRepository):
     # Path helpers
     # ------------------------------------------------------------------
 
-    def _path_for(self, user_id: str, client_id: str) -> str:
-        return self._path(f"{user_id}/{client_id}.json")
+    def _path_for(self, user_id: str, client_id: str, resource_server_id: Optional[str] = None) -> str:
+        if resource_server_id is None:
+            return self._path(f"{user_id}/{client_id}.json")
+        client_key = hashlib.sha256(client_id.encode("utf-8")).hexdigest()
+        return self._path(f"{user_id}/resources/{resource_server_id}/{client_key}.json")
+
+    def _path_for_consent(self, consent: OAuth2Consent) -> str:
+        return self._path_for(consent.user_id, consent.client_id, consent.resource_server_id)
 
     # ------------------------------------------------------------------
     # CRUD
     # ------------------------------------------------------------------
 
     async def create(self, consent: OAuth2Consent) -> None:
-        """Persist a new consent (upsert by user_id + client_id)."""
-        path = self._path_for(consent.user_id, consent.client_id)
+        """Persist a new consent (upsert by user/client/resource key)."""
+        path = self._path_for_consent(consent)
         await self._ensure_parent(path)
-        await self._write_json(path, consent.model_dump())
+        await self._write_json(path, consent.model_dump(mode="json"))
 
     async def get_by_id(self, consent_id: str) -> Optional[OAuth2Consent]:
         """Admin: scan all consents to find one by consent_id.
@@ -99,14 +106,57 @@ class FileOAuth2ConsentRepository(BaseFileRepository, OAuth2ConsentRepository):
             return None
         return consent
 
+    async def get_for_user_client_resource(
+        self, user_id: str, client_id: str, resource_server_id: str
+    ) -> Optional[OAuth2Consent]:
+        path = self._path_for(user_id, client_id, resource_server_id)
+        if not await self._exists(path):
+            return None
+        data = await self._read_json(path)
+        if data is None:
+            return None
+        try:
+            consent = OAuth2Consent(**data)
+        except Exception:
+            return None
+        if consent.revoked:
+            return None
+        if consent.expires_at and utcnow() > consent.expires_at:
+            await self._delete(path)
+            return None
+        return consent
+
+    async def list_active_for_resource_server(
+        self, resource_server_id: str
+    ) -> List[OAuth2Consent]:
+        paths = await self._glob(f"{self._storage_path}/**/*.json")
+        active: List[OAuth2Consent] = []
+        now = utcnow()
+        for path in paths:
+            data = await self._read_json(path)
+            if data is None:
+                continue
+            try:
+                consent = OAuth2Consent(**data)
+            except Exception:
+                continue
+            if consent.resource_server_id != resource_server_id:
+                continue
+            if consent.revoked:
+                continue
+            if consent.expires_at is not None and now > consent.expires_at:
+                continue
+            active.append(consent)
+        return active
+
     async def update(self, consent: OAuth2Consent) -> None:
         """Persist changes (e.g. revocation)."""
-        path = self._path_for(consent.user_id, consent.client_id)
+        path = self._path_for_consent(consent)
         await self._ensure_parent(path)
-        await self._write_json(path, consent.model_dump())
+        await self._write_json(path, consent.model_dump(mode="json"))
 
     async def delete_for_user_client(self, user_id: str, client_id: str) -> bool:
-        """Delete the consent for the ``(user_id, client_id)`` pair."""
+        """Delete the legacy consent for the ``(user_id, client_id)`` pair."""
         return await self._delete(self._path_for(user_id, client_id))
 
     async def delete_for_user(self, user_id: str) -> int:
@@ -117,7 +167,7 @@ class FileOAuth2ConsentRepository(BaseFileRepository, OAuth2ConsentRepository):
         it. Best-effort: if the directory removal fails, the
         file deletions still happened.
         """
-        paths = await self._glob(f"{self._storage_path}/{user_id}/*.json")
+        paths = await self._glob(f"{self._storage_path}/{user_id}/**/*.json")
         deleted = 0
         for path in paths:
             if await self._delete(path):
@@ -137,7 +187,7 @@ class FileOAuth2ConsentRepository(BaseFileRepository, OAuth2ConsentRepository):
     async def list_for_user(self, user_id: str) -> List[OAuth2Consent]:
         """Return every consent granted by *user_id* (sorted by
         ``granted_at`` desc)."""
-        paths = await self._glob(f"{self._storage_path}/{user_id}/*.json")
+        paths = await self._glob(f"{self._storage_path}/{user_id}/**/*.json")
         consents: List[OAuth2Consent] = []
         for path in paths:
             data = await self._read_json(path)

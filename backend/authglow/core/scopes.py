@@ -52,3 +52,29 @@ def validate_scope_tokens(scopes: List[str]) -> List[str]:
             "'Authglow Administrator' role instead of the 'admin' scope"
         )
     return list(scopes or [])
+
+
+#: OIDC standard scopes that MUST NOT be declared as Resource Server
+#: scopes (spec §2.2) — they are processed separately as OIDC control
+#: scopes and never emitted in resource-bound access tokens.
+OIDC_STANDARD_SCOPES = frozenset(
+    {"openid", "profile", "email", "phone", "address", "offline_access"}
+)
+
+#: Scope names forbidden in Resource Server scope definitions: OIDC
+#: standard scopes plus the reserved ``admin`` token (RBAC-driven).
+RESOURCE_SCOPE_FORBIDDEN = OIDC_STANDARD_SCOPES | RESERVED_SCOPE_TOKENS
+
+
+def validate_resource_scope_name(name: str) -> str:
+    """Validate a single Resource Server scope name.
+
+    Raises ``ValueError`` for invalid token syntax, reserved ``admin``,
+    OIDC standard scopes and ``offline_access``.
+    """
+    validate_scope_tokens([name])
+    if name in RESOURCE_SCOPE_FORBIDDEN:
+        raise ValueError(
+            f"Scope {name!r} is reserved and cannot be declared as a Resource Server scope"
+        )
+    return name
