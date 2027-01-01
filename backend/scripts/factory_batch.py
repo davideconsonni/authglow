@@ -391,6 +391,7 @@ class BatchRunner:
         self.max_minutes = max_minutes
         self.initial_timeout = initial_timeout
         self.repair_timeout = repair_timeout
+        self._batch_warmup_done = False
         self.start_time = time.monotonic()
         self.gh = GitHub(self.repo_root)
         self.integrated: Set[int] = set()
@@ -526,7 +527,9 @@ class BatchRunner:
             resume_needs_info=resume_needs_info,
             initial_timeout=self.initial_timeout,
             repair_timeout=self.repair_timeout,
+            codegraph_warmup=not self._batch_warmup_done,
         )
+        self._batch_warmup_done = True
         code = loop.run()
 
         needs_info_file = child_dir / "needs-info.md"

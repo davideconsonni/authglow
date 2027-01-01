@@ -151,6 +151,7 @@ jobs:
       FACTORY_INITIAL_TIMEOUT_SECONDS: "2700"
       FACTORY_REPAIR_TIMEOUT_SECONDS: "1200"
       FACTORY_BATCH_MAX_MINUTES: "300"
+      FACTORY_CODEGRAPH_WARMUP: "1"
       AUTHGLOW_TEST_DATABASE_URL: postgresql://postgres@localhost:5432/authglow_test
     services:
       postgres:
@@ -202,10 +203,10 @@ jobs:
           cp .env.example .env
 
       - name: Install OpenCode CLI
-        run: npm install --global @opencode/cli@2.6.4
+        run: npm install --global @opencode/cli@2.6.7
 
       - name: Install CodeGraph CLI
-        run: npm install --global @colbymchenry/codegraph@1.6.7
+        run: npm install --global @colbymchenry/codegraph@1.6.2
 
       - name: Prepare branch and issue context
         shell: bash
@@ -247,6 +248,12 @@ jobs:
           codegraph --version
           codegraph init -y
           codegraph status
+
+      - name: Verify CodeGraph MCP
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/check_codegraph_mcp.py
 
       - name: Sign in to OpenCode
         env:

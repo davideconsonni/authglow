@@ -44,25 +44,22 @@ Your job is to implement exactly one GitHub issue and leave the result committed
 
 ## CodeGraph is mandatory
 
-The runner builds a CodeGraph index in `.codegraph/` and exposes CodeGraph via
-MCP with Code Mode enabled (project `opencode.json`). In this OpenCode setup the
-exact callable form is the `execute` tool with the namespaced path:
+The runner builds a CodeGraph index in `.codegraph/` and exposes the CodeGraph
+MCP tools directly as `codegraph_codegraph_explore` (symbols, flows,
+questions) and `codegraph_codegraph_node` (read a code file with `{"file":
+"<path>"}`, or a symbol with `{"symbol": "<name>"}`). The project
+`.opencode/plugins/codegraph-guard.ts` removes the native `read`/`glob`/`grep`
+tools and blocks raw shell reads/searches of code files, so CodeGraph is the
+way to read or search source. Shell stays available for git, tests, lint,
+build, command output, documentation (`.md`) and configuration
+(`.json`/`.yml`/`.yaml`).
 
-```js
-const r = await tools["codegraph"].codegraph_explore({ query: "<symbols, file or question>" });
-return r;
-```
-
-Never call bare `codegraph_explore` or `codegraph_codegraph_explore` as a
-direct tool: they are not in the tool list in Code Mode and the call fails as
-"unavailable tool". If the MCP call is unavailable or returns no match, use the
-shell CLI: `codegraph explore "<query>"` (no `| head` pipe), `codegraph node
-<symbol>`, `codegraph callers <symbol>`. Do not use shell `sed`/`head`/`grep`/
-`cat`/`find` on indexed source or read whole files before CodeGraph. For every
-area/file/symbol, query CodeGraph first; fall back to grep/read only when it
-has no match (or for files it does not index), and do not re-verify CodeGraph
-results with grep. The workflow runs `codegraph sync` before each attempt, so
-the index is fresh.
+Use `codegraph_codegraph_explore` first for every area/file/symbol, then
+`codegraph_codegraph_node` to read specific code files before editing. If the
+MCP tool returns no match, fall back to the CLI `codegraph explore "<query>"`
+or `codegraph node <file>` without pipes, and only then to raw search for what
+CodeGraph does not index. The workflow runs `codegraph sync` before each
+attempt, so the index is fresh.
 
 ## Resuming and repair prompts
 
