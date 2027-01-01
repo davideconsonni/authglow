@@ -262,14 +262,14 @@ jobs:
           fi
           mkdir -p /tmp/factory
           gh issue view "$ISSUE_NUMBER" --json number,title,body,labels,comments \
-            --jq '"# Issue #\(.number): \(.title)\n\n\(.body // "")\n\n## Labels\n" + ([.labels[].name] | join(", ")) + "\n\n## Comments\n" + ([.comments[] | "- " + (.body // "")] | join("\n"))' \
+            --jq '"# Issue #\(.number): \(.title)\n\n\(.body // "")\n\n## Labels\n" + ([.labels[].name] | join(", ")) + "\n\n## Comments\n" + ([.comments[] | select(.authorAssociation == "OWNER" or .authorAssociation == "MEMBER" or .authorAssociation == "COLLABORATOR" or .author.login == "github-actions") | "- " + (.body // "")] | join("\n"))' \
             > /tmp/factory/issue.md
           gh issue view "$ISSUE_NUMBER" --json body --jq '.body // ""' > /tmp/factory/issue-body.md
           {
             gh issue view "$ISSUE_NUMBER" --json number,title,body \
               --jq '"## Issue\n**#\(.number) — \(.title)**\n\n\(.body // "")"'
             comments=$(gh issue view "$ISSUE_NUMBER" --json comments \
-              --jq '[.comments[] | select(.author.login != "github-actions") | "- " + (.body // "")] | join("\n")')
+              --jq '[.comments[] | select((.authorAssociation == "OWNER" or .authorAssociation == "MEMBER" or .authorAssociation == "COLLABORATOR" or .author.login == "github-actions") and .author.login != "github-actions") | "- " + (.body // "")] | join("\n")')
             if [ -n "$comments" ]; then
               printf '\n\n### Issue comments\n\n%s\n' "$comments"
             fi

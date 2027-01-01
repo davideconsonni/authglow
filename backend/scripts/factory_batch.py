@@ -434,6 +434,19 @@ def fetch_graph(root: int, gh: GitHub) -> Graph:
     )
 
 
+TRUSTED_COMMENT_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
+
+
+def _comment_allowed(comment: dict[str, object]) -> bool:
+    """Only trusted issue participants and the workflow bot may feed the prompt."""
+    association = str(comment.get("authorAssociation") or "").upper()
+    if association in TRUSTED_COMMENT_ASSOCIATIONS:
+        return True
+    author = comment.get("author") or {}
+    login = author.get("login") if isinstance(author, dict) else None
+    return login == "github-actions"
+
+
 def prepare_issue_context(number: int, target_dir: Path, gh: GitHub) -> None:
     """Write the same issue files the single-issue factory workflow prepares."""
     data = gh.issue_view_json(number)
@@ -451,6 +464,8 @@ def prepare_issue_context(number: int, target_dir: Path, gh: GitHub) -> None:
     if isinstance(comments, list):
         for comment in comments:
             if not isinstance(comment, dict):
+                continue
+            if not _comment_allowed(comment):
                 continue
             comment_body = str(comment.get("body") or "")
             author = comment.get("author") or {}
@@ -610,6 +625,12 @@ class BatchRunner:
         # refs/heads/<epic> and refs/heads/<epic>/issue-<child>.
         return f"{self.epic_branch}-issue-{child}"
 
+    def _child_is_wip(self, branch: str) -> bool:
+        result = self._git(
+            "log", "--no-merges", "-1", "--format=%B", f"{self.epic_branch}..{branch}"
+        )
+        return result.returncode == 0 and factory_loop.has_wip_trailer(result.stdout)
+
     def _remote_child_branches(self) -> Set[int]:
         result = self._git("ls-remote", "--heads", "origin")
         numbers: Set[int] = set()
@@ -731,6 +752,15 @@ class BatchRunner:
             self.gh.comment(
                 child,
                 f"Factory batch: esecuzione fallita su questo sotto-ticket.\n\n{detail[:3500]}",
+            )
+            self.gh.edit_labels(child, add=["factory-failed"])
+            return "failed"
+
+        if self._child_is_wip(child_branch):
+            self.gh.comment(
+                child,
+                "Factory batch: il figlio ha un commit wip (lavoro incompleto dal "
+                "tentativo precedente) e non viene integrato nell'epic.",
             )
             self.gh.edit_labels(child, add=["factory-failed"])
             return "failed"
