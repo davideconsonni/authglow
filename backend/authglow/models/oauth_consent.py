@@ -16,6 +16,8 @@ class OAuth2Consent(BaseModel):
     user_id: str
     client_id: str
     scopes: List[str] = Field(default_factory=list)
+    resource_server_id: Optional[str] = None
+    resource_uri: Optional[str] = None
     granted_at: datetime = Field(default_factory=utcnow)
     expires_at: Optional[datetime] = None  # None = never expires
     revoked: bool = False

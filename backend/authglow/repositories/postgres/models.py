@@ -21,9 +21,11 @@ from datetime import datetime
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
     Column,
     DateTime,
     Float,
+    ForeignKey,
     Index,
     Integer,
     MetaData,
@@ -304,7 +306,7 @@ settings_overrides_table = Table(
 oauth2_clients_table = Table(
     "oauth2_clients",
     Base.metadata,
-    Column("client_id", String(128), primary_key=True),
+    Column("client_id", Text, primary_key=True),
     Column("client_secret", Text, nullable=False),
     Column("client_name", Text, nullable=False),
     Column("redirect_uris", JsonDocument, nullable=False, server_default=text("'[]'::jsonb")),
@@ -353,8 +355,10 @@ oauth2_consents_table = Table(
     Base.metadata,
     Column("consent_id", String(64), nullable=False),
     Column("user_id", String(64), nullable=False),
-    Column("client_id", String(128), nullable=False),
+    Column("client_id", Text, nullable=False),
     Column("scopes", JsonDocument, nullable=False, server_default=text("'[]'::jsonb")),
+    Column("resource_server_id", String(64), nullable=True),
+    Column("resource_uri", Text, nullable=True),
     Column("granted_at", UtcDateTime, nullable=False, server_default=func.now()),
     Column("expires_at", UtcDateTime, nullable=True),
     Column("revoked", Boolean, nullable=False, server_default=false()),
@@ -362,6 +366,7 @@ oauth2_consents_table = Table(
     UniqueConstraint("user_id", "client_id", name="uq_oauth2_consents_user_client"),
     Index("ix_oauth2_consents_user_id_granted_at", "user_id", "granted_at"),
     Index("ix_oauth2_consents_granted_at", "granted_at"),
+    Index("ix_oauth2_consents_resource_server_id", "resource_server_id"),
 )
 
 device_authorizations_table = Table(
@@ -369,13 +374,15 @@ device_authorizations_table = Table(
     Base.metadata,
     Column("device_code", String(255), primary_key=True),
     Column("user_code", String(64), nullable=False),
-    Column("client_id", String(128), nullable=False),
+    Column("client_id", Text, nullable=False),
     Column("scope", Text, nullable=False),
     Column("verification_uri", Text, nullable=False),
     Column("expires_at", UtcDateTime, nullable=False),
     Column("interval", Integer, nullable=False, server_default=text("5")),
     Column("status", String(32), nullable=False, server_default=text("'pending'")),
     Column("user_id", String(64), nullable=True),
+    Column("resource_server_id", String(64), nullable=True),
+    Column("resource_uri", Text, nullable=True),
     Column("authorized_at", UtcDateTime, nullable=True),
     Column("last_poll_at", UtcDateTime, nullable=True),
     Column("created_at", UtcDateTime, nullable=False, server_default=func.now()),
@@ -388,7 +395,7 @@ pushed_authorization_requests_table = Table(
     "pushed_authorization_requests",
     Base.metadata,
     Column("request_id", String(255), primary_key=True),
-    Column("client_id", String(128), nullable=False),
+    Column("client_id", Text, nullable=False),
     Column("redirect_uri", Text, nullable=False),
     Column("scope", Text, nullable=False, server_default=text("'read'")),
     Column("response_type", String(64), nullable=False, server_default=text("'code'")),
@@ -399,6 +406,8 @@ pushed_authorization_requests_table = Table(
     Column("prompt", Text, nullable=True),
     Column("max_age", Integer, nullable=True),
     Column("claims", Text, nullable=True),
+    Column("resource_server_id", String(64), nullable=True),
+    Column("resource_uri", Text, nullable=True),
     Column("created_at", UtcDateTime, nullable=False, server_default=func.now()),
     Column("expires_at", UtcDateTime, nullable=False),
     Column("used", Boolean, nullable=False, server_default=false()),
@@ -414,7 +423,7 @@ authorization_codes_table = Table(
     "authorization_codes",
     Base.metadata,
     Column("code", String(255), primary_key=True),
-    Column("client_id", String(128), nullable=False),
+    Column("client_id", Text, nullable=False),
     Column("user_id", String(64), nullable=False),
     Column("redirect_uri", Text, nullable=False),
     Column("scope", Text, nullable=False),
@@ -429,6 +438,8 @@ authorization_codes_table = Table(
     Column("amr", JsonDocument, nullable=True),
     Column("requested_claims", JsonDocument, nullable=True),
     Column("issued_access_token_jti", Text, nullable=True),
+    Column("resource_server_id", String(64), nullable=True),
+    Column("resource_uri", Text, nullable=True),
     Index("ix_authorization_codes_expires_at", "expires_at"),
     Index("ix_authorization_codes_user_client", "user_id", "client_id"),
 )
@@ -440,7 +451,7 @@ refresh_tokens_table = Table(
     Column("token_hash", Text, nullable=False),
     Column("token_lookup", String(255), nullable=False),
     Column("user_id", String(64), nullable=False),
-    Column("client_id", String(128), nullable=False),
+    Column("client_id", Text, nullable=False),
     Column("scopes", JsonDocument, nullable=False, server_default=text("'[]'::jsonb")),
     Column("created_at", UtcDateTime, nullable=False, server_default=func.now()),
     Column("expires_at", UtcDateTime, nullable=False),
@@ -453,6 +464,8 @@ refresh_tokens_table = Table(
     Column("revoked_reason", Text, nullable=True),
     Column("issued_ip", Text, nullable=True),
     Column("last_used_ip", Text, nullable=True),
+    Column("resource_server_id", String(64), nullable=True),
+    Column("resource_uri", Text, nullable=True),
     UniqueConstraint("token_lookup", name="uq_refresh_tokens_token_lookup"),
     Index("ix_refresh_tokens_user_id", "user_id"),
     Index("ix_refresh_tokens_client_id", "client_id"),
@@ -470,13 +483,15 @@ mfa_sessions_table = Table(
     Base.metadata,
     Column("token_lookup", String(255), primary_key=True),
     Column("user_id", String(64), nullable=False),
-    Column("client_id", String(128), nullable=False),
+    Column("client_id", Text, nullable=False),
     Column("redirect_uri", Text, nullable=False),
     Column("scope", Text, nullable=False),
     Column("state", Text, nullable=True),
     Column("code_challenge", Text, nullable=True),
     Column("code_challenge_method", String(32), nullable=True),
     Column("nonce", Text, nullable=True),
+    Column("resource_server_id", String(64), nullable=True),
+    Column("resource_uri", Text, nullable=True),
     Column("created_at", UtcDateTime, nullable=False, server_default=func.now()),
     Column("expires_at", UtcDateTime, nullable=False),
     Index("ix_mfa_sessions_expires_at", "expires_at"),
@@ -757,4 +772,143 @@ webhook_deliveries_table = Table(
     Column("duration_ms", Integer, nullable=False, server_default=text("0")),
     Column("delivered_at", UtcDateTime, nullable=False, server_default=func.now()),
     Index("ix_webhook_deliveries_webhook_id_seq", "webhook_id", "seq"),
+)
+
+
+# ---------------------------------------------------------------------------
+# Resource Servers, URI registry and client grants (MCP authorization)
+# ---------------------------------------------------------------------------
+
+resource_servers_table = Table(
+    "resource_servers",
+    Base.metadata,
+    Column("resource_server_id", String(64), primary_key=True),
+    Column("name", String(200), nullable=False),
+    Column("description", Text, nullable=True),
+    Column("resource_uri", Text, nullable=False),
+    Column("kind", String(32), nullable=False, server_default=text("'api'")),
+    Column(
+        "client_access_policy",
+        String(32),
+        nullable=False,
+        server_default=text("'restricted'"),
+    ),
+    Column(
+        "introspection_client_id",
+        Text,
+        ForeignKey(
+            "oauth2_clients.client_id",
+            name="fk_resource_servers_introspection_client_id_oauth2_clients",
+            ondelete="SET NULL",
+        ),
+        nullable=True,
+    ),
+    Column("logo_uri", Text, nullable=True),
+    Column("documentation_uri", Text, nullable=True),
+    Column("policy_uri", Text, nullable=True),
+    Column("tos_uri", Text, nullable=True),
+    Column("access_token_lifetime", Integer, nullable=True),
+    Column("is_active", Boolean, nullable=False, server_default=true()),
+    Column("created_at", UtcDateTime, nullable=False, server_default=func.now()),
+    Column("updated_at", UtcDateTime, nullable=False, server_default=func.now()),
+    Column("created_by", String(64), nullable=True),
+    Column("updated_by", String(64), nullable=True),
+    UniqueConstraint("resource_uri", name="uq_resource_servers_resource_uri"),
+    CheckConstraint(
+        "kind IN ('mcp_server', 'api')",
+        name="kind",
+    ),
+    CheckConstraint(
+        "client_access_policy IN ('restricted', 'any_client', 'disabled')",
+        name="client_access_policy",
+    ),
+    CheckConstraint(
+        "access_token_lifetime IS NULL OR "
+        "(access_token_lifetime >= 300 AND access_token_lifetime <= 86400)",
+        name="access_token_lifetime",
+    ),
+    Index("ix_resource_servers_is_active", "is_active"),
+    Index("ix_resource_servers_kind", "kind"),
+    Index("ix_resource_servers_resource_uri", "resource_uri"),
+    Index("ix_resource_servers_introspection_client_id", "introspection_client_id"),
+)
+
+resource_server_scopes_table = Table(
+    "resource_server_scopes",
+    Base.metadata,
+    Column(
+        "resource_server_id",
+        String(64),
+        ForeignKey(
+            "resource_servers.resource_server_id",
+            name="fk_resource_server_scopes_resource_server_id_resource_servers",
+            ondelete="CASCADE",
+        ),
+        nullable=False,
+    ),
+    Column("name", Text, nullable=False),
+    Column("display_name", String(100), nullable=True),
+    Column("description", Text, nullable=False),
+    Column("position", Integer, nullable=False, server_default=text("0")),
+    PrimaryKeyConstraint("resource_server_id", "name", name="pk_resource_server_scopes"),
+)
+
+resource_uris_table = Table(
+    "resource_uris",
+    Base.metadata,
+    Column("canonical_uri", Text, primary_key=True),
+    Column("state", String(16), nullable=False, server_default=text("'active'")),
+    # Historical reference only: intentionally NO foreign key so the
+    # permanent tombstone survives Resource Server deletion.
+    Column("resource_server_id", String(64), nullable=True),
+    Column("created_at", UtcDateTime, nullable=False, server_default=func.now()),
+    Column("updated_at", UtcDateTime, nullable=False, server_default=func.now()),
+    Column("tombstoned_at", UtcDateTime, nullable=True),
+    Column("tombstoned_by", String(64), nullable=True),
+    CheckConstraint(
+        "state IN ('active', 'tombstoned')",
+        name="state",
+    ),
+    Index("ix_resource_uris_resource_server_id", "resource_server_id"),
+    Index("ix_resource_uris_state", "state"),
+)
+
+resource_server_client_grants_table = Table(
+    "resource_server_client_grants",
+    Base.metadata,
+    Column("grant_id", String(64), primary_key=True),
+    Column(
+        "resource_server_id",
+        String(64),
+        ForeignKey(
+            "resource_servers.resource_server_id",
+            name="fk_resource_server_client_grants_resource_server_id",
+            ondelete="CASCADE",
+        ),
+        nullable=False,
+    ),
+    Column("client_id", Text, nullable=False),
+    Column("scopes", JsonDocument, nullable=False, server_default=text("'[]'::jsonb")),
+    Column("allow_user_delegation", Boolean, nullable=False, server_default=true()),
+    Column("allow_client_credentials", Boolean, nullable=False, server_default=false()),
+    Column("status", String(16), nullable=False, server_default=text("'active'")),
+    Column("revoked_at", UtcDateTime, nullable=True),
+    Column("revoked_by", String(64), nullable=True),
+    Column("revoked_reason", Text, nullable=True),
+    Column("created_at", UtcDateTime, nullable=False, server_default=func.now()),
+    Column("updated_at", UtcDateTime, nullable=False, server_default=func.now()),
+    Column("created_by", String(64), nullable=True),
+    UniqueConstraint(
+        "resource_server_id",
+        "client_id",
+        name="uq_resource_server_client_grants_resource_server_client",
+    ),
+    CheckConstraint(
+        "status IN ('active', 'revoked')",
+        name="status",
+    ),
+    Index(
+        "ix_resource_server_client_grants_resource_server_id",
+        "resource_server_id",
+    ),
 )

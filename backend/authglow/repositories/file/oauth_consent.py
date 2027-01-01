@@ -151,6 +151,32 @@ class FileOAuth2ConsentRepository(BaseFileRepository, OAuth2ConsentRepository):
         consents.sort(key=lambda c: c.granted_at, reverse=True)
         return consents
 
+    async def list_for_resource_server(
+        self, resource_server_id: str, *, active_only: bool = True
+    ) -> List[OAuth2Consent]:
+        """Return consents bound to *resource_server_id*."""
+        paths = await self._glob(f"{self._storage_path}/**/*.json")
+        now = utcnow()
+        consents: List[OAuth2Consent] = []
+        for path in paths:
+            data = await self._read_json(path)
+            if data is None:
+                continue
+            try:
+                consent = OAuth2Consent(**data)
+            except Exception:
+                continue
+            if consent.resource_server_id != resource_server_id:
+                continue
+            if active_only:
+                if consent.revoked:
+                    continue
+                if consent.expires_at and now > consent.expires_at:
+                    continue
+            consents.append(consent)
+        consents.sort(key=lambda c: c.granted_at, reverse=True)
+        return consents
+
     async def list_all(self, *, limit: int = 100, offset: int = 0) -> List[OAuth2Consent]:
         """Admin: return a paginated slice of every consent."""
         paths = await self._glob(f"{self._storage_path}/**/*.json")

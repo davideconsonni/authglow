@@ -6,7 +6,7 @@ import secrets
 import warnings
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal, Optional
+from typing import Any, List, Literal, Optional
 from urllib.parse import urlparse
 
 import structlog
@@ -154,6 +154,18 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 30
     refresh_token_expire_days: int = 7
 
+    @field_validator("cimd_protected_identifiers", mode="before")
+    @classmethod
+    def _parse_cimd_protected_identifiers(cls, v: Any) -> List[str]:
+        if v is None:
+            return []
+        if isinstance(v, str):
+            stripped = v.strip()
+            if not stripped:
+                return []
+            return [part.strip() for part in stripped.split(",") if part.strip()]
+        return list(v)
+
     def __init__(self, **values: Any) -> None:
         super().__init__(**values)
         # Keyring bootstrap is explicit at startup (main.lifespan ->
@@ -267,6 +279,12 @@ class Settings(BaseSettings):
     )
     oauth2_first_party_redirect_uri: str = "http://localhost:5173/auth/callback"
     oauth2_reject_unknown_scopes: bool = False
+    # Resource Server canonicalization: HTTPS-only unless an explicit
+    # non-production dev mode allows loopback HTTP (localhost / 127.0.0.1 / ::1).
+    resource_uri_allow_loopback_http: bool = False
+    # Additional identifiers that must never become a CIMD client_id or a
+    # Resource Server canonical resource URI.
+    cimd_protected_identifiers: List[str] = Field(default_factory=list)
     enforce_pkce: bool = True
     # Minimum length accepted for the OAuth2 ``state`` parameter
     # (VAPT-044 / RFC 6819 §4.4.1.8 hardening). Default 16 chars; lower it

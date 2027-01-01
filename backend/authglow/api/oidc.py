@@ -43,6 +43,7 @@ from authglow.services.audit import AuditService
 from authglow.services.jwt import JWTService
 from authglow.services.oauth2 import OAuth2Service
 from authglow.services.oauth_client import OAuth2ClientStorage
+from authglow.services.resource_uri_namespace import ResourceUriReservedError
 from authglow.services.oidc import OIDCService
 
 router = APIRouter(tags=["OpenID Connect"])
@@ -786,6 +787,7 @@ async def logout_post(
 
 
 class ClientRegistrationRequest(BaseModel):
+    client_id: Optional[str] = Field(None, min_length=1, max_length=2048)
     """RFC 7591 Dynamic Client Registration request.
 
     https://datatracker.ietf.org/doc/html/rfc7591
@@ -965,6 +967,9 @@ async def register_oauth_client(
     # can keep the JWK and switch the method later, and clients can
     # experiment. The token endpoint enforces the method/key
     # consistency at first use.
+    client_kwargs = {}
+    if payload.client_id:
+        client_kwargs["client_id"] = payload.client_id
     client = OAuth2Client(
         client_name=payload.client_name or "Dynamically Registered Client",
         client_secret=plaintext_secret,
@@ -989,9 +994,13 @@ async def register_oauth_client(
             if plaintext_jwt_key is not None
             else None
         ),
+        **client_kwargs,
     )
 
-    await storage.create_client(client, plaintext_secret)
+    try:
+        await storage.create_client(client, plaintext_secret)
+    except ResourceUriReservedError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
     issued_at = int(client.created_at.timestamp())
 
@@ -1186,6 +1195,16 @@ async def update_oauth_client_registration(
     client = await _authenticate_client_for_dcr(request, storage, client_id)
 
     update_dict = update.model_dump(exclude_unset=True)
+    requested_client_id = update_dict.pop("client_id", None)
+    if requested_client_id is not None and requested_client_id != client.client_id:
+        try:
+            await storage.namespace_guard.assert_client_id_not_reserved(requested_client_id)
+        except ResourceUriReservedError as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="client_id is immutable and cannot be changed",
+        )
     for field, value in update_dict.items():
         setattr(client, field, value)
 
@@ -1195,7 +1214,10 @@ async def update_oauth_client_registration(
             detail="token_endpoint_auth_method='private_key_jwt' requires 'public_jwk'.",
         )
 
-    await storage.update_client(client)
+    try:
+        await storage.update_client(client)
+    except ResourceUriReservedError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
     await audit_service.log_event(
         event_type="oauth_client_updated_dcr",

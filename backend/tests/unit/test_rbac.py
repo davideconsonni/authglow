@@ -254,12 +254,14 @@ class TestInitializeDefaults:
         assert asyncio_run(rbac_service.get_role_by_name("user")) is None
         assert asyncio_run(rbac_service.get_role_by_name("developer")) is None
 
-        # The UX-driven vocabulary: 6 manage + admin.read + roles.read.
+        # The UX-driven vocabulary: manage permissions per area + read grants.
         perms = asyncio_run(rbac_service.list_permissions())
         assert {p.name for p in perms} == {
             "users.manage",
             "sessions.manage",
             "clients.manage",
+            "resource_servers.read",
+            "resource_servers.manage",
             "keys.manage",
             "system.manage",
             "roles.manage",
@@ -284,7 +286,7 @@ class TestInitializeDefaults:
         )
         rbac_service.create_role = AsyncMock(side_effect=EntityAlreadyExistsError("role", "race"))
         asyncio_run(rbac_service.initialize_defaults())
-        assert rbac_service.create_permission.await_count == 8
+        assert rbac_service.create_permission.await_count == 10
         assert rbac_service.create_role.await_count == 1
 
     def test_initialize_defaults_backfills_admin_permissions(self, rbac_service):

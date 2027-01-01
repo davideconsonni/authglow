@@ -17,6 +17,12 @@ from authglow.models.password_reset import PasswordResetToken
 from authglow.models.phone_verification import PhoneVerificationToken
 from authglow.models.rbac import Permission, Role, UserRole
 from authglow.models.refresh_token import RefreshToken
+from authglow.models.resource_server import (
+    ResourceServer,
+    ResourceServerClientGrant,
+    ResourceServerScope,
+    ResourceUriRecord,
+)
 from authglow.models.session import MFASession
 from authglow.models.token import AuthorizationCode
 from authglow.models.user import User
@@ -270,4 +276,59 @@ def make_webhook_delivery(
         ok=ok,
         status_code=200 if ok else None,
         error=None if ok else "boom",
+    )
+
+
+def make_resource_server(
+    resource_server_id: str = "rs-1",
+    *,
+    resource_uri: str = "https://resource.example.com/mcp",
+    kind: str = "mcp_server",
+    active: bool = True,
+) -> ResourceServer:
+    return ResourceServer(
+        resource_server_id=resource_server_id,
+        name="Contract Resource",
+        resource_uri=resource_uri,
+        kind=kind,
+        client_access_policy="any_client" if kind == "mcp_server" else "restricted",
+        allowed_scopes=[
+            ResourceServerScope(
+                name="mcp:tools",
+                display_name="Tools",
+                description="Use MCP tools",
+            )
+        ],
+        is_active=active,
+    )
+
+
+def make_resource_uri(
+    canonical_uri: str = "https://resource.example.com/mcp",
+    *,
+    resource_server_id: str = "rs-1",
+    state: str = "active",
+) -> ResourceUriRecord:
+    return ResourceUriRecord(
+        canonical_uri=canonical_uri,
+        state=state,
+        resource_server_id=resource_server_id,
+    )
+
+
+def make_resource_grant(
+    grant_id: str = "grant-1",
+    *,
+    resource_server_id: str = "rs-1",
+    client_id: str = "client-1",
+    status: str = "active",
+) -> ResourceServerClientGrant:
+    return ResourceServerClientGrant(
+        grant_id=grant_id,
+        resource_server_id=resource_server_id,
+        client_id=client_id,
+        scopes=["mcp:tools"],
+        allow_user_delegation=True,
+        allow_client_credentials=True,
+        status=status,
     )

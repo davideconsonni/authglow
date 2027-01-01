@@ -37,6 +37,7 @@ from authglow.services.client_jwt_auth import (
     generate_client_jwt_symmetric_key,
 )
 from authglow.services.password import hash_password_async, verify_password_async
+from authglow.services.resource_uri_namespace import ResourceUriNamespace
 
 
 class OAuth2ClientStorage:
@@ -56,6 +57,7 @@ class OAuth2ClientStorage:
             repository if repository is not None else _default_repository(self.settings)
         )
         self._lock = named_lock()
+        self.namespace_guard = ResourceUriNamespace(settings=self.settings)
 
     @property
     def repository(self) -> OAuth2ClientRepository:
@@ -74,6 +76,7 @@ class OAuth2ClientStorage:
         (use ``generate_client_secret`` to obtain a plaintext
         secret for the API response).
         """
+        await self.namespace_guard.assert_client_id_not_reserved(client.client_id)
         client.client_secret = await hash_password_async(plaintext_secret)
         await self._repository.create(client)
         return client
@@ -88,6 +91,11 @@ class OAuth2ClientStorage:
         same client was re-read from disk every time. This
         cross-request cache eliminates those redundant reads.
         """
+        # Resolver fail-closed: a legacy client row that collides with an
+        # active or tombstoned resource URI is treated as unknown.
+        if await self.namespace_guard.is_reserved_client_id(client_id):
+            return None
+
         cached: OAuth2Client | None = await oauth_client_cache.get(client_id)
         if cached is not None:
             return cached
@@ -99,6 +107,7 @@ class OAuth2ClientStorage:
 
     async def update_client(self, client: OAuth2Client) -> OAuth2Client:
         """Update an existing client (CAS-protected)."""
+        await self.namespace_guard.assert_client_id_not_reserved(client.client_id)
         await self._repository.update(client)
         await oauth_client_cache.delete(client.client_id)
         return client

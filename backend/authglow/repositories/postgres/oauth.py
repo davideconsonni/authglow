@@ -252,6 +252,28 @@ class PostgresOAuth2ConsentRepository(PostgresRepository, OAuth2ConsentRepositor
             )
         return [self._consent_from_row(row) for row in rows]
 
+    async def list_for_resource_server(
+        self, resource_server_id: str, *, active_only: bool = True
+    ) -> List[OAuth2Consent]:
+        now = utcnow()
+        stmt = select(oauth2_consents_table).where(
+            oauth2_consents_table.c.resource_server_id == resource_server_id
+        )
+        if active_only:
+            stmt = stmt.where(oauth2_consents_table.c.revoked.is_(False)).where(
+                or_(
+                    oauth2_consents_table.c.expires_at.is_(None),
+                    oauth2_consents_table.c.expires_at > now,
+                )
+            )
+        stmt = stmt.order_by(
+            oauth2_consents_table.c.granted_at.desc(),
+            oauth2_consents_table.c.client_id.asc(),
+        )
+        async with session_scope() as session:
+            rows = (await session.execute(stmt)).mappings().all()
+        return [self._consent_from_row(row) for row in rows]
+
     async def list_all(self, *, limit: int = 100, offset: int = 0) -> List[OAuth2Consent]:
         async with session_scope() as session:
             rows = (

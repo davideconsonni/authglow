@@ -48,6 +48,7 @@ vi.mock('./pages/SecurityPage', () => ({ SecurityPage: () => <div data-testid="p
 vi.mock('./pages/admin/AdminDashboardPage', () => ({ AdminDashboardPage: () => <div data-testid="page-admin-dashboard" /> }))
 vi.mock('./pages/admin/AdminUsersPage', () => ({ AdminUsersPage: () => <div data-testid="page-admin-users" /> }))
 vi.mock('./pages/admin/AdminOAuthClientsPage', () => ({ AdminOAuthClientsPage: () => <div data-testid="page-admin-clients" /> }))
+vi.mock('./pages/admin/AdminResourceServersPage', () => ({ AdminResourceServersPage: () => <div data-testid="page-admin-resource-servers" /> }))
 vi.mock('./pages/admin/AdminSessionsPage', () => ({ AdminSessionsPage: () => <div data-testid="page-admin-sessions" /> }))
 vi.mock('./pages/admin/AdminConsentsPage', () => ({ AdminConsentsPage: () => <div data-testid="page-admin-consents" /> }))
 vi.mock('./pages/admin/AdminApiKeysPage', () => ({ AdminApiKeysPage: () => <div data-testid="page-admin-apikeys" /> }))
@@ -144,6 +145,7 @@ const LAZY_ROUTES: Array<[string, string]> = [
   [ROUTES.ADMIN.DASHBOARD, 'page-admin-dashboard'],
   [ROUTES.ADMIN.USERS, 'page-admin-users'],
   [ROUTES.ADMIN.OAUTH_CLIENTS, 'page-admin-clients'],
+  [ROUTES.ADMIN.RESOURCE_SERVERS, 'page-admin-resource-servers'],
   [ROUTES.ADMIN.SESSIONS, 'page-admin-sessions'],
   [ROUTES.ADMIN.CONSENTS, 'page-admin-consents'],
   [ROUTES.ADMIN.API_KEYS, 'page-admin-apikeys'],

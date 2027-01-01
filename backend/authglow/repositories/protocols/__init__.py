@@ -53,6 +53,11 @@ from .platform import (
     WebhookDeliveryRepository,
     WebhookRepository,
 )
+from .resource_server import (
+    ResourceServerClientGrantRepository,
+    ResourceServerRepository,
+    ResourceUriRepository,
+)
 
 _ALL_PROTOCOLS: tuple[type, ...] = (
     APIKeyRepository,
@@ -75,6 +80,9 @@ _ALL_PROTOCOLS: tuple[type, ...] = (
     PasskeyRepository,
     PermissionRepository,
     RefreshTokenRepository,
+    ResourceServerClientGrantRepository,
+    ResourceServerRepository,
+    ResourceUriRepository,
     RoleRepository,
     SecurityEventRepository,
     SessionRepository,
@@ -111,6 +119,9 @@ __all__ = [
     "RateLimitConfigRepository",
     "Record",
     "RefreshTokenRepository",
+    "ResourceServerClientGrantRepository",
+    "ResourceServerRepository",
+    "ResourceUriRepository",
     "RoleRepository",
     "SecurityEventRepository",
     "SessionRepository",

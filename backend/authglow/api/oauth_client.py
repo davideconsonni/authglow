@@ -30,6 +30,7 @@ from authglow.services.client_jwt_auth import (
     generate_client_jwt_symmetric_key,
 )
 from authglow.services.oauth_client import OAuth2ClientStorage
+from authglow.services.resource_uri_namespace import ResourceUriReservedError
 
 router = APIRouter(prefix="/api/oauth-clients", tags=["OAuth2 Clients"])
 
@@ -81,6 +82,9 @@ async def create_oauth_client(
         plaintext_jwt_key = generate_client_jwt_symmetric_key()
 
     # Create client
+    client_kwargs = {}
+    if client_data.client_id:
+        client_kwargs["client_id"] = client_data.client_id
     client = OAuth2Client(
         client_name=client_data.client_name,
         client_secret=plaintext_secret,  # Will be hashed in storage
@@ -107,9 +111,13 @@ async def create_oauth_client(
             if plaintext_jwt_key is not None
             else None
         ),
+        **client_kwargs,
     )
 
-    await storage.create_client(client, plaintext_secret)
+    try:
+        await storage.create_client(client, plaintext_secret)
+    except ResourceUriReservedError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
     # Audit log
     await audit_service.log_event(
@@ -184,8 +192,18 @@ async def update_oauth_client(
     if not client:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="OAuth2 client not found")
 
-    # Update fields
+    # Update fields (client_id is immutable)
     update_dict = update_data.model_dump(exclude_unset=True)
+    requested_client_id = update_dict.pop("client_id", None)
+    if requested_client_id is not None and requested_client_id != client.client_id:
+        try:
+            await storage.namespace_guard.assert_client_id_not_reserved(requested_client_id)
+        except ResourceUriReservedError as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="client_id is immutable and cannot be changed",
+        )
     for field, value in update_dict.items():
         setattr(client, field, value)
 
@@ -198,7 +216,10 @@ async def update_oauth_client(
             detail="token_endpoint_auth_method='private_key_jwt' requires 'public_jwk'.",
         )
 
-    await storage.update_client(client)
+    try:
+        await storage.update_client(client)
+    except ResourceUriReservedError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
     # Audit log
     await audit_service.log_event(
@@ -436,7 +457,10 @@ async def activate_oauth_client(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="OAuth2 client not found")
 
     client.is_active = True
-    await storage.update_client(client)
+    try:
+        await storage.update_client(client)
+    except ResourceUriReservedError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
     # Audit log
     await audit_service.log_event(
@@ -463,7 +487,10 @@ async def deactivate_oauth_client(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="OAuth2 client not found")
 
     client.is_active = False
-    await storage.update_client(client)
+    try:
+        await storage.update_client(client)
+    except ResourceUriReservedError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
     # Audit log
     await audit_service.log_event(

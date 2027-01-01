@@ -41,6 +41,9 @@ export const queryKeys = {
     list: ['admin-oauth-clients'],
     claimPolicyPrefix: ['claim-policy'],
   },
+  resourceServers: {
+    list: ['admin-resource-servers'],
+  },
   claimPolicies: {
     preview: (kind: string, subjectId: string) => ['claim-policy-preview', kind, subjectId],
     templates: ['claim-templates'],

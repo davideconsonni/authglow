@@ -304,6 +304,16 @@ _FIELD_META: Dict[str, JsonDict] = {
         "label": "Reject unknown scopes",
         "restart_required": True,
     },
+    "resource_uri_allow_loopback_http": {
+        "category": "oauth2",
+        "label": "Allow loopback HTTP Resource Server URIs (dev only)",
+        "restart_required": False,
+    },
+    "cimd_protected_identifiers": {
+        "category": "oauth2",
+        "label": "CIMD protected identifiers",
+        "restart_required": True,
+    },
     "issuer": {"category": "oauth2", "label": "OIDC Issuer URL", "restart_required": True},
     "oidc_claims_supported": {
         "category": "oauth2",

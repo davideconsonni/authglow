@@ -223,6 +223,14 @@ class OAuth2ConsentRepository(Protocol):
         """Return every consent granted by *user_id* (sorted by
         ``granted_at`` desc)."""
 
+    async def list_for_resource_server(
+        self, resource_server_id: str, *, active_only: bool = True
+    ) -> List[OAuth2Consent]:
+        """Return consents bound to a Resource Server.
+
+        ``active_only`` excludes revoked and naturally expired consents.
+        """
+
     async def list_all(self, *, limit: int = 100, offset: int = 0) -> List[OAuth2Consent]:
         """Admin-only: scan every consent record on disk. Cold path."""
 

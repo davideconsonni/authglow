@@ -105,6 +105,19 @@ class AuditEventType(str, Enum):
     ADMIN_TOKEN_REVOKED = "admin_token_revoked"
     ADMIN_ROLE_ASSIGNED = "admin_role_assigned"
     ADMIN_ROLE_REMOVED = "admin_role_removed"
+    RESOURCE_SERVER_CREATED = "resource_server_created"
+    RESOURCE_SERVER_UPDATED = "resource_server_updated"
+    RESOURCE_SERVER_ENABLED = "resource_server_enabled"
+    RESOURCE_SERVER_DISABLED = "resource_server_disabled"
+    RESOURCE_SERVER_DELETED = "resource_server_deleted"
+    RESOURCE_SERVER_CLIENT_GRANT_GRANTED = "resource_server_client_grant_granted"
+    RESOURCE_SERVER_CLIENT_GRANT_UPDATED = "resource_server_client_grant_updated"
+    RESOURCE_SERVER_CLIENT_GRANT_REGRANTED = "resource_server_client_grant_regranted"
+    RESOURCE_SERVER_CLIENT_GRANT_REVOKED = "resource_server_client_grant_revoked"
+    RESOURCE_SERVER_INTROSPECTION_CLIENT_LINKED = "resource_server_introspection_client_linked"
+    RESOURCE_SERVER_INTROSPECTION_CLIENT_UNLINKED = (
+        "resource_server_introspection_client_unlinked"
+    )
 
     # ============================================================
     # api_key: API Key Lifecycle
@@ -178,7 +191,7 @@ class AuditEventType(str, Enum):
             }
         ):
             return "oauth2"
-        if self.value.startswith("admin_"):
+        if self.value.startswith("admin_") or self.value.startswith("resource_server_"):
             return "admin"
         if self.value.startswith("api_key_"):
             return "api_key"
@@ -204,6 +217,9 @@ class AuditEventType(str, Enum):
             "admin_token_revoked",
             "admin_mfa_reset",
             "api_key_revoked",
+            "resource_server_deleted",
+            "resource_server_disabled",
+            "resource_server_client_grant_revoked",
         }
         warning_events = {
             "login_failed",

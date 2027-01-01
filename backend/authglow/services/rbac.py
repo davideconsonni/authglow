@@ -308,6 +308,18 @@ class RBACService:
                 description="Integration surface: OAuth clients, claim policies, playground, federation, webhooks",
             ),
             Permission(
+                name="resource_servers.read",
+                resource="resource_servers",
+                action="read",
+                description="View Resource Servers, scopes, grants and lifecycle state",
+            ),
+            Permission(
+                name="resource_servers.manage",
+                resource="resource_servers",
+                action="manage",
+                description="Create, update, disable/enable, delete Resource Servers and manage client grants",
+            ),
+            Permission(
                 name="keys.manage",
                 resource="api_keys",
                 action="manage",

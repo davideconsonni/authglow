@@ -58,6 +58,9 @@ if TYPE_CHECKING:
         PushedAuthorizationRequestRepository,
         RateLimitConfigRepository,
         RefreshTokenRepository,
+        ResourceServerClientGrantRepository,
+        ResourceServerRepository,
+        ResourceUriRepository,
         RoleRepository,
         SecurityEventRepository,
         SessionRepository,
@@ -192,6 +195,16 @@ _FILE_BACKEND: _BackendMap = {
     "oauth2_consent": _file_factory(
         "authglow.repositories.file.oauth_consent", "FileOAuth2ConsentRepository"
     ),
+    "resource_server": _file_factory(
+        "authglow.repositories.file.resource_server", "FileResourceServerRepository"
+    ),
+    "resource_uri": _file_factory(
+        "authglow.repositories.file.resource_server", "FileResourceUriRepository"
+    ),
+    "resource_server_client_grant": _file_factory(
+        "authglow.repositories.file.resource_server",
+        "FileResourceServerClientGrantRepository",
+    ),
     "backup_code": _file_factory("authglow.repositories.file.mfa", "FileBackupCodeRepository"),
     "backup_code_attempt": _file_factory(
         "authglow.repositories.file.mfa", "FileBackupCodeAttemptRepository"
@@ -308,6 +321,18 @@ _POSTGRES_BACKEND: _BackendMap = {
     ),
     "oauth2_consent": _postgres_factory(
         "authglow.repositories.postgres.oauth", "PostgresOAuth2ConsentRepository"
+    ),
+    "resource_server": _postgres_factory(
+        "authglow.repositories.postgres.resource_server",
+        "PostgresResourceServerRepository",
+    ),
+    "resource_uri": _postgres_factory(
+        "authglow.repositories.postgres.resource_server",
+        "PostgresResourceUriRepository",
+    ),
+    "resource_server_client_grant": _postgres_factory(
+        "authglow.repositories.postgres.resource_server",
+        "PostgresResourceServerClientGrantRepository",
     ),
     "device_authorization": _postgres_factory(
         "authglow.repositories.postgres.oauth",
@@ -447,6 +472,27 @@ def get_oauth2_consent_repository(
 ) -> "OAuth2ConsentRepository":
     """FastAPI factory for the OAuth2-consent repository."""
     return _resolve("oauth2_consent", settings)
+
+
+def get_resource_server_repository(
+    settings: "Settings | None" = None,
+) -> "ResourceServerRepository":
+    """FastAPI factory for the Resource Server repository."""
+    return _resolve("resource_server", settings)
+
+
+def get_resource_uri_repository(
+    settings: "Settings | None" = None,
+) -> "ResourceUriRepository":
+    """FastAPI factory for the permanent resource URI registry repository."""
+    return _resolve("resource_uri", settings)
+
+
+def get_resource_server_client_grant_repository(
+    settings: "Settings | None" = None,
+) -> "ResourceServerClientGrantRepository":
+    """FastAPI factory for the Resource Server client grant repository."""
+    return _resolve("resource_server_client_grant", settings)
 
 
 def get_backup_code_repository(
@@ -729,6 +775,9 @@ __all__ = [
     "get_pushed_authorization_request_repository",
     "get_rate_limit_config_repository",
     "get_refresh_token_repository",
+    "get_resource_server_client_grant_repository",
+    "get_resource_server_repository",
+    "get_resource_uri_repository",
     "get_role_repository",
     "get_security_event_repository",
     "get_session_repository",

@@ -54,6 +54,11 @@ export function Sidebar() {
   // The Administrator role holds every permission, so admins see all.
   const can = (areaManage: string): boolean =>
     isAdmin || permissions.includes('admin.read') || permissions.includes(areaManage)
+  const canResourceServers =
+    isAdmin ||
+    permissions.includes('admin.read') ||
+    permissions.includes('resource_servers.read') ||
+    permissions.includes('resource_servers.manage')
 
   // The whole Administration section requires *some* admin capability;
   // each entry additionally requires its area permission.
@@ -65,6 +70,8 @@ export function Sidebar() {
         'users.manage',
         'sessions.manage',
         'clients.manage',
+        'resource_servers.read',
+        'resource_servers.manage',
         'keys.manage',
         'system.manage',
         'roles.manage',
@@ -124,6 +131,9 @@ export function Sidebar() {
               { label: 'Federation', icon: Globe, to: ROUTES.ADMIN.FEDERATION },
               { label: 'Webhooks', icon: Webhook, to: ROUTES.ADMIN.WEBHOOKS },
             ]
+          : []),
+        ...(canResourceServers
+          ? [{ label: 'Resource Servers', icon: Server, to: ROUTES.ADMIN.RESOURCE_SERVERS }]
           : []),
         ...(can('sessions.manage')
           ? [
