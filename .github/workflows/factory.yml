@@ -133,7 +133,6 @@ jobs:
       NEEDS_INFO_RESUME: ${{ needs.guard.outputs.needs_info_resume }}
       MAX_REPAIR_ATTEMPTS: "2"
       AUTHGLOW_TEST_DATABASE_URL: postgresql://postgres@localhost:5432/authglow_test
-      DATABASE_URL: postgresql://postgres@localhost:5432/authglow_test
     services:
       postgres:
         image: postgres:16

@@ -60,7 +60,6 @@ jobs:
       - name: Run backend gate (full)
         env:
           AUTHGLOW_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/authglow_test
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/authglow_test
         run: python scripts/verify.py --mode full --component backend --coverage --digest-out /tmp/verify-backend-digest.md
 
       - name: Upload backend coverage to Codecov
