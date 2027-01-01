@@ -356,6 +356,34 @@ class TestBoundIntrospectionLivePolicy:
         expired = env.mint_user(expires_delta=timedelta(seconds=-5))
         assert env.jwt_service._decode_token(expired) is None
 
+    def test_revoked_bound_refresh_token_invalidates_access_token_introspection(
+        self, introspection_env
+    ):
+        env = introspection_env
+        token = env.mint_user()
+        assert env.introspect(token)["active"] is True
+
+        from authglow.models.refresh_token import RefreshToken
+        from authglow.repositories.dependencies import get_refresh_token_repository
+
+        revoked_at = utcnow()
+        bound_rt = RefreshToken(
+            user_id=env.user.id,
+            client_id=TOKEN_CLIENT,
+            scopes=["mcp:tools"],
+            expires_at=revoked_at + timedelta(days=1),
+            revoked=True,
+            revoked_at=revoked_at,
+            resource_server_id=env.server.resource_server_id,
+            resource_uri=RESOURCE_URI,
+        )
+        asyncio.run(
+            get_refresh_token_repository(settings=env.settings).create(bound_rt)
+        )
+        assert env.introspect(token) == {"active": False}
+        # No grant_id cascade v1: the unexpired access token still decodes offline.
+        assert env.jwt_service._decode_token(token) is not None
+
     def test_rbac_reduction_does_not_change_bound_mcp_scopes(self, introspection_env):
         env = introspection_env
         token = env.mint_user()

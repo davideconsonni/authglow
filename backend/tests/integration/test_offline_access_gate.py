@@ -151,6 +151,8 @@ class TestOfflineAccessGateAuthorizationCode:
         assert res.status_code == 200, res.text
         body = res.json()
         assert body["access_token"] == "at-fake"
-        # No refresh token issued — and no error, per OIDC §11.
-        assert body["refresh_token"] is None
+        # No refresh token/id_token issued — and no error, per OIDC §11.
+        # RFC 6749 §5.1: absent optional fields are omitted, not null.
+        assert body.get("refresh_token") is None
+        assert body.get("id_token") is None
         rt_svc.create_refresh_token.assert_not_awaited()

@@ -157,6 +157,16 @@ class TestDiscoveryMetadataHonesty:
         algs = body["token_endpoint_auth_signing_alg_values_supported"]
         assert "HS256" in algs and "RS256" in algs
 
+    def test_unset_optional_documentation_fields_are_omitted(self, test_settings):
+        """Omit optional metadata instead of emitting JSON null (strict clients)."""
+        body = self._get(test_settings)
+        for field in (
+            "service_documentation",
+            "op_policy_uri",
+            "op_tos_uri",
+        ):
+            assert field not in body
+
     def test_discovery_key_set_snapshot(self, test_settings):
         """OA-403: the document has exactly these top-level keys.
 
@@ -189,9 +199,6 @@ class TestDiscoveryMetadataHonesty:
             "introspection_endpoint",
             "end_session_endpoint",
             "pushed_authorization_request_endpoint",
-            "service_documentation",
-            "op_policy_uri",
-            "op_tos_uri",
             "frontchannel_logout_supported",
             "frontchannel_logout_session_supported",
             "backchannel_logout_supported",

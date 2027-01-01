@@ -124,6 +124,7 @@ async def create_oauth_client(
             if plaintext_jwt_key is not None
             else None
         ),
+        dpop_bound=client_data.dpop_bound,
         **client_kwargs,
     )
 

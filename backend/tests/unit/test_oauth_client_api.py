@@ -44,6 +44,25 @@ def _audit():
 
 
 class TestCreate:
+    def test_create_persists_dpop_bound_flag(self):
+        from authglow.api import oauth_client as api
+        from authglow.models.oauth_client import OAuth2ClientCreate
+
+        storage = MagicMock()
+        storage.generate_client_secret = MagicMock(return_value="plain-secret")
+        storage.create_client = AsyncMock()
+        data = OAuth2ClientCreate(
+            client_name="DPoP Bound",
+            redirect_uris=["https://example.com/cb"],
+            dpop_bound=True,
+        )
+        out = _run(
+            api.create_oauth_client(_request(), data, _user(), storage, _audit())
+        )
+        created = storage.create_client.call_args.args[0]
+        assert created.dpop_bound is True
+        assert out.dpop_bound is True
+
     def test_private_key_jwt_without_jwk_400(self):
         from authglow.api import oauth_client as api
         from authglow.models.oauth_client import OAuth2ClientCreate
