@@ -436,6 +436,36 @@ class TestCIMDProtocolFlows:
             assert refreshed.status_code == 400, refreshed.text
             assert refreshed.json()["error"] == "invalid_grant"
 
+    def test_cimd_disabled_path_makes_zero_outbound_fetches(
+        self, cimd_app, test_settings, storage
+    ):
+        test_settings.cimd_enabled = False
+        user = _make_user(storage)
+        with patch(
+            "authglow.services.cimd.get_cimd_resolver",
+            side_effect=AssertionError("CIMD resolver must not be called when disabled"),
+        ):
+            response, _v, _s = _authorize(cimd_app, user)
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Invalid client_id"
+
+    def test_dcr_coexists_when_cimd_enabled(self, cimd_app, test_settings):
+        test_settings.cimd_enabled = True
+        test_settings.cimd_mode = "open"
+        response = cimd_app.post(
+            "/oauth2/register",
+            json={
+                "redirect_uris": ["https://dcr.example.com/cb"],
+                "client_name": "DCR fallback",
+                "grant_types": ["authorization_code", "refresh_token"],
+            },
+        )
+        assert response.status_code == 201, response.text
+        body = response.json()
+        assert body["client_id"]
+        assert body["token_endpoint_auth_method"] == "none"
+        assert "client_secret" not in body
+
     def test_par_and_token_wire_failures(self, cimd_app, test_settings):
         test_settings.cimd_enabled = True
         test_settings.cimd_mode = "open"
