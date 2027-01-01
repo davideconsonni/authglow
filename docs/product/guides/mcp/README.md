@@ -4,6 +4,9 @@ This guide configures AuthGlow as the OAuth 2.1 / OIDC authorization server for
 an external **MCP server** built with FastMCP, and configures the MCP server to
 validate AuthGlow-issued **resource-bound** access tokens. The runnable example
 is [`examples/mcp-fastmcp-authglow/`](../../../../examples/mcp-fastmcp-authglow/README.md).
+Acceptance commands, Scenario A/B traces, OpenCode results and residual notes
+are recorded in
+[`acceptance-evidence.md`](acceptance-evidence.md).
 
 The flow follows the MCP Authorization specification 2026-07-28 profile for
 resource-bound tokens: OAuth 2.1, mandatory PKCE S256, RFC 8707 `resource`,
@@ -135,6 +138,11 @@ Discovery rules:
   `/.well-known/oauth-authorization-server<prefix>` plus API routes under that
   prefix (or configure ASGI `root_path` consistently). Do not rely on forwarded
   headers to rewrite the issuer.
+- Unset optional metadata fields are omitted rather than serialized as JSON
+  `null` (for example `service_documentation`, `op_policy_uri`,
+  `op_tos_uri`, and `registration_endpoint` when DCR is disabled); DCR
+  registration and token responses also omit unset optional fields so strict
+  MCP OAuth clients can parse them.
 
 ---
 
@@ -608,10 +616,11 @@ pre-registered `client_id` is set or a custom `redirect_uri` is configured;
    CIMD compatibility from a DCR-only trace: separately prove AuthGlow CIMD
    using MCP Inspector or a scripted CIMD client (send the exact metadata
    document URL as `client_id`, verify metadata fetch, PKCE S256, consent and
-   bound token) and document the limitation. In this repository's runner
-   OpenCode v2.6.7 documentation supports CIMD when the AS advertises it and
-   public clients are supported; verify and record the actual trace for your
-   pinned binary.
+   bound token) and document the limitation. The recorded acceptance run with
+   OpenCode v2.6.7 selected `registration=cimd` and completed this flow with
+   `client_id=https://opencode.ai/oauth/opencode/client.json`, no
+   `/oauth2/register` call and a `ping` → `pong` tool call; see
+   [`acceptance-evidence.md`](acceptance-evidence.md).
 5. With CIMD enabled, DCR fallback must still work for clients that send a
    registration request (Run A remains valid behavior).
 
@@ -891,6 +900,7 @@ Breaking changes (separate changelog/migration notes):
 | `409 resource_uri_reserved` / `resource_uri_immutable` | URI already registered/tombstoned or collides with a reserved identifier/client ID; URI mutation is forbidden. |
 | Client cannot register via DCR | DCR disabled (`DCR_ENABLED=false`), explicit confidential auth method/secret requested, invalid redirect URI, or rate limit. Use public `none` + PKCE S256; admins create confidential clients. |
 | Client uses DCR instead of CIMD | `CIMD_ENABLED=false` (discovery flag absent), CIMD allowlist rejects host, `client_id` not URL-shaped, client config sets `oauth.client_id`/`oauth.redirect_uri`, or pinned client lacks CIMD support (record gap; prove AS CIMD via Inspector/scripted client). |
+| Strict OAuth client rejects metadata/token JSON (`expected string, received null`) | AuthGlow omits unset optional fields from discovery, DCR and token responses; if a proxy or custom build re-serializes them as `null`, remove that normalization. |
 | Reverse-proxy discovery 404/mismatch | Set `ISSUER` to external URL with prefix and route both OIDC and RFC 8414 path-insertion URLs; do not derive issuer from forwarded headers. |
 
 ---

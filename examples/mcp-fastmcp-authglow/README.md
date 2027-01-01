@@ -17,6 +17,8 @@ The server uses:
 Full product guidance, failure matrix, OpenCode/Inspector walkthroughs,
 security notes and the migration/migration playbook live in the product
 guide: [`docs/product/guides/mcp/README.md`](../../docs/product/guides/mcp/README.md).
+Recorded acceptance commands and Scenario A/B results are in
+[`acceptance-evidence.md`](../../docs/product/guides/mcp/acceptance-evidence.md).
 
 ## Prerequisites
 
@@ -249,6 +251,24 @@ explicitly; DCR-only evidence must not be reported as CIMD compatibility.
 In that case prove AuthGlow's CIMD path separately with MCP Inspector or a
 scripted client using the URL `client_id` above, while keeping the DCR
 fallback evidence from Run A.
+
+## Scripted acceptance matrix
+
+`acceptance_matrix.py` runs the scripted end-to-end acceptance matrix against
+throwaway local AuthGlow + FastMCP servers (legacy OIDC/M2M/DPoP smoke,
+discovery + path prefix, URI tombstone/namespace/canonicalization, Scenario A
+DCR fallback, Scenario B real CIMD, FastMCP + MCP Inspector CLI, and the §3.8
+live-policy/revocation matrix). It requires the example requirements and
+network access to `opencode.ai` for the real CIMD document; run from the
+repository root:
+
+```bash
+pip install -r examples/mcp-fastmcp-authglow/requirements.txt
+python3 examples/mcp-fastmcp-authglow/acceptance_matrix.py
+```
+
+The recorded 105-check run and OpenCode v2.6.7 Scenario A/B evidence are in
+[`docs/product/guides/mcp/acceptance-evidence.md`](../../docs/product/guides/mcp/acceptance-evidence.md).
 
 ## Failure cases and security notes
 
