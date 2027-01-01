@@ -868,6 +868,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         default=int(os.environ.get("MAX_REPAIR_ATTEMPTS", "2")),
     )
     parser.add_argument("--resume-needs-info", action="store_true")
+    parser.add_argument(
+        "--initial-timeout",
+        type=int,
+        default=int(os.environ.get("FACTORY_INITIAL_TIMEOUT_SECONDS", "1500")),
+        help="initial agent attempt timeout in seconds",
+    )
+    parser.add_argument(
+        "--repair-timeout",
+        type=int,
+        default=int(os.environ.get("FACTORY_REPAIR_TIMEOUT_SECONDS", "900")),
+        help="repair agent attempt timeout in seconds",
+    )
     args = parser.parse_args(argv)
 
     loop = FactoryLoop(
@@ -878,6 +890,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         branch=args.branch,
         max_repairs=args.max_repairs,
         resume_needs_info=args.resume_needs_info,
+        initial_timeout=args.initial_timeout,
+        repair_timeout=args.repair_timeout,
     )
     return loop.run()
 
