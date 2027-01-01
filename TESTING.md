@@ -157,6 +157,22 @@ implemented directly).
   branch and the workflow opens a single PR closing the spec and all
   descendants; normal branch cleanup applies after merge.
 
+### Factory GitHub App token
+
+The final PR must be opened by a GitHub App rather than the workflow's
+`GITHUB_TOKEN`: pull requests created with `GITHUB_TOKEN` trigger
+`action_required` workflow runs that wait for manual approval. The workflow
+uses `actions/create-github-app-token` when the repository variable
+`FACTORY_APP_CLIENT_ID` is set, requesting `contents: read`,
+`issues: write` and `pull-requests: write` for the `AuthGlow Software Factory`
+App installation on this repository; the private key is stored in the
+`FACTORY_APP_PRIVATE_KEY` secret. The branch push still uses the checkout
+`GITHUB_TOKEN` (so the `push` workflow is not duplicated) and the App token
+is used only for PR/issue operations in the open-PR step. If the variable is
+missing, the step falls back to `github.token` and the PR checks require
+manual approval. Rotate the App private key in GitHub App settings and update
+the secret if it is ever exposed.
+
 ### Protected gate scripts
 
 The factory refuses to run the gate on a branch that modifies:
