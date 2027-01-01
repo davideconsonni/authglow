@@ -137,7 +137,7 @@ jobs:
   implement:
     name: Implement issue and open PR
     needs: guard
-    if: needs.guard.outputs.skip != 'true'
+    if: needs.guard.outputs.skip != 'true' && needs.guard.outputs.mode == 'single'
     runs-on: ubuntu-latest
     timeout-minutes: 350
     env:
@@ -331,28 +331,9 @@ jobs:
               --max-repairs "${MAX_REPAIR_ATTEMPTS}"
           fi
 
-      - name: Run factory batch
-        id: factory_batch
-        if: needs.guard.outputs.mode == 'batch'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          FACTORY_GIT_TOKEN: ${{ github.token }}
-          OPENCODE_API_KEY: ${{ steps.opencode_auth.outputs.token }}
-        run: |
-          set -euo pipefail
-          python3 backend/scripts/factory_batch.py \
-            --spec-issue "$ISSUE_NUMBER" \
-            --base-ref "$BASE_REF" \
-            --epic-branch "$BRANCH" \
-            --repo-root "$GITHUB_WORKSPACE" \
-            --factory-dir /tmp/factory \
-            --max-repairs "${MAX_REPAIR_ATTEMPTS}" \
-            --max-minutes "${FACTORY_BATCH_MAX_MINUTES}"
-
       - name: Handle blocking questions
         id: needs_info
-        if: needs.guard.outputs.mode == 'single' && steps.factory_loop.outcome == 'success'
+        if: steps.factory_loop.outcome == 'success'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -376,11 +357,7 @@ jobs:
 
       - name: Create factory GitHub App token
         id: factory_token
-        if: |
-          vars.FACTORY_APP_CLIENT_ID != '' && (
-            (needs.guard.outputs.mode == 'single' && steps.needs_info.outputs.blocked != 'true') ||
-            (needs.guard.outputs.mode == 'batch' && steps.factory_batch.outputs.blocked != 'true')
-          )
+        if: vars.FACTORY_APP_CLIENT_ID != '' && steps.needs_info.outputs.blocked != 'true'
         uses: actions/create-github-app-token@v3
         with:
           client-id: ${{ vars.FACTORY_APP_CLIENT_ID }}
@@ -393,9 +370,7 @@ jobs:
 
       - name: Push branch and open pull request
         id: open_pr
-        if: |
-          (needs.guard.outputs.mode == 'single' && steps.needs_info.outputs.blocked != 'true') ||
-          (needs.guard.outputs.mode == 'batch' && steps.factory_batch.outputs.blocked != 'true')
+        if: steps.needs_info.outputs.blocked != 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ steps.factory_token.outputs.token || github.token }}
@@ -499,6 +474,335 @@ jobs:
           path: /tmp/factory/attempts
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Report failure on issue
+        if: failure() && !cancelled()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh issue edit "$ISSUE_NUMBER" --add-label factory-failed || true
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${BRANCH}" >/dev/null 2>&1; then
+            branch_message="Factory: esecuzione fallita. Il branch \`${BRANCH}\` è stato conservato: riapplica la label \`factory\` per riprendere da dove era rimasto (oppure usa \`workflow_dispatch\` con \`restart: true\` per ripartire da ${BASE_REF})."
+          else
+            branch_message="Factory: esecuzione fallita. Nessun commit è stato salvato sul branch remoto \`${BRANCH}\` (push non riuscito o nessun commit prodotto): riapplica la label \`factory\` per ripartire da ${BASE_REF}."
+          fi
+          {
+            echo "$branch_message"
+            echo
+            echo "Dettagli nel run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            if [ -s /tmp/factory/failure-summary.md ]; then
+              echo
+              echo "---"
+              echo
+              head -c 2500 /tmp/factory/failure-summary.md
+            fi
+          } > /tmp/factory/failure-comment.md
+          gh issue comment "$ISSUE_NUMBER" --body-file /tmp/factory/failure-comment.md
+
+  plan:
+    name: Plan factory batch
+    needs: guard
+    if: needs.guard.outputs.skip != 'true' && needs.guard.outputs.mode == 'batch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      tickets: ${{ steps.plan.outputs.tickets }}
+      blocked: ${{ steps.plan.outputs.blocked }}
+    env:
+      ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
+      BASE_REF: ${{ github.event.repository.default_branch }}
+      BRANCH: ${{ needs.guard.outputs.branch }}
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Fetch epic branch
+        if: needs.guard.outputs.branch_exists == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin "${BRANCH}:refs/remotes/origin/${BRANCH}"
+
+      - name: Compute batch plan
+        id: plan
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FACTORY_GIT_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$FACTORY_GIT_TOKEN" | base64 -w0)"
+          python3 backend/scripts/factory_batch.py \
+            --spec-issue "$ISSUE_NUMBER" \
+            --base-ref "$BASE_REF" \
+            --epic-branch "$BRANCH" \
+            --repo-root "$GITHUB_WORKSPACE" \
+            --factory-dir /tmp/factory \
+            --plan
+
+  child:
+    name: factory
+    needs: [guard, plan]
+    if: |
+      needs.guard.outputs.skip != 'true' &&
+      needs.guard.outputs.mode == 'batch' &&
+      needs.plan.outputs.blocked != 'true' &&
+      needs.plan.outputs.tickets != '' &&
+      needs.plan.outputs.tickets != '[]'
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      id-token: write
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        issue: ${{ fromJSON(needs.plan.outputs.tickets) }}
+    uses: ./.github/workflows/factory-child.yml
+    with:
+      spec_issue: ${{ github.event.issue.number || inputs.issue_number }}
+      issue_number: ${{ matrix.issue }}
+      base_ref: ${{ github.event.repository.default_branch }}
+      epic_branch: ${{ needs.guard.outputs.branch }}
+    secrets: inherit
+
+  finalize:
+    name: Finish factory batch
+    needs: [guard, plan, child]
+    if: |
+      always() && !cancelled() &&
+      needs.guard.outputs.skip != 'true' &&
+      needs.guard.outputs.mode == 'batch' &&
+      needs.plan.result == 'success' &&
+      needs.plan.outputs.blocked != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
+      BASE_REF: ${{ github.event.repository.default_branch }}
+      BRANCH: ${{ needs.guard.outputs.branch }}
+      AUTHGLOW_TEST_DATABASE_URL: postgresql://postgres@localhost:5432/authglow_test
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: authglow_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/requirements.txt
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: uv pip install --system -r requirements.txt
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: |
+          npm ci
+          cp .env.example .env
+
+      - name: Prepare epic branch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FACTORY_GIT_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$FACTORY_GIT_TOKEN" | base64 -w0)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin "${BASE_REF}"
+          if git ls-remote --exit-code --heads origin "${BRANCH}" >/dev/null 2>&1; then
+            git fetch origin "${BRANCH}:refs/remotes/origin/${BRANCH}"
+            git checkout -B "${BRANCH}" "origin/${BRANCH}"
+          else
+            git checkout -b "${BRANCH}" "origin/${BASE_REF}"
+            git push -u origin "${BRANCH}" || true
+          fi
+          if ! git merge-base --is-ancestor "origin/${BASE_REF}" HEAD; then
+            if git merge --no-edit -m "chore(factory): sync ${BASE_REF} into ${BRANCH}" "origin/${BASE_REF}"; then
+              git push origin "HEAD:refs/heads/${BRANCH}" || echo "warning: pre-merge push failed."
+            else
+              git merge --abort || true
+              echo "Pre-merge with origin/${BASE_REF} conflicted."
+            fi
+          fi
+
+      - name: Run batch finish
+        id: finish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FACTORY_GIT_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 backend/scripts/factory_batch.py \
+            --spec-issue "$ISSUE_NUMBER" \
+            --base-ref "$BASE_REF" \
+            --epic-branch "$BRANCH" \
+            --repo-root "$GITHUB_WORKSPACE" \
+            --factory-dir /tmp/factory \
+            --finish
+
+      - name: Create factory GitHub App token
+        id: factory_token
+        if: vars.FACTORY_APP_CLIENT_ID != '' && steps.finish.outputs.blocked != 'true'
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.FACTORY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: read
+          permission-issues: write
+          permission-pull-requests: write
+
+      - name: Push branch and open pull request
+        id: open_pr
+        if: steps.finish.outputs.blocked != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.factory_token.outputs.token || github.token }}
+          FACTORY_GIT_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$FACTORY_GIT_TOKEN" | base64 -w0)"
+          git push -u origin "$BRANCH"
+          title="$(gh issue view "$ISSUE_NUMBER" --json title --jq .title)"
+          {
+            if [ -s /tmp/factory/closes-lines.txt ]; then
+              cat /tmp/factory/closes-lines.txt
+            else
+              echo "Closes #${ISSUE_NUMBER}"
+            fi
+            echo
+            if [ -s /tmp/factory/issue-spec.md ]; then
+              cat /tmp/factory/issue-spec.md
+              echo
+              echo
+            fi
+            if [ -s /tmp/factory/pr-body.md ] \
+              && grep -qE '^##[[:space:]]+Summary[[:space:]]*$' /tmp/factory/pr-body.md \
+              && grep -qE '^##[[:space:]]+Evidence[[:space:]]*$' /tmp/factory/pr-body.md \
+              && grep -qE '^##[[:space:]]+Merge Danger[[:space:]]*$' /tmp/factory/pr-body.md; then
+              head -c 8000 /tmp/factory/pr-body.md
+              echo
+            else
+              echo "## Summary"
+              echo
+              if [ -s /tmp/factory/agent-summary.md ]; then
+                head -c 4000 /tmp/factory/agent-summary.md
+              else
+                echo "_OpenCode completed without a written summary._"
+              fi
+              echo
+              echo
+              echo "## Evidence"
+              echo
+              echo "- Workflow verification gate passed; see the run link below."
+              echo
+              echo "## Merge Danger"
+              echo
+              echo "**Door:** two-way"
+              echo
+              echo "**Blast Radius:** scoped to issue #${ISSUE_NUMBER}"
+              echo
+            fi
+            echo
+            echo "---"
+            echo
+            echo "### Changed files"
+            echo
+            git diff --name-only "origin/${BASE_REF}...HEAD" | sed 's/^/- /'
+            echo
+            git diff --shortstat "origin/${BASE_REF}...HEAD" | sed 's/^/Diff: /'
+            echo
+            echo "### Commits"
+            echo
+            git log --reverse --oneline "origin/${BASE_REF}..HEAD" | sed 's/^/- /'
+            echo
+            echo "### Verification (workflow)"
+            echo
+            if [ -s /tmp/factory/verification.md ]; then
+              cat /tmp/factory/verification.md
+            fi
+            echo "- Workflow run: ${RUN_URL}"
+            echo
+            echo "<sub>Generated by the \`factory\` workflow. The Issue section is verbatim from GitHub; agent sections follow the \`pr\` skill.</sub>"
+          } > /tmp/factory/final-pr-body.md
+          pr_url="$(gh pr list --head "$BRANCH" --state open --json url --jq '.[0].url // empty' || true)"
+          attempt=1
+          while [ -z "$pr_url" ] && [ "$attempt" -le 3 ]; do
+            if out="$(gh pr create --base "$BASE_REF" --head "$BRANCH" --title "Implement #${ISSUE_NUMBER}: ${title}" --body-file /tmp/factory/final-pr-body.md 2>/tmp/factory/pr-create-error.txt)"; then
+              pr_url="$out"
+              break
+            fi
+            echo "gh pr create failed (attempt ${attempt}/3): $(cat /tmp/factory/pr-create-error.txt)" >&2
+            pr_url="$(gh pr list --head "$BRANCH" --state open --json url --jq '.[0].url // empty' || true)"
+            if [ -z "$pr_url" ] && [ "$attempt" -lt 3 ]; then
+              sleep $((attempt * 15))
+            fi
+            attempt=$((attempt + 1))
+          done
+          if [ -z "$pr_url" ]; then
+            echo "::error::Could not open pull request for ${BRANCH} after 3 attempts" >&2
+            exit 1
+          fi
+          gh issue comment "$ISSUE_NUMBER" --body "Factory: PR aperta → ${pr_url}"
+          echo "pr_url=${pr_url}" >> "$GITHUB_OUTPUT"
 
       - name: Report failure on issue
         if: failure() && !cancelled()

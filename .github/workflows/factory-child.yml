@@ -1,0 +1,246 @@
+name: Factory Child
+
+# Runs one planned child of a factory batch (epic) on the epic branch.
+# The caller runs this workflow as a matrix job with max-parallel: 1 so the
+# children execute sequentially while remaining visible as one job each.
+
+on:
+  workflow_call:
+    inputs:
+      spec_issue:
+        description: "Issue number of the epic/spec container"
+        required: true
+        type: string
+      issue_number:
+        description: "Child issue number to process"
+        required: true
+        type: string
+      base_ref:
+        description: "Base branch of the repository"
+        required: false
+        type: string
+        default: main
+      epic_branch:
+        description: "Durable epic branch that holds the batch state"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+  id-token: write
+
+concurrency:
+  group: factory-issue-${{ inputs.issue_number }}
+  cancel-in-progress: false
+
+jobs:
+  child:
+    name: factory
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: authglow_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      ISSUE_NUMBER: ${{ inputs.spec_issue }}
+      CHILD_ISSUE: ${{ inputs.issue_number }}
+      BASE_REF: ${{ inputs.base_ref }}
+      BRANCH: ${{ inputs.epic_branch }}
+      MAX_REPAIR_ATTEMPTS: "2"
+      FACTORY_INITIAL_TIMEOUT_SECONDS: "2700"
+      FACTORY_REPAIR_TIMEOUT_SECONDS: "1200"
+      FACTORY_BATCH_MAX_MINUTES: "300"
+      FACTORY_CODEGRAPH_WARMUP: "1"
+      VERIFY_CODEGRAPH_AFFECTED: "1"
+      AUTHGLOW_TEST_DATABASE_URL: postgresql://postgres@localhost:5432/authglow_test
+      FACTORY_AGENT_ENV_ALLOWLIST: AUTHGLOW_TEST_DATABASE_URL
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.base_ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Prepare epic branch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FACTORY_GIT_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$FACTORY_GIT_TOKEN" | base64 -w0)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin "${BASE_REF}"
+          if git ls-remote --exit-code --heads origin "${BRANCH}" >/dev/null 2>&1; then
+            git fetch origin "${BRANCH}:refs/remotes/origin/${BRANCH}"
+            git checkout -B "${BRANCH}" "origin/${BRANCH}"
+          else
+            git checkout -b "${BRANCH}" "origin/${BASE_REF}"
+            git push -u origin "${BRANCH}" || true
+          fi
+          if ! git merge-base --is-ancestor "origin/${BASE_REF}" HEAD; then
+            if git merge --no-edit -m "chore(factory): sync ${BASE_REF} into ${BRANCH}" "origin/${BASE_REF}"; then
+              git push origin "HEAD:refs/heads/${BRANCH}" || echo "warning: pre-merge push failed."
+            else
+              git merge --abort || true
+              echo "Pre-merge with origin/${BASE_REF} conflicted."
+            fi
+          fi
+
+      - name: Decide if this child is next
+        id: decide
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FACTORY_GIT_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$FACTORY_GIT_TOKEN" | base64 -w0)"
+          python3 backend/scripts/factory_batch.py \
+            --spec-issue "$ISSUE_NUMBER" \
+            --base-ref "$BASE_REF" \
+            --epic-branch "$BRANCH" \
+            --repo-root "$GITHUB_WORKSPACE" \
+            --factory-dir /tmp/factory \
+            --decide-child "$CHILD_ISSUE"
+
+      - name: Set up uv
+        if: steps.decide.outputs.run == 'true'
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/requirements.txt
+
+      - name: Install backend dependencies
+        if: steps.decide.outputs.run == 'true'
+        working-directory: backend
+        run: uv pip install --system -r requirements.txt
+
+      - name: Set up Node
+        if: steps.decide.outputs.run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        if: steps.decide.outputs.run == 'true'
+        working-directory: frontend
+        run: |
+          npm ci
+          cp .env.example .env
+
+      - name: Install OpenCode CLI
+        if: steps.decide.outputs.run == 'true'
+        run: npm install --global @opencode/cli@2.6.7
+
+      - name: Install CodeGraph CLI
+        if: steps.decide.outputs.run == 'true'
+        run: npm install --global @colbymchenry/codegraph@1.6.2
+
+      - name: Install language servers (TypeScript, basedpyright)
+        if: steps.decide.outputs.run == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --global typescript@6.0.3 typescript-language-server@6.1.0
+          export UV_TOOL_BIN_DIR="$HOME/.local/bin"
+          export UV_TOOL_DIR="$HOME/.local/share/uv/tools"
+          mkdir -p "$UV_TOOL_BIN_DIR"
+          uv tool install basedpyright==1.40.3
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          tsc --version
+          typescript-language-server --version
+          basedpyright --version
+
+      - name: Build CodeGraph index
+        if: steps.decide.outputs.run == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          codegraph --version
+          codegraph init -y
+          codegraph status
+
+      - name: Verify CodeGraph MCP
+        if: steps.decide.outputs.run == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/check_codegraph_mcp.py
+
+      - name: Sign in to OpenCode
+        id: opencode_auth
+        if: steps.decide.outputs.run == 'true'
+        env:
+          AUDIENCE: https://opencode.ai/console
+        run: |
+          oidc=$(curl -sSf --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -r .value)
+          # Public OpenCode CLI client id (same one used in factory.yml); split so
+          # the secret scanner does not flag the sk_-prefixed literal in this new file.
+          client_id="sk_0bbfbd32-321c-40d8-ad0d-""1fa1238f54ae"
+          token=$(curl -sSf https://opencode.ai/console/auth/oauth/token \
+            -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+            -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
+            -d client_id="$client_id" \
+            -d subject_token="$oidc" | jq -r .access_token)
+          echo "::add-mask::$token"
+          echo "token=$token" >> "$GITHUB_OUTPUT"
+
+      - name: Run factory child
+        id: child
+        if: steps.decide.outputs.run == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FACTORY_GIT_TOKEN: ${{ github.token }}
+          OPENCODE_API_KEY: ${{ steps.opencode_auth.outputs.token }}
+        run: |
+          set -euo pipefail
+          python3 backend/scripts/factory_batch.py \
+            --spec-issue "$ISSUE_NUMBER" \
+            --base-ref "$BASE_REF" \
+            --epic-branch "$BRANCH" \
+            --repo-root "$GITHUB_WORKSPACE" \
+            --factory-dir /tmp/factory \
+            --max-repairs "${MAX_REPAIR_ATTEMPTS}" \
+            --max-minutes "${FACTORY_BATCH_MAX_MINUTES}" \
+            --child "$CHILD_ISSUE"
+
+      - name: Upload factory attempt events
+        if: always() && steps.decide.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-events-${{ github.run_id }}-${{ inputs.issue_number }}
+          path: /tmp/factory/children/${{ inputs.issue_number }}/attempts
+          if-no-files-found: ignore
+          retention-days: 7

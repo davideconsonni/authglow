@@ -157,12 +157,16 @@ def test_plan_next_ignores_blockers_already_integrated() -> None:
 
 
 class _FakeGh:
-    def __init__(self) -> None:
+    def __init__(self, root_labels: list[str] | None = None) -> None:
         self.comments: list[tuple[int, str]] = []
         self.label_edits: list[tuple[int, dict[str, list[str]]]] = []
+        self.root_labels = list(root_labels or [])
 
     def comment(self, number: int, body: str) -> None:
         self.comments.append((number, body))
+
+    def issue(self, number: int) -> dict[str, object]:
+        return {"labels": [{"name": name} for name in self.root_labels]}
 
     def edit_labels(
         self,
@@ -228,7 +232,7 @@ def test_batch_runner_run_integrates_child_and_finishes(
     loop = _FakeLoop.instances[0]
     assert loop.ran
     assert loop.kwargs["base_ref"] == "factory/epic-100"
-    assert loop.kwargs["branch"] == "factory/epic-100/issue-147"
+    assert loop.kwargs["branch"] == "factory/epic-100-issue-147"
     closes = (tmp_path / "factory" / "closes-lines.txt").read_text(encoding="utf-8").splitlines()
     assert closes == ["Closes #100", "Closes #147"]
     assert ("push", "origin", "HEAD:refs/heads/factory/epic-100") in git_calls
@@ -239,7 +243,7 @@ def test_batch_runner_run_integrates_child_and_finishes(
         "chore(factory): integrate issue #147 into epic #100",
         "-m",
         "Factory-Issue: #147",
-        "factory/epic-100/issue-147",
+        "factory/epic-100-issue-147",
     ) in git_calls
     comments = runner.gh.comments  # type: ignore[attr-defined]
     assert any(number == 147 and "integrata nel branch" in body for number, body in comments)
@@ -247,3 +251,186 @@ def test_batch_runner_run_integrates_child_and_finishes(
     summary = summary_path.read_text(encoding="utf-8")
     assert "Factory batch plan — epic #100" in summary
     assert "Planned order: #147" in summary
+
+
+def _stub_git_output(runner: batch.BatchRunner, rev_list: str = "") -> list[tuple[str, ...]]:
+    calls: list[tuple[str, ...]] = []
+
+    def fake_git(*args: str) -> subprocess.CompletedProcess[str]:
+        calls.append(args)
+        stdout = rev_list if args[:2] == ("rev-list", "--count") else ""
+        return subprocess.CompletedProcess(["git", *args], 0, stdout, "")
+
+    runner._git = fake_git  # type: ignore[method-assign]
+    return calls
+
+
+def test_batch_plan_mode_emits_tickets_for_the_matrix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    output = tmp_path / "gh-output.txt"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    graph = _graph(
+        [(148, "open", ()), (149, "open", ()), (150, "open", (148, 149))],
+        root=138,
+    )
+    monkeypatch.setattr(batch, "fetch_graph", lambda root, gh: graph)
+    runner = batch.BatchRunner(repo_root=tmp_path, factory_dir=tmp_path / "factory", spec_issue=138)
+    runner.gh = _FakeGh()  # type: ignore[assignment]
+    _stub_git_output(runner)
+
+    assert runner.plan() == 0
+
+    text = output.read_text(encoding="utf-8")
+    assert 'tickets=["148", "149", "150"]' in text
+    assert "blocked=false" in text
+    assert any(
+        "Factory batch plan" in body
+        for _number, body in runner.gh.comments  # type: ignore[attr-defined]
+    )
+
+
+def test_batch_plan_mode_pauses_on_external_wait(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    output = tmp_path / "gh-output.txt"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    graph = _graph([(148, "open", (500,))], external={500: "open"}, root=138)
+    monkeypatch.setattr(batch, "fetch_graph", lambda root, gh: graph)
+    runner = batch.BatchRunner(repo_root=tmp_path, factory_dir=tmp_path / "factory", spec_issue=138)
+    runner.gh = _FakeGh()  # type: ignore[assignment]
+    _stub_git_output(runner)
+
+    assert runner.plan() == 0
+
+    text = output.read_text(encoding="utf-8")
+    assert "tickets=[]" in text
+    assert "blocked=true" in text
+    assert any(
+        "in attesa dei blocker" in body
+        for _number, body in runner.gh.comments  # type: ignore[attr-defined]
+    )
+
+
+def test_decide_child_only_runs_the_next_planned_child(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    output = tmp_path / "gh-output.txt"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    graph = _graph([(148, "open", ()), (149, "open", ())], root=138)
+    monkeypatch.setattr(batch, "fetch_graph", lambda root, gh: graph)
+    runner = batch.BatchRunner(repo_root=tmp_path, factory_dir=tmp_path / "factory", spec_issue=138)
+    runner.gh = _FakeGh()  # type: ignore[assignment]
+    _stub_git_output(runner)
+
+    assert runner.decide_child(148) == 0
+    assert "run=true" in output.read_text(encoding="utf-8")
+
+    output.unlink()
+    assert runner.decide_child(149) == 0
+    assert "run=false" in output.read_text(encoding="utf-8")
+
+
+def test_run_child_skips_when_not_the_next_action(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    output = tmp_path / "gh-output.txt"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    _FakeLoop.instances = []
+    graph = _graph([(148, "open", ()), (149, "open", ())], root=138)
+    monkeypatch.setattr(batch, "fetch_graph", lambda root, gh: graph)
+    monkeypatch.setattr(factory_loop, "FactoryLoop", _FakeLoop)
+    runner = batch.BatchRunner(repo_root=tmp_path, factory_dir=tmp_path / "factory", spec_issue=138)
+    runner.gh = _FakeGh()  # type: ignore[assignment]
+    runner._merge_origin_main = lambda: None  # type: ignore[method-assign]
+    _stub_git_output(runner)
+
+    assert runner.run_child(149) == 0
+
+    assert "blocked=false" in output.read_text(encoding="utf-8")
+    assert _FakeLoop.instances == []
+
+
+def test_run_child_integrates_selected_child(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+    _FakeLoop.instances = []
+    graph = _graph([(147, "open", ())], root=100)
+    monkeypatch.setattr(batch, "fetch_graph", lambda root, gh: graph)
+    monkeypatch.setattr(batch, "prepare_issue_context", lambda number, target, gh: None)
+    monkeypatch.setattr(factory_loop, "FactoryLoop", _FakeLoop)
+    runner = batch.BatchRunner(repo_root=tmp_path, factory_dir=tmp_path / "factory", spec_issue=100)
+    runner.gh = _FakeGh()  # type: ignore[assignment]
+    runner._merge_origin_main = lambda: None  # type: ignore[method-assign]
+    calls = _stub_git_output(runner)
+
+    assert runner.run_child(147) == 0
+
+    assert runner.integrated == {147}
+    assert len(_FakeLoop.instances) == 1
+    assert _FakeLoop.instances[0].kwargs["branch"] == "factory/epic-100-issue-147"
+    assert ("push", "origin", "HEAD:refs/heads/factory/epic-100") in calls
+
+
+def test_batch_finish_pauses_when_plan_is_incomplete(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    output = tmp_path / "gh-output.txt"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    graph = _graph([(148, "open", ())], root=138)
+    monkeypatch.setattr(batch, "fetch_graph", lambda root, gh: graph)
+    runner = batch.BatchRunner(repo_root=tmp_path, factory_dir=tmp_path / "factory", spec_issue=138)
+    runner.gh = _FakeGh(root_labels=["factory"])  # type: ignore[assignment]
+    runner._merge_origin_main = lambda: None  # type: ignore[method-assign]
+    _stub_git_output(runner)
+
+    assert runner.finish() == 0
+
+    assert "blocked=true" in output.read_text(encoding="utf-8")
+    assert any(
+        "piano non e' completo" in body
+        for _number, body in runner.gh.comments  # type: ignore[attr-defined]
+    )
+
+
+def test_batch_finish_does_not_repeat_pause_when_parent_cleared(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    output = tmp_path / "gh-output.txt"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    graph = _graph([(148, "open", ())], root=138)
+    monkeypatch.setattr(batch, "fetch_graph", lambda root, gh: graph)
+    runner = batch.BatchRunner(repo_root=tmp_path, factory_dir=tmp_path / "factory", spec_issue=138)
+    runner.gh = _FakeGh(root_labels=[])  # type: ignore[assignment]
+    runner._merge_origin_main = lambda: None  # type: ignore[method-assign]
+    _stub_git_output(runner)
+
+    assert runner.finish() == 0
+
+    assert "blocked=true" in output.read_text(encoding="utf-8")
+    assert runner.gh.comments == []  # type: ignore[attr-defined]
+
+
+def test_batch_finish_runs_final_gate_when_plan_done(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    output = tmp_path / "gh-output.txt"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    graph = _graph([(147, "closed", ())], root=138)
+    monkeypatch.setattr(batch, "fetch_graph", lambda root, gh: graph)
+    monkeypatch.setattr(batch, "prepare_issue_context", lambda number, target, gh: None)
+    runner = batch.BatchRunner(repo_root=tmp_path, factory_dir=tmp_path / "factory", spec_issue=138)
+    runner.gh = _FakeGh()  # type: ignore[assignment]
+    runner._merge_origin_main = lambda: None  # type: ignore[method-assign]
+    runner._run_final_gate = lambda: (True, "- All checks passed")  # type: ignore[method-assign]
+    _stub_git_output(runner, rev_list="1\n")
+
+    assert runner.finish() == 0
+
+    assert "blocked=false" in output.read_text(encoding="utf-8")
+    closes = (tmp_path / "factory" / "closes-lines.txt").read_text(encoding="utf-8").splitlines()
+    assert closes == ["Closes #138", "Closes #147"]
+    assert (tmp_path / "factory" / "verification.md").exists()

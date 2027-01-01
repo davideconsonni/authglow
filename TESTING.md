@@ -202,7 +202,19 @@ implemented directly).
   branch as base: agent, delta/affected gate, repair rounds, `needs-info`,
   conflict resolution. Its green commits are integrated into the epic branch
   automatically (no PR per child); the next child starts on top of them, so
-  siblings do not conflict.
+  siblings do not conflict. Child branches are siblings of the epic branch:
+  `factory/epic-<N>-issue-<M>` (git cannot store both
+  `refs/heads/factory/epic-<N>` and `refs/heads/factory/epic-<N>/issue-<M>`)
+  and are deleted after integration.
+- The batch workflow is split into three jobs: `plan` publishes the map and
+  emits the ordered `tickets` list; `child` is a GitHub job matrix
+  (`factory (148)`, `factory (149)`, …) with `max-parallel: 1`,
+  `fail-fast: false`, calling the reusable `factory-child.yml` — children run
+  sequentially while staying one visible job each, and a lightweight
+  `--decide-child N` check skips a child before installing anything unless N
+  is the next planned action; `finalize` re-checks the whole plan, runs the
+  final full gate and opens the single PR (no PR when a child paused or
+  failed).
 - `needs-info`, child failure, external open blockers or the run time cap
   (`FACTORY_BATCH_MAX_MINUTES`, default 300) pause the batch with a comment
   on the spec; re-applying `factory` resumes from the epic branch and the
