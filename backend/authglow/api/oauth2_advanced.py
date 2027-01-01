@@ -67,6 +67,46 @@ def _token_owner_allowed(token_data, caller_client_id: str, settings: Settings) 
     return _audience_allowed(getattr(token_data, "aud", None), caller_client_id, settings)
 
 
+async def _token_resource_context(
+    settings: Settings, token_data: object
+) -> tuple[Optional[str], Optional[str], Optional[str]]:
+    """Resolve ``(resource_server_id, resource_uri, token_client_id)`` for audit.
+
+    Resource context is only reported when the token ``aud`` resolves to a
+    Resource Server (active) or its permanent URI registry row (tombstoned).
+    Legacy tokens keep no resource context and fall back to their ``aud`` as
+    the token-client context. Never returns token material/secrets.
+    """
+    token_client_id = getattr(token_data, "client_id", None)
+    if not isinstance(token_client_id, str) or not token_client_id:
+        token_client_id = None
+    aud = getattr(token_data, "aud", None)
+    if not isinstance(aud, str) or not aud:
+        return None, None, token_client_id
+    try:
+        from authglow.repositories.dependencies import (
+            get_resource_server_repository,
+            get_resource_uri_repository,
+        )
+
+        server = await get_resource_server_repository(
+            settings=settings
+        ).get_by_resource_uri(aud)
+        if server is not None:
+            return server.resource_server_id, server.resource_uri, token_client_id
+        uri_record = await get_resource_uri_repository(settings=settings).get(aud)
+        if uri_record is not None:
+            return (
+                getattr(uri_record, "resource_server_id", None),
+                aud,
+                token_client_id,
+            )
+    except Exception:
+        return None, None, token_client_id
+    # No resource server/registry match: ``aud`` is the legacy client id.
+    return None, None, token_client_id or aud
+
+
 @router.post("/oauth2/revoke")
 @limiter.limit("60/minute")
 async def revoke_token(
@@ -139,6 +179,9 @@ async def revoke_token(
                         token_type_hint="refresh_token",
                         revoked_by=resolved_client_id,
                         revocation_reason="Revoked via revocation endpoint",
+                        resource_server_id=getattr(rt, "resource_server_id", None),
+                        resource_uri=getattr(rt, "resource_uri", None),
+                        token_client_id=rt.client_id,
                     ),
                     severity="warning",
                 )
@@ -165,6 +208,9 @@ async def revoke_token(
                 return JSONResponse(status_code=200, content={})
             # Actually revoke: add jti to in-process blacklist
             await token_blacklist().revoke(token_data.jti, token_data.exp.timestamp())
+            resource_server_id, resource_uri, token_client_id = (
+                await _token_resource_context(settings, token_data)
+            )
             await audit_service.log_event(
                 event_type=AuditEventType.ACCESS_TOKEN_REVOKED,
                 user_id=token_data.sub,
@@ -177,6 +223,9 @@ async def revoke_token(
                     token_type_hint="access_token",
                     revoked_by=resolved_client_id,
                     revocation_reason="Revoked via revocation endpoint",
+                    resource_server_id=resource_server_id,
+                    resource_uri=resource_uri,
+                    token_client_id=token_client_id,
                 ),
                 severity="warning",
             )
@@ -300,6 +349,7 @@ async def introspect_token(
                     token_id=rt.token_id,
                     active=active,
                     token_type="refresh_token",
+                    token_client_id=rt.client_id,
                 ),
             )
 
@@ -381,6 +431,11 @@ async def introspect_token(
                     token_id=token_data.jti or "unknown",
                     active=active,
                     token_type="access_token",
+                    token_client_id=(
+                        token_data.client_id
+                        if isinstance(getattr(token_data, "client_id", None), str)
+                        else token_data.aud
+                    ),
                 ),
             )
 

@@ -18,6 +18,10 @@ const mockApi = vi.hoisted(() => ({
 const mockQueryData = vi.hoisted(() => ({
   servers: [] as Array<Record<string, unknown>>,
   grants: [] as Array<Record<string, unknown>>,
+  candidates: [
+    { client_id: 'introspect-client', client_name: 'Introspection Client' },
+    { client_id: 'other-confidential', client_name: 'Other Confidential' },
+  ] as Array<Record<string, unknown>>,
   refetch: vi.fn(),
   grantsRefetch: vi.fn(),
   isLoading: false,
@@ -38,6 +42,13 @@ vi.mock('../../hooks/useApi', () => ({
       return {
         data: mockQueryData.grants,
         refetch: mockQueryData.grantsRefetch,
+        isLoading: false,
+      }
+    }
+    if (key[0] === 'resource-server-introspection-clients') {
+      return {
+        data: mockQueryData.candidates,
+        refetch: vi.fn(),
         isLoading: false,
       }
     }
@@ -72,6 +83,10 @@ beforeEach(() => {
   vi.clearAllMocks()
   mockQueryData.servers = []
   mockQueryData.grants = []
+  mockQueryData.candidates = [
+    { client_id: 'introspect-client', client_name: 'Introspection Client' },
+    { client_id: 'other-confidential', client_name: 'Other Confidential' },
+  ]
   mockQueryData.isLoading = false
   mockQueryData.refetch = vi.fn()
   mockQueryData.grantsRefetch = vi.fn()
@@ -313,6 +328,71 @@ describe('AdminResourceServersPage — create/edit form', () => {
     expect(url).toBe('/api/resource-servers/rs-1')
     expect(payload.name).toBe('Renamed Server')
     expect(payload).not.toHaveProperty('resource_uri')
+  })
+
+  it('shows JWKS-only mode, lists active confidential clients and links one', async () => {
+    mockQueryData.servers = [makeServer()]
+    render(<Wrapper><AdminResourceServersPage /></Wrapper>)
+    fireEvent.click(screen.getByTestId('edit-resource-server-rs-1'))
+    fireEvent.click(screen.getByTestId('resource-server-advanced-toggle'))
+    expect(screen.getByTestId('jwks-only-note').textContent).toContain('JWKS-only')
+    const select = screen.getByTestId(
+      'resource-server-introspection-client-select',
+    ) as HTMLSelectElement
+    expect(screen.getByText(/Introspection Client/)).toBeInTheDocument()
+    fireEvent.change(select, { target: { value: 'introspect-client' } })
+    fireEvent.click(screen.getByTestId('link-introspection-client'))
+    await waitFor(() =>
+      expect(mockApi.post).toHaveBeenCalledWith(
+        '/api/resource-servers/rs-1/introspection-client',
+        { client_id: 'introspect-client' },
+      ),
+    )
+    await waitFor(() => expect(mockQueryData.refetch).toHaveBeenCalled())
+  })
+
+  it('creates a dedicated introspection client and shows its secret once', async () => {
+    mockQueryData.servers = [makeServer()]
+    mockApi.post.mockResolvedValueOnce({
+      resource_server_id: 'rs-1',
+      introspection_client_id: 'dedicated-client',
+      client_id: 'dedicated-client',
+      client_name: 'Dedicated Introspection',
+      client_secret: 'one-time-secret',
+    })
+    render(<Wrapper><AdminResourceServersPage /></Wrapper>)
+    fireEvent.click(screen.getByTestId('edit-resource-server-rs-1'))
+    fireEvent.click(screen.getByTestId('resource-server-advanced-toggle'))
+    fireEvent.change(screen.getByTestId('introspection-client-name-input'), {
+      target: { value: 'Dedicated Introspection' },
+    })
+    fireEvent.click(screen.getByTestId('create-dedicated-introspection-client'))
+
+    await waitFor(() =>
+      expect(mockApi.post).toHaveBeenCalledWith(
+        '/api/resource-servers/rs-1/introspection-client',
+        { create_dedicated: true, client_name: 'Dedicated Introspection' },
+      ),
+    )
+    expect(screen.getByTestId('introspection-secret-banner')).toBeInTheDocument()
+    expect(screen.getByTestId('introspection-client-secret').textContent).toBe('one-time-secret')
+  })
+
+  it('unlinks the introspection client', async () => {
+    mockQueryData.servers = [makeServer({ introspection_client_id: 'introspect-client' })]
+    render(<Wrapper><AdminResourceServersPage /></Wrapper>)
+    fireEvent.click(screen.getByTestId('edit-resource-server-rs-1'))
+    fireEvent.click(screen.getByTestId('resource-server-advanced-toggle'))
+    expect(screen.getByTestId('linked-introspection-client').textContent).toBe(
+      'introspect-client',
+    )
+    fireEvent.click(screen.getByTestId('unlink-introspection-client'))
+    await waitFor(() =>
+      expect(mockApi.delete).toHaveBeenCalledWith(
+        '/api/resource-servers/rs-1/introspection-client',
+      ),
+    )
+    await waitFor(() => expect(mockQueryData.refetch).toHaveBeenCalled())
   })
 
   it('surfaces a 409 URI reservation error in the form', async () => {

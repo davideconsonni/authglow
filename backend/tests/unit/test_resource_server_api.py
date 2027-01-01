@@ -482,6 +482,166 @@ class TestResourceServerGrantsApi:
         )
 
 
+class TestIntrospectionClientApi:
+    def _create_client(self, test_settings, client_id: str, **overrides):
+        import asyncio
+
+        from authglow.core.cache import _reset_cache_registry
+        from authglow.services.oauth_client import OAuth2ClientStorage
+
+        _reset_cache_registry()
+        fields = dict(
+            client_id=client_id,
+            client_secret="placeholder",
+            client_name=f"Client {client_id}",
+            redirect_uris=[],
+            allowed_scopes=[],
+            grant_types=[],
+            is_confidential=True,
+            is_active=True,
+        )
+        fields.update(overrides)
+        client = OAuth2Client(**fields)
+        asyncio.run(
+            OAuth2ClientStorage(settings=test_settings).create_client(client, "secret-value")
+        )
+        return client
+
+    def test_candidates_lists_only_active_confidential_clients(self, test_settings):
+        self._create_client(test_settings, "confidential-active")
+        self._create_client(test_settings, "public-active", is_confidential=False)
+        self._create_client(test_settings, "confidential-inactive", is_active=False)
+        client, _audit, _service, _ = _build(test_settings)
+        resp = client.get("/api/resource-servers/introspection-clients")
+        assert resp.status_code == 200, resp.text
+        ids = [item["client_id"] for item in resp.json()]
+        assert ids == ["confidential-active"]
+
+    def test_link_existing_active_confidential_client_and_audit(self, test_settings):
+        import asyncio
+
+        from authglow.core.cache import _reset_cache_registry
+        from authglow.services.oauth_client import OAuth2ClientStorage
+
+        _reset_cache_registry()
+        self._create_client(test_settings, "introspect-existing")
+        client, audit, _service, _ = _build(test_settings)
+        created = _create(client).json()
+        rs_id = created["resource_server_id"]
+
+        linked = client.post(
+            f"/api/resource-servers/{rs_id}/introspection-client",
+            json={"client_id": "introspect-existing"},
+        )
+        assert linked.status_code == 200, linked.text
+        body = linked.json()
+        assert body["introspection_client_id"] == "introspect-existing"
+        assert body["client_id"] == "introspect-existing"
+        assert body["client_secret"] is None
+        assert client.get(f"/api/resource-servers/{rs_id}").json()[
+            "introspection_client_id"
+        ] == "introspect-existing"
+
+        assert audit.log_event.await_args.kwargs["event_type"] == (
+            "resource_server_introspection_client_linked"
+        )
+        meta = audit.log_event.await_args.kwargs["metadata"]
+        assert meta.resource_server_id == rs_id
+        assert meta.introspection_client_id == "introspect-existing"
+        assert "secret" not in str(meta.to_dict()).lower()
+
+        # One-to-one: a second Resource Server cannot link the same client.
+        other = _create(client, resource_uri="https://other.example.com/mcp").json()
+        conflict = client.post(
+            f"/api/resource-servers/{other['resource_server_id']}/introspection-client",
+            json={"client_id": "introspect-existing"},
+        )
+        assert conflict.status_code == 422, conflict.text
+
+        # Update path also enforces validation for payload-supplied links.
+        public = self._create_client(
+            test_settings, "public-client", is_confidential=False
+        )
+        assert public.is_confidential is False
+        bad = client.put(
+            f"/api/resource-servers/{other['resource_server_id']}",
+            json={"introspection_client_id": "public-client"},
+        )
+        assert bad.status_code == 422, bad.text
+
+        # Integrity: the stored client still verifies with its plaintext secret.
+        stored = asyncio.run(
+            OAuth2ClientStorage(settings=test_settings).get_client("introspect-existing")
+        )
+        assert stored is not None
+        assert asyncio.run(
+            OAuth2ClientStorage(settings=test_settings).verify_client_secret(
+                stored, "secret-value"
+            )
+        )
+
+    def test_create_dedicated_client_returns_secret_once_and_links(self, test_settings):
+        import asyncio
+
+        from authglow.core.cache import _reset_cache_registry
+        from authglow.services.oauth_client import OAuth2ClientStorage
+
+        _reset_cache_registry()
+        client, audit, _service, _ = _build(test_settings)
+        created = _create(client).json()
+        rs_id = created["resource_server_id"]
+
+        resp = client.post(
+            f"/api/resource-servers/{rs_id}/introspection-client",
+            json={"create_dedicated": True, "client_name": "Dedicated Introspection"},
+        )
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        assert body["introspection_client_id"] == body["client_id"]
+        assert body["client_name"] == "Dedicated Introspection"
+        secret = body["client_secret"]
+        assert isinstance(secret, str) and len(secret) > 20
+
+        meta = audit.log_event.await_args.kwargs["metadata"]
+        assert audit.log_event.await_args.kwargs["event_type"] == (
+            "resource_server_introspection_client_linked"
+        )
+        assert meta.client_created is True
+        assert meta.introspection_client_id == body["client_id"]
+        assert secret not in str(meta.to_dict())
+
+        storage = OAuth2ClientStorage(settings=test_settings)
+        stored = asyncio.run(storage.get_client(body["client_id"]))
+        assert stored is not None
+        assert stored.is_confidential is True
+        assert stored.is_active is True
+        assert asyncio.run(storage.verify_client_secret(stored, secret))
+        assert stored.client_secret != secret  # hashed at rest
+
+    def test_unlink_clears_field_and_audits(self, test_settings):
+        from authglow.core.cache import _reset_cache_registry
+
+        _reset_cache_registry()
+        self._create_client(test_settings, "introspect-existing")
+        client, audit, _service, _ = _build(test_settings)
+        created = _create(client).json()
+        rs_id = created["resource_server_id"]
+        assert client.post(
+            f"/api/resource-servers/{rs_id}/introspection-client",
+            json={"client_id": "introspect-existing"},
+        ).status_code == 200
+
+        unlinked = client.delete(f"/api/resource-servers/{rs_id}/introspection-client")
+        assert unlinked.status_code == 200, unlinked.text
+        assert unlinked.json()["introspection_client_id"] is None
+        assert audit.log_event.await_args.kwargs["event_type"] == (
+            "resource_server_introspection_client_unlinked"
+        )
+        meta = audit.log_event.await_args.kwargs["metadata"]
+        assert meta.introspection_client_id is None
+        assert meta.changed_fields == ["introspection_client_id"]
+
+
 class TestResourceServerRbac:
     def test_read_permission_vs_manage_and_admin_read(self, test_settings, permissions_holder):
         client, _audit, _service, _ = _build(test_settings)
