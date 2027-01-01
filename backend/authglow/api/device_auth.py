@@ -22,8 +22,13 @@ from authglow.models.audit_events import AuditEventType
 from authglow.models.audit_metadata import DeviceCodeMetadata
 from authglow.models.user import User
 from authglow.services.audit import AuditService
+from authglow.services.cimd import CIMDResolutionError
 from authglow.services.device_auth import DeviceAuthorizationService
 from authglow.services.dpop import extract_dpop_proof
+from authglow.services.oauth.client_resolver import (
+    cimd_error_to_oauth,
+    resolve_protocol_client,
+)
 from authglow.services.oauth.resource_binding import (
     ResourceBindingError,
     get_resource_server_by_id,
@@ -97,11 +102,22 @@ async def device_authorize(
     settings = get_settings()
 
     oauth2_service = OAuth2Service()
-    client = await oauth2_service.client_storage.get_client(client_id)
-    if client is None and client_id == settings.oauth2_client_id:
+
+    def _first_party_builder(settings_obj: Any) -> Any:
         from authglow.api.oauth_helpers import _first_party_oauth_client
 
-        client = _first_party_oauth_client(settings)
+        return _first_party_oauth_client(settings_obj)
+
+    try:
+        resolved = await resolve_protocol_client(
+            settings,
+            client_id,
+            storage=oauth2_service.client_storage,
+            first_party_builder=_first_party_builder,
+        )
+    except CIMDResolutionError as exc:
+        raise cimd_error_to_oauth(exc) from exc
+    client = resolved.client if resolved is not None else None
     if not client or not getattr(client, "is_active", True):
         raise OAuth2Error(INVALID_CLIENT, "Unknown or inactive client", status_code=401)
 

@@ -361,7 +361,21 @@ async def oauth2_mfa_verify(
     requested_scopes = mfa_session.scope.split() if mfa_session.scope else []
     bound_decision = None
     if mfa_bound:
-        client = await oauth2_service.client_storage.get_client(mfa_session.client_id)
+        from authglow.services.cimd import CIMDResolutionError
+        from authglow.services.oauth.client_resolver import (
+            cimd_error_to_oauth,
+            resolve_protocol_client,
+        )
+
+        try:
+            resolved_client = await resolve_protocol_client(
+                settings,
+                mfa_session.client_id,
+                storage=oauth2_service.client_storage,
+            )
+        except CIMDResolutionError as exc:
+            raise cimd_error_to_oauth(exc) from exc
+        client = resolved_client.client if resolved_client is not None else None
         if not client or not getattr(client, "is_active", False):
             raise HTTPException(status_code=400, detail="Invalid or inactive OAuth client")
         try:
