@@ -1,12 +1,12 @@
 ---
 type: plan
-status: ready
+status: active
 ids: MCP-AUTH-NNN
 ---
 
 # AuthGlow as MCP Authorization Server — Implementation Specification
 
-> **Status**: implementation-ready specification, no production code written.
+> **Status**: revised specification — two blocking design corrections applied; four open decisions in §13 must be resolved before implementation starts.
 > **Destination**: AuthGlow acts as the OAuth 2.1 / OIDC authorization server for external MCP servers following the **MCP Authorization specification 2026-07-28**.
 > **Decision record**: wayfinder map [#127](https://github.com/davideconsonni/authglow/issues/127) and resolved tickets [#128](https://github.com/davideconsonni/authglow/issues/128) · [#129](https://github.com/davideconsonni/authglow/issues/129) · [#130](https://github.com/davideconsonni/authglow/issues/130) · [#131](https://github.com/davideconsonni/authglow/issues/131) · [#132](https://github.com/davideconsonni/authglow/issues/132) · [#133](https://github.com/davideconsonni/authglow/issues/133) · [#134](https://github.com/davideconsonni/authglow/issues/134) · [#135](https://github.com/davideconsonni/authglow/issues/135) · [#137](https://github.com/davideconsonni/authglow/issues/137).
 > **Repository map**: see [ARCHITECTURE.md](../../../../ARCHITECTURE.md) for where backend/frontend modules live.
@@ -19,9 +19,10 @@ Normative keywords **MUST**, **MUST NOT**, **SHOULD**, **MAY** follow RFC 2119.
 
 ### 1.1 Goals
 
-- AuthGlow issues **resource-bound** access tokens for external MCP servers: `aud` is the MCP server's canonical resource URI, not the OAuth `client_id`.
-- Support the MCP 2026-07-28 authorization profile: OAuth 2.1, mandatory PKCE S256, RFC 8707 `resource` in authorization/PAR/token/refresh, OIDC Discovery and RFC 8414 metadata, public DCR and opt-in CIMD, consent, refresh rotation, audience validation, introspection for resource servers.
+- AuthGlow issues **resource-bound** access tokens for external MCP servers: `aud` is the MCP server's canonical resource URI, not the OAuth `client_id`. Resource binding is **opt-in**, activated by the presence of `resource` (or a persisted binding on code/device/refresh); flows without `resource` keep existing behavior.
+- Support the MCP 2026-07-28 authorization profile **for resource-bound requests**: OAuth 2.1, mandatory PKCE S256, RFC 8707 `resource` in authorization/PAR/token/refresh, OIDC Discovery and RFC 8414 metadata, public DCR and opt-in CIMD, consent, refresh rotation, audience validation, introspection for resource servers.
 - Add **Resource Server** as a first-class admin entity (UI + REST + RBAC + audit).
+- Preserve existing non-MCP OIDC login and `/oauth2/userinfo`, existing M2M `client_credentials` (external use), existing refresh tokens and existing repository clients, except for the explicit breaking hardening listed in §8.
 - Deliver a runnable FastMCP example and product guide, validated with MCP Inspector and **OpenCode** as the real MCP client.
 
 ### 1.2 Non-goals / out of scope
@@ -31,7 +32,9 @@ Normative keywords **MUST**, **MUST NOT**, **SHOULD**, **MAY** follow RFC 2119.
 - Binding AuthGlow API keys to a Resource Server for MCP machine-to-machine access.
 - Enterprise features (SCIM, multi-region scale, managed SLA).
 - Making PAR or DPoP mandatory in the MCP flow (both remain supported optional AuthGlow capabilities; DPoP `cnf` continues to be honoured when used).
+- Making `resource` mandatory for all third-party clients: resource binding is not a global mode switch.
 - Changing AuthGlow's first-party internal clients (dashboard) away from their internal audience profile.
+- Changing `/api/*` authentication beyond keeping `client_credentials` tokens out of the internal API gate (see §3.5/§3.6). The broader internal API audience/type boundary is already handled outside this plan.
 
 ---
 
@@ -72,14 +75,15 @@ Normative keywords **MUST**, **MUST NOT**, **SHOULD**, **MAY** follow RFC 2119.
 
 ### 2.4 Consent storage
 
-- `OAuth2Consent` gains `resource_server_id` (nullable for first-party/internal) and `resource_uri` (canonical snapshot for display/audit).
-- Resource-bound consent is keyed by **(user, client, resource_server_id)** with granted scopes. Consent for one resource never covers another.
-- Requesting new scopes re-prompts for the delta; requesting fewer scopes does not re-prompt; denying stores nothing.
-- `prompt=none` returns `consent_required` when resource-scoped consent is missing.
+- `OAuth2Consent` gains `resource_server_id` (nullable for first-party/internal/legacy) and `resource_uri` (canonical snapshot for display/audit).
+- Resource-bound consent is keyed by **(user, client, resource_server_id)** with granted scopes. Consent for one resource never covers another or a legacy flow.
+- Legacy consent (flows without `resource`) remains keyed as today and continues to work unchanged.
+- Requesting new scopes for the same bound resource re-prompts for the delta; requesting fewer scopes does not re-prompt; denying stores nothing.
+- `prompt=none` returns `consent_required` when the required resource-scoped consent is missing.
 
 ### 2.5 Persisted flow entities and storage
 
-Add resource binding (`resource_server_id`, canonical `resource_uri`; lists only if multi-resource is ever added — v1 rejects multiple distinct resources) to:
+Add nullable resource binding (`resource_server_id`, canonical `resource_uri`; lists only if multi-resource is ever added — v1 rejects multiple distinct resources) to:
 
 - `PushedAuthorizationRequest`
 - `AuthorizationCode`
@@ -88,6 +92,8 @@ Add resource binding (`resource_server_id`, canonical `resource_uri`; lists only
 - `DeviceAuthorization`
 - `RefreshToken` / `RefreshTokenFamily` (rotation preserves the binding)
 
+`NULL` binding means legacy mode. No backfill of existing rows. Legacy flows leave the binding `NULL`; bound flows persist it on every entity in the chain. A persisted binding is immutable: the token endpoint cannot switch legacy → bound or bound → another resource. Add `grant_id` only after §13.2 is decided; do not assume it exists today.
+
 Repository contracts gain the fields for both file and Postgres implementations. Postgres migration **`0014`** adds:
 
 - `resource_servers`, `resource_server_scopes`, `resource_server_client_grants` tables.
@@ -95,6 +101,10 @@ Repository contracts gain the fields for both file and Postgres implementations.
 - Widen `client_id` columns for CIMD URL client IDs (see §2.8) and hash file-repository path keys that currently use raw `client_id` as filename.
 
 ### 2.6 Canonical resource URI (normative)
+
+Validation and canonicalization apply **only when `resource` is present**. Absence of `resource` selects legacy mode and is not `invalid_target`, unless a stored bound grant/code/device/refresh requires it.
+
+Reserve the resource-URI namespace: reject a `ResourceServer.resource_uri` that equals `authglow-internal`, the configured first-party `oauth2_client_id`, or an existing repository `client_id`; reject a CIMD/resolved client whose exact `client_id` equals a registered `resource_uri`.
 
 Registered and requested `resource` values MUST pass:
 
@@ -123,19 +133,21 @@ Canonicalization test vectors (normative):
 
 ### 2.7 Effective authorization algorithm (normative)
 
-For a request from `client` to `resource_server` with requested scopes:
-
-1. Resolve `resource_server` from canonical `resource`. Missing/invalid/unknown/inactive → `invalid_target`.
-2. Flow policy:
-   - user-delegated (`authorization_code`, `device_code`, `refresh`): `client_access_policy != "disabled"`.
-   - machine (`client_credentials`): explicit grant with `allow_client_credentials=true`; `any_client` never grants M2M.
-3. Resolve allowed scopes:
-   - explicit grant exists → require the relevant flow flag; allowed = `grant.scopes ∩ resource.allowed_scopes`.
-   - no grant + user-delegated + `any_client` → allowed = `resource.allowed_scopes` (no `OAuth2Client.allowed_scopes` ceiling for resource scopes; DCR default `read` must not block MCP scopes).
-   - otherwise deny with `invalid_target` (client not allowed on resource).
-4. Requested resource scopes outside `allowed` → `invalid_scope` (never silently drop).
-5. OIDC control scopes (`openid`, `profile`, `email`, `phone`, `address`, `offline_access`) are processed separately; they are not emitted in resource-bound access-token `scope`.
-6. User-delegated flows always require user consent unless the client is explicitly exempt (first-party/internal); `any_client` never bypasses consent.
+1. **Select mode.**
+   - If a `resource` parameter is supplied: canonicalize, dedupe, require exactly one distinct value; resolve active Resource Server; enter **resource-bound mode**. Missing/multiple/invalid/unknown/inactive → `invalid_target`.
+   - If no `resource` is supplied and the transaction has no stored binding: stay in **legacy mode** with existing behavior.
+   - If the transaction already has a stored binding (`AuthorizationCode`, device authorization, refresh token): require consistency with the stored mode/binding. Mismatch/missing on a bound transaction → `invalid_target`; a `resource` on a legacy transaction → `invalid_target` (no in-place upgrade).
+2. **Legacy mode:** existing client/grant/policy/scope/consent/audience behavior is untouched (`aud=client_id` or internal, existing allowed scopes, OIDC scopes including `openid`, existing refresh rotation, `/oauth2/userinfo`).
+3. **Bound mode — flow policy.**
+   - User-delegated (`authorization_code`, `device_code`, `refresh`): `client_access_policy != "disabled"`.
+   - Machine (`client_credentials`): explicit grant with `allow_client_credentials=true`; `any_client` never grants M2M.
+4. **Bound mode — scopes.**
+   - Explicit grant exists → require the relevant flow flag; allowed = `grant.scopes ∩ resource.allowed_scopes`.
+   - No grant + user-delegated + `any_client` → allowed = `resource.allowed_scopes` (no `OAuth2Client.allowed_scopes` ceiling for resource scopes; DCR default `read` must not block MCP scopes).
+   - Otherwise deny with `invalid_target` (client not allowed on resource).
+   - Requested resource scopes outside `allowed` → `invalid_scope` (never silently drop).
+5. **Bound mode — OIDC control scopes.** `openid`, `profile`, `email`, `phone`, `address`, `offline_access` are processed separately and are never emitted in the resource-bound access-token `scope`. The ID token keeps existing OIDC semantics; `/oauth2/userinfo` is not usable with a resource-bound access token (no `openid` scope).
+6. **Consent.** User-delegated bound flows always require user consent unless explicitly exempt; `any_client` never bypasses consent. Legacy flows keep existing consent rules.
 
 ### 2.8 Dynamic clients and storage
 
@@ -158,30 +170,37 @@ For a request from `client` to `resource_server` with requested scopes:
 
 ### 3.2 Authorization endpoint (SPA page + `POST /api/oauth2/authorize`)
 
-- Accept repeated `resource` form/query values; canonicalize and enforce single distinct resource.
-- For **all third-party OAuth clients** (DCR, CIMD, admin-created), `resource` is **mandatory**; missing/malformed/unknown/inactive/unauthorized → `invalid_target`. First-party internal clients are exempt.
+- Accept repeated `resource` form/query values. If present: canonicalize and enforce single distinct resource; enter resource-bound mode; missing/malformed/unknown/inactive/unauthorized → `invalid_target`. If absent: legacy mode with existing behavior; do not require a Resource Server for ordinary OIDC login.
+- First-party internal clients remain on the internal profile and are not resource-bound.
 - Validate client and `redirect_uri` before redirecting; after that, authorization errors (`invalid_target`, `invalid_scope`, etc.) use the normal OAuth redirect with `error`, `error_description`, `state` (if valid) and `iss`.
 - Before redirect validation (invalid client/redirect), return the existing non-redirect JSON 400 error.
-- Propagate `resource_server_id` / canonical `resource_uri` through consent, MFA, federation OAuth context and authorization-code creation.
-- Frontend authorize page forwards `resource` from the request URL into the authorize form, consent payload and MFA/federation continuations.
+- In bound mode propagate `resource_server_id` / canonical `resource_uri` through consent, MFA, federation OAuth context and authorization-code creation. Legacy mode leaves these unset/null.
+- Frontend authorize page forwards `resource` only when present into the authorize form, consent payload and MFA/federation continuations; absence must not change existing OIDC flow.
 
 ### 3.3 PAR (optional capability, must carry resource)
 
-- `POST /oauth2/par` accepts repeated `resource`, validates/canonicalizes at push time and persists it on the pushed request.
-- Pushed-request resolution restores the resource binding into the authorize context.
+- `POST /oauth2/par` accepts repeated `resource`. If present: validate/canonicalize at push time, persist binding on the pushed request. If absent: legacy PAR request, no resource columns.
+- Pushed-request resolution restores the stored mode; a PAR request cannot override its binding.
 - Invalid/unknown/unauthorized resource at PAR → `invalid_target` JSON error.
 
 ### 3.4 Device authorization
 
-- Accept/validate/persist `resource` in device authorization; enforce at token polling; display the resource on the user verification page.
+- Accept/validate/persist `resource` in device authorization when present; if absent: legacy device request. Enforce binding at token polling; display the resource on the user verification page only for bound transactions.
 
 ### 3.5 Token endpoint and grants
 
-- `POST /oauth2/token` accepts repeated `resource` form values for all grants.
-- `authorization_code`: requested resource MUST match the code binding; token `aud` = canonical resource URI; `azp` = OAuth `client_id`.
-- `refresh_token`: refresh stays bound to the same resource; cannot switch resource or exceed granted scopes; rotation preserves binding; resource mismatch/missing → `invalid_target`.
-- `client_credentials`: requires `resource` + explicit M2M grant; `sub=client_id`; no refresh token; `aud=resource_uri`.
-- `device_code`: must match device authorization resource binding.
+- `POST /oauth2/token` accepts repeated `resource` form values, but the grant chain determines compatibility:
+  - legacy code/device/refresh + no `resource` → legacy behavior unchanged;
+  - legacy code/device/refresh + `resource` present → `invalid_target` (no in-place upgrade; new authorization required);
+  - bound code/device/refresh + missing/mismatched `resource` → `invalid_target`;
+  - bound code/device/refresh + matching `resource` → bound token; binding preserved through rotation.
+- `authorization_code`: bound token has `aud=canonical resource_uri`, `azp=client_id`, `typ=at+jwt`; legacy token keeps current `aud=client_id`.
+- `refresh_token`: rotation preserves `NULL` → legacy or canonical resource → bound; cannot switch resource or exceed granted scopes.
+- `device_code`: must match stored device authorization binding (legacy or bound).
+- `client_credentials`:
+  - with `resource` → bound mode, explicit M2M grant required, `sub=client_id`, `aud=resource_uri`, `client_id`/`azp` = requesting client, no refresh token;
+  - without `resource` → legacy M2M external behavior unchanged (`aud=authglow-internal` today), no refresh token, but the token MUST carry the reserved `client_id` claim equal to the requesting OAuth client;
+  - **all** legacy and bound `client_credentials` access tokens MUST NOT authenticate `/api/*`, even though legacy tokens keep `aud=authglow-internal`. Distinguish them with the `client_id` claim (internal session tokens have no `client_id` claim and the claim is reserved from claim policy override); extend `is_internal_access_token` so it accepts only when `token_type == "access"` **and** `aud` is in `{INTERNAL_AUDIENCE, settings.oauth2_client_id}` **and not** (`aud == INTERNAL_AUDIENCE` with a `client_id` claim present). Do not rely on audience alone. Existing in-flight legacy `client_credentials` tokens minted before the claim exists remain accepted only until their `exp`; document that migration window.
 - Validate resource/client metadata **before** consuming authorization codes or rotating refresh tokens; invalid target/metadata failure leaves code/refresh token intact.
 - Errors use RFC 6749 §5.2 flat JSON (`invalid_target`, `invalid_scope`, `invalid_client`) with `Cache-Control: no-store`.
 
@@ -208,29 +227,39 @@ For a request from `client` to `resource_server` with requested scopes:
 - `aud` MUST be the canonical resource URI string (never `client_id` or `authglow-internal` for resource-bound tokens).
 - `client_id` is authoritative client identity for ownership/revocation; `azp` retained for compatibility; both equal the OAuth client.
 - `scope` contains only resource scopes actually granted (no `openid`/`offline_access` leakage); do not add unconditional `email`; PII only via explicit claim policy.
-- **Lifetime**: Resource Server `access_token_lifetime` → client `access_token_lifetime` → **15-minute default** for resource-bound tokens. `expires_in` and audit reflect the resolved lifetime.
-- ID tokens remain unchanged OIDC semantics (`aud=client_id`, `azp=client_id`, `typ=JWT`); resource servers reject ID tokens.
-- `TokenData` adds typed `client_id` (and `grant_id` when available); reserved claims protect `client_id`/`grant_id` from override.
+- **Lifetime**: Resource Server `access_token_lifetime` → client `access_token_lifetime` → **15-minute default** for resource-bound tokens. `expires_in` and audit reflect the resolved lifetime. **Open decision §13.1**: the current client model defaults to 3600s and is ignored; do not implement the precedence in a way that makes the 15-minute default unreachable.
+- Legacy access tokens keep the current contract (`aud=client_id` or `authglow-internal`, existing scope list, existing email behavior). ID tokens remain unchanged OIDC semantics (`aud=client_id`, `azp=client_id`, `typ=JWT`); resource servers reject ID tokens.
+- `TokenData` adds typed `client_id` (and `grant_id` only after §13.2); reserved claims protect `client_id`/`grant_id` from override. Bound access tokens and legacy `client_credentials` tokens carry `client_id`; internal session tokens do not. `TokenData.email` MUST be optional and `decode_token` MUST accept missing `email` (same change shipped with bound-token support).
+- **`/oauth2/userinfo` boundary:**
+  - MUST reject access tokens whose JOSE header has `typ=at+jwt` (resource-bound tokens), in addition to rejecting tokens without `openid`.
+  - Accepts only legacy OIDC access tokens (`token_type=access`, `openid` scope) whose `aud` resolves to a valid OIDC client under the same resolution precedence as protocol paths: repository client (must be active) → configured first-party client → CIMD client resolved through the CIMD resolver when CIMD is enabled.
+  - The “active client” rule MUST NOT be a repository-only lookup: CIMD clients are ephemeral and not in the repository. If CIMD is disabled or the URL client cannot be resolved, reject as unknown client.
+  - A token whose `aud` is a registered Resource Server URI is rejected (and bound tokens are already rejected by `typ=at+jwt`).
+  - Ordinary legacy OIDC login (no `resource`) continues to work with `/userinfo`.
 
 ### 3.7 Refresh tokens
 
 - Issued only when `offline_access` is granted; rotated on every refresh with reuse detection (existing behaviour).
-- Bound to the original resource and client; refresh may narrow scopes but never resource or exceed granted scopes.
-- Live checks on refresh: Resource Server active, client grant/policy still permits the flow, consent still valid when required; failures → `invalid_grant` and audit with resource context.
+- Binding is nullable: legacy refresh tokens have no binding and continue to rotate in legacy mode; bound refresh tokens are bound to the original resource and client.
+- Refresh may narrow scopes but never switch resource/mode or exceed granted scopes; mismatch on a bound token or resource supplied for a legacy token → `invalid_target`.
+- Live checks on bound refresh: Resource Server active, client grant/policy still permits the flow, consent still valid when required; failures → `invalid_grant` and audit with resource context. Legacy refresh keeps existing checks.
+- Existing refresh tokens do not “expire naturally”: they remain valid and legacy until normal expiry/revocation.
 
 ### 3.8 Revocation and introspection
 
+Existing legacy revocation/introspection behavior for tokens with `aud=client_id` / first-party client remains unchanged.
+
 **Revocation RFC 7009:**
 
-- Refresh ownership by refresh token `client_id`; access-token ownership by token `client_id` (not `aud`).
-- Revoking a refresh token or consent cascades to derived access tokens via stable `grant_id` blacklist where available; unknown/foreign tokens still return HTTP 200.
-- Disabled Resource Server/revoked grant/consent blocks refresh and introspection (`active:false`).
+- Refresh ownership by refresh token `client_id`; access-token ownership by token `client_id` (not `aud`), for both legacy and bound tokens.
+- Revoking a refresh token or consent cascades to derived access tokens per open decision §13.2 (`grant_id` does not exist today); until decided, existing refresh-family/token-id behavior remains. Unknown/foreign tokens still return HTTP 200.
+- Disabled Resource Server/revoked grant/consent blocks bound refresh and bound introspection (`active:false`); legacy flows keep existing behavior.
 
-**Introspection RFC 7662:**
+**Introspection RFC 7662 (resource-bound):**
 
 - Caller authenticates as the Resource Server's linked confidential client (`introspection_client_id`). No linked client → introspection disabled for that resource (JWKS only).
 - Active only when token is a valid access token, not expired/blacklisted, `aud` equals the resource URI, Resource Server active, and live client grant/consent policy permits.
-- Response MUST include: `active`, `scope`, `client_id` (token's OAuth client, never `aud`), `token_type` (`Bearer` or `DPoP`), `exp`, `iat`, `sub`, `aud`, `iss`, `jti`, and retains `email`/`username` (explicit decision).
+- Response MUST include: `active`, `scope`, `client_id` (token's OAuth client, never `aud`), `token_type` (`Bearer` or `DPoP`), `exp`, `iat`, `sub`, `aud`, `iss`, `jti`. `email`/`username` inclusion is open decision §13.3 (bound tokens omit `email` by default and `client_credentials` has no user).
 - Unauthorized/inactive/refresh token for RS caller → `{"active": false}` with HTTP 200. Missing/invalid caller credentials → 401.
 - Audit every introspection with resource and caller context (no token value logging).
 
@@ -238,8 +267,9 @@ For a request from `client` to `resource_server` with requested scopes:
 
 - Keep `POST /oauth2/register` + RFC 7592 management endpoints as transitional fallback (MCP 2026-07-28 deprecates DCR but retains it ≥12 months).
 - DCR **enabled by default**, disableable by settings.
-- Anonymous DCR registers **public clients only**: `token_endpoint_auth_method=none`, `require_pkce=true`, `require_consent=true`.
-- Confidential clients are admin-created only (not anonymous DCR).
+- Anonymous DCR registers **public clients only**: `token_endpoint_auth_method=none`, `require_pkce=true`, `require_consent=true` (**breaking hardening**, not additive).
+- Confidential clients are admin-created only (not anonymous DCR). Existing repository clients (including previously DCR-registered confidential clients) remain manageable by admins/RFC 7592; new anonymous confidential registrations are rejected.
+- Default auth method when the request omits `token_endpoint_auth_method` is an **open decision §13.4** (current model defaults to `client_secret_basic` and returns a secret, conflicting with public-only DCR).
 - Redirect URI validation: HTTPS or RFC 8252 loopback HTTP, exact matching; request size limits; conservative default allowed scopes (resource scopes are never gated by `OAuth2Client.allowed_scopes`).
 - Per-IP rate limit on registration; audit every registration (client id, outcome, reason; no secrets). `client_secret` is not returned for public `none` clients.
 - RFC 7592 management only for repository clients; CIMD clients are not mutable/deletable through DCR endpoints.
@@ -263,7 +293,7 @@ For a request from `client` to `resource_server` with requested scopes:
 | `cimd_default_allowed_scopes` | `"openid profile email read"` | Cap when document omits `scope` |
 | `cimd_protected_identifiers` | `[]` | Additional identifiers `client_id` must not equal |
 
-**Resolution precedence** (single resolver used by protocol paths only): persisted client by exact ID → first-party configured client → CIMD (if enabled and URL-shaped) → unknown.
+**Resolution precedence** (single resolver used by protocol paths only): persisted client by exact ID → first-party configured client → CIMD (if enabled and URL-shaped) → unknown. CIMD clients follow the same opt-in mode selection: with `resource` → bound; without → legacy. For `/oauth2/userinfo` on a legacy OIDC token, a CIMD-shaped `aud` MUST be resolved through this resolver (§3.6); a repository-only lookup would exclude ephemeral CIMD clients.
 
 **Client ID URL rules:** lowercase `https://` only, non-empty DNS host/global-IP literal (punycode only), optional port, non-root path required, no `.`/`..` segments (including percent-encoded), no query, no fragment, no userinfo, ≤2048 chars; reject IDs equal to issuer/protected identifiers. **Exact raw-string comparison** everywhere; no normalization of `client_id`.
 
@@ -285,8 +315,8 @@ For a request from `client` to `resource_server` with requested scopes:
 
 ### 3.11 Scopes, PKCE, errors
 
-- **PKCE S256 mandatory for all clients** on `authorization_code`, including confidential clients; reject non-S256/missing at authorize/PAR time (not only at token exchange).
-- Resource scopes validated/unique per Resource Server; OIDC control scopes processed separately; unknown/unauthorized scopes → `invalid_scope` (no silent filtering) on resource-bound flows.
+- **PKCE S256 mandatory for all clients** on `authorization_code`, including confidential clients; reject non-S256/missing at authorize/PAR time (not only at token exchange). This is **breaking hardening**: existing clients using `plain` or missing PKCE must migrate; implementation must neutralize legacy opt-outs.
+- Resource scopes validated/unique per Resource Server; OIDC control scopes processed separately; unknown/unauthorized scopes → `invalid_scope` (no silent filtering) on resource-bound flows. Legacy scope behavior is unchanged.
 - `insufficient_scope` is a resource-server 403 `WWW-Authenticate` error; AuthGlow's AS endpoints do not emit it.
 - Error envelope flat RFC 6749 §5.2 JSON; authorization redirects include `iss` per RFC 9207; never leak resource existence in generic `invalid_target` descriptions.
 
@@ -345,31 +375,31 @@ Add/update typed events and metadata (no tokens/secrets):
 
 ## 5. End-user consent experience
 
-- Consent screen adds a **resource card** above the scope list:
+- Resource-bound consent screen adds a **resource card** above the scope list:
   - Resource name
   - Host plus expandable full canonical URI
   - Description
   - Policy / terms / privacy links when configured
   - Admin-configured logo or monogram fallback (never hotlink untrusted CIMD logos)
-- Scope list uses the Resource Server's scope `display_name`/`description` with generic fallback.
+- Scope list uses the Resource Server's scope `display_name`/`description` with generic fallback in bound flows.
 - Show the client identity (`client_id` hostname for CIMD / client name) and redirect URI hostname prominently; for loopback redirects show the hostname clearly.
-- "Remember" copy refers to **this application and this resource**.
-- Consent storage/revocation per (user, client, resource) as in §2.4; user-facing and admin Consents pages show resource name/URI and allow revocation.
-- Revoking consent affects refresh/renewal immediately; offline JWT access tokens remain valid only until expiry.
+- "Remember" copy refers to **this application and this resource** in bound flows.
+- Consent storage/revocation per (user, client, resource) as in §2.4; user-facing and admin Consents pages show resource name/URI and allow revocation. Legacy consent flows without resource remain unchanged.
+- Revoking bound consent affects refresh/renewal immediately; offline JWT access tokens remain valid only until expiry. Legacy revocation behavior is unchanged.
 
 ---
 
 ## 6. OAuth Playground and verification surfaces
 
-- Targeted resource-bound support in existing Playground (no full MCP client/simulator).
+- Targeted resource-bound support in existing Playground (no full MCP client/simulator). Selecting/sending `resource` activates bound mode; without resource existing flows remain legacy.
 - Shared **Resource Server picker** (name + canonical URI, suggested scopes, plus **Custom URI** option for negative testing) used in:
-  - Authorization Code (resource in authorize URL and token request)
+  - Authorization Code (optional resource in authorize URL and token request)
   - PKCE (same)
-  - Client Credentials (resource required for third-party clients)
-  - Refresh Token (retain/display bound resource)
+  - Client Credentials (optional; when present requires explicit grant)
+  - Refresh Token (retain/display bound resource; legacy refresh stays legacy)
   - Introspection (resource context + linked confidential client)
 - OIDC Discovery flow also displays RFC 8414 metadata and CIMD support flag.
-- Token/response panel highlights `typ`, `aud`, `client_id`, `azp`, `scope` and adds **Verify with JWKS**: fetch `/.well-known/jwks.json`, verify RS256 signature, `iss`, `exp`, and `aud` equality with selected Resource Server; show pass/fail reasons.
+- Token/response panel highlights `typ`, `aud`, `client_id`, `azp`, `scope` and adds **Verify with JWKS**: fetch `/.well-known/jwks.json`, verify RS256 signature, `iss`, `exp`, and `aud` equality with selected Resource Server; show pass/fail reasons. Bound token claims only; legacy output unchanged.
 - Other flows unchanged; Generic Request keeps free-form parameters. First-party dashboard client stays internal.
 
 ---
@@ -381,15 +411,27 @@ Add/update typed events and metadata (no tokens/secrets):
 
 ---
 
-## 8. Breaking change and migration
+## 8. Compatibility, breaking changes and migration
 
-- **Single strict behaviour**: no dual-mode flag, no legacy `aud=client_id` fallback for third-party OAuth clients.
-- Third-party clients MUST send `resource` on authorization, PAR, token and refresh requests. Existing tokens simply expire naturally.
-- First-party internal clients (dashboard) are explicitly exempt and keep internal audience profile.
-- Spec/implementation includes:
-  - Migration note for existing OAuth integrations (register Resource Server, send `resource`, validate `aud`/`typ` on resource server).
-  - Breaking-change entry in `CHANGELOG.md`.
-  - Updates to flow docs (`authorization-code-pkce`, `par`, `refresh-token-rotation`, etc.) and product guide.
+1. **Additive / opt-in**
+   - Resource binding activates only when `resource` is present on authorization/PAR/device/client_credentials or already bound on code/device/refresh.
+   - Flows without `resource` keep current OIDC login, `/oauth2/userinfo`, M2M `client_credentials`, refresh rotation and DCR behavior (except the breaking hardening below).
+   - Existing access/refresh tokens and auth codes stay legacy; no backfill; existing refresh tokens remain valid and legacy until normal expiry/revocation.
+   - First-party internal clients keep internal audience profile.
+2. **Breaking hardening (separate changelog entries and migration notes)**
+   - DCR anonymous registration public-only (§3.9): new confidential DCR registrations rejected; existing repository clients remain manageable unless admins change them.
+   - PKCE S256 mandatory for all authorization-code clients (§3.11): plain/missing rejected at authorize/PAR; clients must migrate.
+   - `client_credentials` tokens no longer authenticate AuthGlow's own `/api/*` gate even though legacy tokens keep `aud=authglow-internal` (§3.5/§3.6): they carry the reserved `client_id` claim and the gate rejects `aud=authglow-internal` + `client_id`; pre-existing in-flight tokens remain accepted only until `exp`; external M2M token consumption otherwise unchanged.
+   - Resource-bound tokens are new-format only (`typ=at+jwt`, `aud=resource_uri`, resource-only scope); resource servers must validate `iss`/`aud`/`typ` and reject ID tokens.
+3. **Migration notes**
+   - MCP/third-party resource clients: register Resource Server, send canonical `resource` on authorize/PAR/device/token/refresh, consent per resource, validate `aud`/`typ`.
+   - Legacy OIDC clients: no `resource` needed; keep using ID token/`/userinfo` as today (with `typ=at+jwt` rejected).
+   - Legacy M2M: no `resource` needed; tokens keep current external behavior but cannot call AuthGlow admin APIs.
+   - DCR/PKCE: update clients to public registration (where applicable) and S256 before upgrading.
+4. Spec/implementation includes:
+   - Migration note for existing OAuth integrations (register Resource Server, send `resource`, validate `aud`/`typ` on resource server).
+   - Breaking-change entry in `CHANGELOG.md`, split additive vs breaking.
+   - Updates to flow docs (`authorization-code-pkce`, `par`, `refresh-token-rotation`, DCR, device, etc.) and product guide.
 
 ---
 
@@ -446,30 +488,34 @@ Must cover:
 7. **OpenCode** client walkthrough (real-client acceptance gate) and expected flow.
 8. Failure-case table (wrong/absent `aud`, wrong `iss`, expired, bad signature, wrong `typ`, missing scope, revoked-but-unexpired, JWKS unreachable).
 9. Security notes (exact redirects, no token passthrough, HTTPS, no `offline_access` in PRM scopes, short TTL, audience mandatory).
-10. Migration note (from old `aud=client_id` expectations to resource-bound audience).
+10. Legacy vs bound modes: ordinary OIDC login without `resource` + `/userinfo`; bound MCP flow with `resource`/PKCE S256; `/userinfo` rejection of `at+jwt`; CIMD client behavior; DCR public-only and PKCE migration; `client_credentials` boundary (cannot call AuthGlow APIs).
+11. Migration note (from old `aud=client_id` expectations to resource-bound audience; additive vs breaking changes).
 
 ---
 
 ## 10. Implementation phases and gates
 
 - [ ] **MCP-AUTH-01 — Phase 1: Protocol and storage core**
+  - Resolve all §13 open decisions before starting implementation.
   - ResourceServer/Scope/ClientGrant models, repositories (file + Postgres), migration `0014`, canonicalization helper, `invalid_target` error.
-  - RFC 8707 `resource` through authorize/SPA/PAR/device/consent/MFA/federation/codes/refresh/token/client_credentials; strict PKCE S256; strict scopes.
-  - RFC 9068 access-token claims (`typ=at+jwt`, `aud=resource_uri`, `client_id`, `azp`, resource-only scope, 15-min default + RS override); ID token unchanged; introspection/revocation ownership and response fixes; RFC 8414 + OIDC discovery metadata; DCR public-only hardening + rate limits + audit; resource audit fields.
-  - **Gate**: automated protocol/security/unit/integration tests pass; resource-bound access token accepted by FastMCP `JWTVerifier`; existing first-party/internal tests unaffected.
+  - Opt-in `resource` binding through authorize/SPA/PAR/device/consent/MFA/federation/codes/refresh/token/client_credentials; legacy path preserved when `resource` absent; no binding downgrade/upgrade; strict PKCE S256 all clients; strict scopes for bound flows.
+  - `client_credentials` distinction from internal API gate: reserved `client_id` claim on legacy/bound client_credentials tokens; gate rejects `aud=authglow-internal` with `client_id` present (external legacy token behavior preserved).
+  - RFC 9068 access-token claims (`typ=at+jwt`, `aud=resource_uri`, `client_id`, `azp`, resource-only scope, lifetime per §13.1); legacy token and ID-token contracts preserved; `/userinfo` boundary (reject `at+jwt`, resolve repository/first-party/CIMD audience); introspection/revocation ownership and response fixes; RFC 8414 + OIDC discovery metadata; DCR public-only hardening + rate limits + audit; resource audit fields.
+  - **Gate**: automated protocol/security/unit/integration tests pass, including legacy compatibility regression tests, negative internal API `client_credentials` test, FastMCP `JWTVerifier` accepts bound token and rejects legacy/wrong-aud token, existing first-party/internal tests unaffected. DCR/PKCE breaking behavior covered by tests.
 
 - [ ] **MCP-AUTH-02 — Phase 2: CIMD opt-in**
   - CIMD resolver with feature flag/allowlist/open modes, URL validation, SSRF/DNS-rebinding-safe fetch, document/redirect/scope/auth-method validation, cache/stale/error semantics, discovery flag, audit; storage hardening for URL client IDs; 40+ deterministic tests with mocked transport/DNS.
+  - Legacy OIDC `/userinfo` audience resolution of CIMD clients uses the resolver (no outbound fetch when disabled).
   - **Gate**: CIMD test matrix passes (syntax, allowlist, SSRF, redirect, document, auth methods, cache, terminal vs transient, DCR coexistence); CIMD disabled path has zero outbound fetch.
 
 - [ ] **MCP-AUTH-03 — Phase 3: Admin UI and consent UI**
   - Resource Servers admin section/form/grants/lifecycle/introspection client; RBAC permissions + role editor; audit log visibility.
-  - Consent resource card, scope descriptions, client/redirect/loopback display, per-(user, client, resource) consent memory, Consents user/admin surfaces, revocation.
-  - Playground resource picker/custom URI in target flows, Introspection context, OIDC Discovery RFC 8414/CIMD flag, token claim highlights + Verify with JWKS.
+  - Consent resource card, scope descriptions, client/redirect/loopback display, per-(user, client, resource) consent memory, Consents user/admin surfaces, revocation; legacy consent flows unchanged.
+  - Playground resource picker/custom URI in target flows, Introspection context, OIDC Discovery RFC 8414/CIMD flag, token claim highlights + Verify with JWKS; flows without resource remain legacy.
   - **Gate**: frontend unit tests + admin/consent/Playground manual verification; accessibility checks pass.
 
 - [ ] **MCP-AUTH-04 — Phase 4: Example, guide, acceptance**
-  - `examples/mcp-fastmcp-authglow/`, `docs/product/guides/mcp/`, flow docs updates, migration/changelog notes.
+  - `examples/mcp-fastmcp-authglow/`, `docs/product/guides/mcp/`, flow docs updates, migration/changelog notes (additive vs breaking).
   - **Gate**: full acceptance evidence using FastMCP sample + MCP Inspector + **OpenCode**; automated CI green; spec invariants §11 verified; map/destination closed.
 
 ---
@@ -478,39 +524,43 @@ Must cover:
 
 ### 11.1 Normative invariants (acceptance)
 
-1. `ResourceServer.resource_uri` is absolute HTTPS (loopback HTTP only explicit dev mode), canonical per §2.6, unique, immutable, never reused; every resource-bound access token has `aud` exactly equal to it.
-2. No resource-bound access token has `aud=client_id` or `aud=authglow-internal`; `client_id` claim present and equals requesting client; `azp` equals client id.
-3. Access-token header has `typ=at+jwt` (RS256, active `kid`); ID token remains `typ=JWT`, `aud=client_id`, `azp=client_id`; resource server rejects ID tokens.
-4. `resource` mandatory for all third-party clients across authorize, PAR, device, consent, MFA, federation, code, refresh, token; missing/multiple/invalid/inactive/unauthorized → `invalid_target`; first-party internal exempt.
-5. Scopes are unique per Resource Server, valid tokens, exclude OIDC standard scopes/`offline_access`/`admin`; effective scopes = RS allowed ∩ grant/policy ∩ consent; `OAuth2Client.allowed_scopes` does not gate resource scopes; unknown/unauthorized → `invalid_scope`.
-6. PKCE S256 mandatory for all clients; non-S256 rejected at authorize/PAR; `client_credentials` requires resource + explicit grant, no refresh token, `sub=client_id`.
-7. `any_client` still requires user consent; `restricted` requires explicit grant; `disabled` denies all new auth; explicit grant narrows `any_client`.
-8. Consent stored/checked per (user, client, resource) with granted scopes; consent screen shows resource name/URI/description/policy links/scope descriptions + client/redirect host display; consent for one resource never covers another; `prompt=none` returns `consent_required` when missing.
-9. Introspection requires linked confidential client; active only for matching `aud` and live policy; response includes `active`, `scope`, `client_id` (token client), `token_type` (`Bearer`/`DPoP`), `exp`, `iat`, `sub`, `aud`, `iss`, `jti`, `email`/`username` retained; inactive/unauthorized → `{"active":false}` 200.
-10. Revocation ownership uses token `client_id` (not `aud`); unknown/foreign returns 200; refresh revoke cascades via `grant_id`; disabled resource/revoked consent/grant blocks refresh; offline JWTs bounded by 15-min default/RS TTL.
+1. `ResourceServer.resource_uri` is absolute HTTPS (loopback HTTP only explicit dev mode), canonical per §2.6, unique, immutable, never reused; reserved against internal audiences/client IDs. Binding is opt-in: nullable on legacy rows/transactions; every bound access token has `aud` exactly equal to it.
+2. No bound access token has `aud=client_id` or `aud=authglow-internal`; `client_id`/`azp` = requesting client. Legacy tokens keep existing audiences; legacy `client_credentials` carries reserved `client_id`. AuthGlow's `/api/*` gate accepts only `token_type=access` with `aud` in `{INTERNAL_AUDIENCE, first-party oauth2_client_id}` and rejects `aud=INTERNAL_AUDIENCE` when a `client_id` claim is present; legacy and bound `client_credentials` tokens (even with `aud=authglow-internal`) are rejected. Existing in-flight legacy `client_credentials` tokens without `client_id` expire at `exp` (migration window documented).
+3. Bound access-token header has `typ=at+jwt` (RS256, active `kid`); ID token remains `typ=JWT`, `aud=client_id`, `azp=client_id`; resource servers reject ID tokens; `/oauth2/userinfo` rejects `typ=at+jwt`.
+4. `resource` is optional; its presence (or stored binding) selects bound mode. Within bound mode `resource` is mandatory across authorize/PAR/device/token/refresh and stored on the chain; missing/multiple/invalid/unknown/inactive/unauthorized/mismatch → `invalid_target`; no mode switching. Legacy flows without `resource` stay unchanged; first-party internal exempt. `/oauth2/userinfo` accepts legacy OIDC tokens only with valid non-Resource-Server audience (repository active client, first-party, or CIMD via resolver).
+5. Bound scopes are unique per Resource Server, valid tokens, exclude OIDC standard scopes/`offline_access`/`admin`; effective scopes = RS allowed ∩ grant/policy ∩ consent; `OAuth2Client.allowed_scopes` does not gate resource scopes; unknown/unauthorized → `invalid_scope`. Legacy scope behavior unchanged.
+6. PKCE S256 mandatory for all clients on authorization_code; non-S256 rejected at authorize/PAR. Bound `client_credentials` requires resource + explicit grant, no refresh token, `sub=client_id`; legacy client_credentials keep existing external behavior but cannot call AuthGlow APIs.
+7. `any_client` still requires user consent; `restricted` requires explicit grant; `disabled` denies all new bound auth; explicit grant narrows `any_client`; legacy client policy unchanged.
+8. Bound consent stored/checked per (user, client, resource) with granted scopes; consent screen shows resource name/URI/description/policy links/scope descriptions + client/redirect host display; consent for one resource never covers another/legacy; `prompt=none` returns `consent_required` when missing. Legacy consent unchanged.
+9. Bound introspection requires linked confidential client; active only for matching `aud` and live policy; response includes `active`, `scope`, `client_id` (token client), `token_type` (`Bearer`/`DPoP`), `exp`, `iat`, `sub`, `aud`, `iss`, `jti`; `email`/`username` per §13.3; inactive/unauthorized → `{"active":false}` 200. Legacy introspection/revocation unchanged.
+10. Revocation ownership uses token `client_id` (not `aud`) for legacy and bound tokens; unknown/foreign returns 200; bound refresh/consent cascade per §13.2; disabled resource/revoked consent/grant blocks bound refresh; bound offline JWTs bounded by resolved lifetime (§13.1). Legacy refresh unchanged.
 11. Audit captures Resource Server/grant/CIMD/token/refresh/revocation/introspection/consent events with resource context and denial reasons; no tokens/secrets.
 12. JWKS public and serves active+verifying keys; discovery issuer matches `iss`; RFC 8414 and OIDC discovery consistent; `client_id_metadata_document_supported` only when CIMD enabled.
-13. DCR anonymous registrations are public-only `none` + PKCE + consent, rate-limited/audited; CIMD opt-in protections and error semantics per §3.10; no outbound fetch when CIMD disabled.
-14. Existing first-party/internal flows and ID-token OIDC behaviour pass existing tests; first-party dashboard remains internal audience.
+13. DCR anonymous registrations are public-only `none` + PKCE + consent (per §3.9, default auth method per §13.4), rate-limited/audited; CIMD opt-in protections and error semantics per §3.10; no outbound fetch when CIMD disabled.
+14. Existing first-party/internal flows, legacy OIDC login + `/userinfo`, legacy M2M `client_credentials` (external use), existing refresh tokens, and ID-token OIDC behaviour pass existing tests; first-party dashboard remains internal audience.
 
 ### 11.2 Automated CI tests (release gate)
 
 - Backend unit/integration: resource canonicalization vectors (§2.6), RFC 8707 pipeline across all endpoints/grants, strict scopes/PKCE, token claims/audience/typ/lifetime, introspection/revocation/live policy, consent per resource, DCR hardening, RBAC/admin/audit, migration/repository contracts for file + Postgres.
+- Compatibility regressions: no-resource OIDC login + `/userinfo`; legacy refresh rotation/revocation; legacy `client_credentials` external use; existing DCR repository clients still manageable.
+- Negative/security boundary: `client_credentials` token (legacy `aud=internal` with `client_id` claim and bound `aud=resource`) rejected by `/api/*`; internal session token `aud=internal` without `client_id` still accepted; first-party session `aud=oauth2_client_id` still accepted; `/userinfo` rejects `typ=at+jwt`; `/userinfo` accepts active repository/first-party client and CIMD client via resolver when enabled; CIMD unresolved/disabled rejected.
+- Mode mismatch matrix (legacy↔bound across authorize/PAR/device/code/refresh) leaves code/refresh intact; DCR rejects confidential anonymous registration; PKCE plain/missing rejected at authorize/PAR; bound client_credentials requires grant.
 - CIMD suite with mocked DNS/HTTP: URL syntax, allowlist/open/loopback policy, SSRF/DNS-rebinding/redirect/size/timeout/content-type, document/auth validation, redirect loopback matching, cache/TTL/stale/terminal/transient, metadata-change consent, DCR coexistence.
 - Discovery contract tests: OIDC + RFC 8414 equality and CIMD flag; JWKS contract against FastMCP `JWTVerifier` (valid token accepted; wrong/absent `aud`, wrong `iss`, expired, wrong `typ`, bad signature, missing scope failure cases).
-- Frontend tests: authorize param forwarding, consent resource card/scope descriptions, admin Resource Servers form/grants/introspection link, RBAC, Playground resource picker/custom URI/Verify with JWKS/OIDC RFC 8414 display.
-- Sample FastMCP validation tests (RSA test key + local JWKS) for token validation matrix.
+- Frontend tests: authorize param forwarding (only when present), consent resource card/scope descriptions, admin Resource Servers form/grants/introspection link, RBAC, Playground resource picker/custom URI/Verify with JWKS/OIDC RFC 8414 display.
+- Sample FastMCP validation tests (RSA test key + local JWKS) for token validation matrix; test that legacy token without `resource` is rejected by MCP server due `aud`.
 
 ### 11.3 Manual/scripted end-to-end acceptance (evidence required)
 
 Using `examples/mcp-fastmcp-authglow/` + MCP Inspector + **OpenCode**:
 
-1. Start AuthGlow, create Resource Server (`kind=mcp_server`, canonical URI `http://localhost:<port>/mcp` in dev or HTTPS), scopes `mcp:tools`.
-2. Discovery checks: OIDC + RFC 8414, `jwks_uri`, PKCE S256, issuer.
-3. DCR public client registration (and opt-in CIMD if enabled) → authorize → consent resource card → code + PKCE → token with `aud=resource URI`, `typ=at+jwt`.
-4. MCP Inspector and OpenCode connect to FastMCP server; tools/list succeeds; missing scope yields 403 `insufficient_scope`; wrong audience/expired/bad signature rejected (401).
-5. Refresh rotation keeps resource binding; revocation/disable behavior verified; introspection via linked confidential client returns expected claims; Playground Verify with JWKS passes/fails as expected.
-6. Record commands, screenshots/trace excerpts, and results in PR/issue evidence.
+1. Legacy smoke test first: ordinary OIDC client without `resource` logs in and `/userinfo` returns 200; legacy M2M token works externally and gets 401 on `/api/*`.
+2. Start AuthGlow, create Resource Server (`kind=mcp_server`, canonical URI `http://localhost:<port>/mcp` in dev or HTTPS), scopes `mcp:tools`.
+3. Discovery checks: OIDC + RFC 8414, `jwks_uri`, PKCE S256, issuer.
+4. DCR public client registration (and opt-in CIMD if enabled) → authorize → consent resource card → code + PKCE → token with `aud=resource URI`, `typ=at+jwt`.
+5. MCP Inspector and OpenCode connect to FastMCP server; tools/list succeeds; missing scope yields 403 `insufficient_scope`; wrong audience/expired/bad signature rejected (401). Verify `/userinfo` rejects the MCP token (`typ=at+jwt`) and bound admin subject token gets 401 on `/api/*`.
+6. Refresh rotation keeps resource binding; revocation/disable behavior verified; introspection via linked confidential client returns expected claims (per §13.3); Playground Verify with JWKS passes/fails as expected.
+7. Record commands, screenshots/trace excerpts, and results in PR/issue evidence.
 
 ### 11.4 Compatibility matrix
 
@@ -525,4 +575,28 @@ Using `examples/mcp-fastmcp-authglow/` + MCP Inspector + **OpenCode**:
 
 ## 12. Decision completeness
 
-All wayfinder map decisions are resolved; no open product/technical decisions remain for implementation planning. Any change to scope or normative rules requires reopening the map ticket.
+Open decisions in §13 are blocking: MCP-AUTH-01 must not start until all four are closed and recorded here. Any change to scope or normative rules requires reopening the map ticket.
+
+---
+
+## 13. Open decisions (blocking)
+
+### 13.1 Access-token lifetime resolution / 15-minute default
+
+- **Problem:** `OAuth2Client.access_token_lifetime` exists with default `3600` (seconds) but is not applied by token minting; JWT expiry/`expires_in` use global `access_token_expire_minutes` (`30`). The plan's precedence Resource Server → client → 15-minute default is therefore unreachable/dead (`client.access_token_lifetime` is never null) and does not match current behavior.
+- **Decide:** model semantics (Optional/explicit-set flag/new field), migration of existing client values, legacy vs bound default, and consistency of `exp`, response `expires_in`, cookie `max_age`, audit metadata and refresh behavior. Until decided, do not claim the 15-minute default is implemented.
+
+### 13.2 Stable grant identifier (`grant_id`)
+
+- **Problem:** the plan references `grant_id` for token ownership, revocation cascade and audit, but current models (`TokenData`, `RefreshToken`, refresh families, blacklist/audit) do not have `grant_id`; existing code relies on token id/family/token lookup.
+- **Decide:** add a new `grant_id` (UUID) and where to persist/propagate it with migration/backward compatibility, or use existing refresh-family/token identifiers. Resolve before implementing revocation/consent cascade (§3.7/§3.8/§11.1.10).
+
+### 13.3 `email`/`username` in introspection
+
+- **Problem:** §3.8 requires retaining `email`/`username`, but resource-bound access tokens omit `email` by default and `client_credentials` has no user; current introspection builds these from token/user.
+- **Decide:** omit PII for resource-bound introspection, include only if present in token/claim policy, or resolve via user lookup (with data-minimization/authorization implications). Update §3.8, invariant 9 and tests accordingly.
+
+### 13.4 Default `token_endpoint_auth_method` in DCR
+
+- **Problem:** anonymous DCR becomes public-only (`none`), but RFC 7591/current model default to `client_secret_basic` and current DCR issues a secret; behavior when the field is omitted is undefined/conflicting.
+- **Decide:** require explicit `none`, default omitted value to `none`, or reject omitted/other methods; specify response fields and interaction with existing clients/RFC 7592. Update §3.9, §3.10 (CIMD default already `none`), invariant 13 and tests.
