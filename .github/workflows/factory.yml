@@ -209,6 +209,21 @@ jobs:
       - name: Install CodeGraph CLI
         run: npm install --global @colbymchenry/codegraph@1.6.2
 
+      - name: Install language servers (TypeScript, basedpyright)
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --global typescript@6.0.3 typescript-language-server@6.1.0
+          export UV_TOOL_BIN_DIR="$HOME/.local/bin"
+          export UV_TOOL_DIR="$HOME/.local/share/uv/tools"
+          mkdir -p "$UV_TOOL_BIN_DIR"
+          uv tool install basedpyright==1.40.3
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          tsc --version
+          typescript-language-server --version
+          basedpyright --version
+
       - name: Prepare branch and issue context
         shell: bash
         env:
