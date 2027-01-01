@@ -35,6 +35,7 @@ docs/
 | **I need performance numbers or capacity planning** | `docs/product/` | [`product/reference/performance.md`](product/reference/performance.md) |
 | **I am an AI agent / Developer extending AuthGlow** | `docs/internals/` | [`../ARCHITECTURE.md`](../ARCHITECTURE.md) and [`internals/architecture/`](internals/architecture/) |
 | **I need to write audit logs or custom claims** | `docs/internals/` | [`internals/guides/audit-logging.md`](internals/guides/audit-logging.md) |
+| **I want to bootstrap or understand the software factory** | `docs/internals/` | [`internals/factory/software-factory-blueprint.md`](internals/factory/software-factory-blueprint.md) |
 | **I am working on an active task or security finding** | `docs/project/` | [`project/plans/active/README.md`](project/plans/active/README.md) |
 | **I am reviewing security audit findings (VAPT)** | `docs/project/` | [`project/vapt/README.md`](project/vapt/README.md) |
 
