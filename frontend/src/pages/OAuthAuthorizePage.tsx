@@ -399,6 +399,7 @@ export function OAuthAuthorizePage() {
       codeChallengeMethod={codeChallengeMethod}
       responseType={responseType}
       nonce={nonce}
+      resourceValues={resourceValues}
     />
   )
 }

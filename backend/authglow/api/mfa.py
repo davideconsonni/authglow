@@ -15,6 +15,7 @@ from authglow.api.dependencies import (
     get_session_service,
     get_user_storage,
 )
+from authglow.api.oauth_errors import OAuth2Error
 from authglow.api.oauth_helpers import _build_oauth_redirect, _set_auth_cookies
 from authglow.api.oauth_shared import get_current_user
 from authglow.core.concurrency import named_lock
@@ -42,8 +43,16 @@ from authglow.models.mfa import (
 from authglow.models.token import Token
 from authglow.models.user import User, UserResponse
 from authglow.services.audit import AuditService
+from authglow.services.dpop import extract_dpop_proof
 from authglow.services.jwt import JWTService
 from authglow.services.mfa import BackupCodeLockedException, MFAService
+from authglow.services.oauth.authorize_flow import build_consent_payload
+from authglow.services.oauth.resource_binding import (
+    ResourceBindingError,
+    evaluate_persisted_bound_transaction,
+    extract_bound_binding,
+    reject_bound_dpop,
+)
 from authglow.services.oauth2 import OAuth2Service
 from authglow.services.oauth_client import OAuth2ClientStorage
 from authglow.services.oauth_consent import OAuth2ConsentService
@@ -51,6 +60,28 @@ from authglow.services.security_notifications import SecurityNotificationService
 from authglow.services.session import SessionService
 
 router = APIRouter(prefix="/api/mfa", tags=["MFA"])
+
+
+def _runtime_settings():
+    """Resolve settings through the patched config module unless overridden locally.
+
+    A lazy import of this module during a test that patches
+    ``authglow.core.config.get_settings`` can capture the patch mock as
+    the module-level binding; prefer the live config module whenever
+    the local getter resolves to a real ``Settings`` object.
+    """
+    from authglow.core import config as config_module
+
+    getter = get_settings
+    if getattr(getter, "__module__", "") == "authglow.core.config":
+        return config_module.get_settings()
+    try:
+        resolved = getter()
+    except Exception:
+        return config_module.get_settings()
+    if hasattr(resolved, "storage_path"):
+        return config_module.get_settings()
+    return resolved
 
 
 async def _self_heal_mfa_secret(user: User, storage: UserStorage, plain_secret: str) -> None:
@@ -559,8 +590,15 @@ async def verify_oauth_mfa_login(
     if not is_valid:
         raise HTTPException(status_code=401, detail="Invalid MFA code")
 
-    await storage.update_last_login(user.id)
-    await session_service.delete_mfa_session(login_request.session_token)
+    settings = _runtime_settings()
+
+    # Bound MFA sessions carry the resource binding server-side. Re-run
+    # the live policy checks before consuming the MFA session or issuing
+    # any code (spec §3.8, §13.9); failures leave the session intact.
+    try:
+        bound, resource_server_id, resource_uri = extract_bound_binding(session)
+    except ResourceBindingError as exc:
+        raise OAuth2Error(exc.error, exc.description, status_code=400) from exc
 
     client = await client_storage.get_client(session.client_id)
     # Strict repository lookup on purpose: the first-party client is
@@ -570,37 +608,98 @@ async def verify_oauth_mfa_login(
     if not client or not client.is_active:
         raise HTTPException(status_code=400, detail="Invalid or inactive OAuth client")
 
-    requested_scopes = session.scope.split() if session.scope else ["read"]
-    has_consent, _ = await consent_service.check_consent(
-        user_id=user.id,
-        client_id=session.client_id,
-        required_scopes=requested_scopes,
-    )
+    bound_decision = None
+    if bound:
+        try:
+            reject_bound_dpop(client, extract_dpop_proof(request))
+            bound_decision = await evaluate_persisted_bound_transaction(
+                settings,
+                stored_resource_server_id=resource_server_id,  # type: ignore[arg-type]
+                stored_resource_uri=resource_uri,  # type: ignore[arg-type]
+                supplied_resource_values=login_request.resource,
+                client_id=session.client_id,
+                requested_scopes=session.scope.split() if session.scope else ["read"],
+                flow="user",
+                allow_oidc_control=True,
+            )
+        except ResourceBindingError as exc:
+            raise OAuth2Error(exc.error, exc.description, status_code=400) from exc
+        validated_scope = " ".join(bound_decision.allowed_scopes)
+    else:
+        validated_scope = session.scope
 
-    if client.require_consent and not has_consent:
+    requested_scopes = validated_scope.split() if validated_scope else ["read"]
+
+    if bound:
+        has_consent, _ = await consent_service.check_consent(
+            user_id=user.id,
+            client_id=session.client_id,
+            required_scopes=requested_scopes,
+            resource_server_id=resource_server_id,
+        )
+        needs_consent = not has_consent
+    else:
+        has_consent, _ = await consent_service.check_consent(
+            user_id=user.id,
+            client_id=session.client_id,
+            required_scopes=requested_scopes,
+        )
+        needs_consent = bool(client.require_consent) and not has_consent
+
+    if needs_consent:
+        await storage.update_last_login(user.id)
+        await session_service.delete_mfa_session(login_request.session_token)
+        session_bound_kwargs: dict = {}
+        if bound:
+            session_bound_kwargs = {
+                "resource_server_id": resource_server_id,
+                "resource_uri": resource_uri,
+            }
         consent_session = await session_service.create_consent_session(
             user_id=user.id,
             client_id=session.client_id,
             redirect_uri=session.redirect_uri,
-            scope=session.scope,
+            scope=validated_scope,
             state=session.state,
             code_challenge=session.code_challenge,
             code_challenge_method=session.code_challenge_method,
             nonce=session.nonce,
+            **session_bound_kwargs,
         )
+        if bound and bound_decision is not None:
+            return {
+                "consent_session_token": consent_session["session_token"],
+                "redirect_uri": session.redirect_uri,
+                **build_consent_payload(
+                    client,
+                    validated_scope,
+                    resource_server=bound_decision.resource_server,
+                    client_id=session.client_id,
+                ),
+            }
         return {"consent_session_token": consent_session["session_token"]}
 
+    await storage.update_last_login(user.id)
+    await session_service.delete_mfa_session(login_request.session_token)
+
+    code_bound_kwargs: dict = {}
+    if bound:
+        code_bound_kwargs = {
+            "resource_server_id": resource_server_id,
+            "resource_uri": resource_uri,
+        }
     auth_code = await oauth2_service.create_authorization_code(
         client_id=session.client_id,
         user_id=user.id,
         redirect_uri=session.redirect_uri,
-        scope=session.scope,
+        scope=validated_scope,
         code_challenge=session.code_challenge,
         code_challenge_method=session.code_challenge_method,
         nonce=session.nonce,
         acr="2",
         amr=["pwd", "otp"],
         state=session.state,
+        **code_bound_kwargs,
     )
     return {
         "redirect_url": _build_oauth_redirect(
@@ -609,6 +708,6 @@ async def verify_oauth_mfa_login(
             state=session.state,
             # RFC 9207 §2: mix-up mitigation — every authorization
             # response carries the issuer identifier.
-            iss=get_settings().issuer,
+            iss=settings.issuer,
         )
     }

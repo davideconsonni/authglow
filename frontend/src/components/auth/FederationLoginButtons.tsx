@@ -20,6 +20,7 @@ interface OAuth2Context {
   code_challenge_method: string
   response_type: string
   oidc_nonce: string
+  resource?: string | string[]
 }
 
 interface FederationLoginButtonsProps {
@@ -75,6 +76,14 @@ export function FederationLoginButtons({ oauth2Context, context }: FederationLog
       if (oauth2Context.code_challenge_method) params.set('code_challenge_method', oauth2Context.code_challenge_method)
       if (oauth2Context.response_type) params.set('response_type', oauth2Context.response_type)
       if (oauth2Context.oidc_nonce) params.set('oidc_nonce', oauth2Context.oidc_nonce)
+      if (oauth2Context.resource) {
+        const resources = Array.isArray(oauth2Context.resource)
+          ? oauth2Context.resource
+          : [oauth2Context.resource]
+        for (const resource of resources) {
+          if (resource) params.append('resource', resource)
+        }
+      }
     }
     return `${API_URL}/api/federation/login/${providerId}?${params.toString()}`
   }

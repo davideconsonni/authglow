@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import List, Optional
 from uuid import uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from authglow.core.datetime import utcnow
 
@@ -66,6 +66,15 @@ class MFALoginRequest(BaseModel):
     session_token: str  # Temporary session token from first auth step
     code: str = Field(..., min_length=6, max_length=9)  # TOTP or backup code
     trust_device: bool = False
+    # RFC 8707 resource echo on bound OAuth MFA continuation (optional).
+    resource: Optional[List[str]] = None
+
+    @field_validator("resource", mode="before")
+    @classmethod
+    def _coerce_resource(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [value]
+        return value
 
 
 class BackupCodeAttempt(BaseModel):
