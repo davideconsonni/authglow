@@ -86,6 +86,7 @@ _RESERVED_CLAIMS: frozenset[str] = frozenset(
         "cnf",
         "scope",
         "token_type",
+        "client_id",
     }
 )
 
@@ -215,15 +216,23 @@ class JWTService:
             return False
         return _keyring_fingerprint(fresh) != _keyring_fingerprint(self._keyring)
 
-    def _encode_token(self, payload: dict) -> str:
-        """Encode a token payload using the active private key, including kid in header."""
+    def _encode_token(self, payload: dict, typ: Optional[str] = None) -> str:
+        """Encode a token payload using the active private key, including kid in header.
+
+        ``typ`` sets the JOSE header media type per token kind (bound
+        access tokens use ``at+jwt``; legacy access/ID tokens keep the
+        PyJWT default ``JWT``).
+        """
         if self._private_key is None or self._active_kid is None:
             raise RuntimeError("JWTService not initialised: call ``await JWTService.new()`` first")
+        headers: JsonDict = {"kid": self._active_kid}
+        if typ is not None:
+            headers["typ"] = typ
         return jwt.encode(
             payload,
             self._private_key,
             algorithm=self.settings.jwt_algorithm,
-            headers={"kid": self._active_kid},
+            headers=headers,
         )
 
     def _decode_token(
@@ -330,6 +339,9 @@ class JWTService:
         azp: Optional[str] = None,
         cnf: Optional[JsonDict] = None,
         extra_claims: Optional[JsonDict] = None,
+        typ: Optional[str] = None,
+        client_id: Optional[str] = None,
+        include_email: bool = True,
     ) -> str:
         """Create an access token with a unique jti for revocation support.
 
@@ -371,7 +383,6 @@ class JWTService:
             "iss": self.settings.issuer,
             "jti": str(uuid4()),
             "sub": user_id,
-            "email": email,
             # RFC 9068 §2.2: the ``scope`` claim is a single
             # space-delimited string.
             "scope": " ".join(scopes),
@@ -379,6 +390,8 @@ class JWTService:
             "iat": datetime.now(timezone.utc),
             "token_type": "access",
         }
+        if include_email and email is not None:
+            token_data["email"] = email
         if audience is None:
             # OA-504: honor the documented contract — internal flows
             # without a per-client audience fall back to
@@ -388,6 +401,8 @@ class JWTService:
         if audience is not None:
             token_data["aud"] = audience
             token_data["azp"] = azp if azp is not None else audience
+        if client_id is not None:
+            token_data["client_id"] = client_id
         if cnf is not None:
             token_data["cnf"] = cnf
         if extra_claims:
@@ -397,7 +412,7 @@ class JWTService:
                 if value is None:
                     continue
                 token_data[claim_name] = value
-        return self._encode_token(token_data)
+        return self._encode_token(token_data, typ=typ)
 
     def create_refresh_token(
         self,
@@ -469,16 +484,28 @@ class JWTService:
 
         if not isinstance(sub, str):
             return None
-        if not isinstance(email, str):
+        if email is not None and not isinstance(email, str):
             return None
         if not isinstance(exp_val, (int, float)):
             return None
         if not isinstance(iat_val, (int, float)):
             return None
 
+        try:
+            header = jwt.get_unverified_header(token)
+            header_typ = header.get("typ") if isinstance(header.get("typ"), str) else None
+        except jwt.PyJWTError:
+            header_typ = None
+
         token_data = TokenData(
             sub=sub,
-            email=email,
+            email=email if isinstance(email, str) else None,
+            client_id=(
+                payload.get("client_id")
+                if isinstance(payload.get("client_id"), str)
+                else None
+            ),
+            typ=header_typ,
             # RFC 9068 §2.2: ``scope`` arrives as a space-delimited
             # string; TokenData keeps the parsed list internally.
             scopes=(payload["scope"].split() if isinstance(payload.get("scope"), str) else []),
@@ -650,6 +677,10 @@ class JWTService:
         cnf: Optional[JsonDict] = None,
         token_type: str = "Bearer",
         extra_claims: Optional[JsonDict] = None,
+        expires_in: Optional[int] = None,
+        typ: Optional[str] = None,
+        client_id: Optional[str] = None,
+        include_email: bool = True,
     ) -> Token:
         """Create a complete token response (OAuth2 §4.1.4 / §5.1).
 
@@ -665,19 +696,31 @@ class JWTService:
         same dict (minus reserved claims) via
         :meth:`create_id_token` if the caller also passes one.
         """
+        expires_delta = (
+            timedelta(seconds=expires_in) if expires_in is not None else None
+        )
         access_token = self.create_access_token(
             user_id,
             email,
             scopes,
+            expires_delta=expires_delta,
             audience=audience,
             azp=azp,
             cnf=cnf,
             extra_claims=extra_claims,
+            typ=typ,
+            client_id=client_id,
+            include_email=include_email,
+        )
+        resolved_expires_in = (
+            expires_in
+            if expires_in is not None
+            else self.settings.access_token_expire_minutes * 60
         )
         token_response = Token(
             access_token=access_token,
             token_type=token_type,
-            expires_in=self.settings.access_token_expire_minutes * 60,
+            expires_in=resolved_expires_in,
             scope=" ".join(scopes),
         )
         if include_refresh:

@@ -376,15 +376,32 @@ async def userinfo(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    # Resource-bound access tokens (JOSE typ at+jwt / application/at+jwt)
+    # are never valid at the OIDC UserInfo endpoint.
+    header_typ = getattr(token_data, "typ", None)
+    if isinstance(header_typ, str) and header_typ.lower() in (
+        "at+jwt",
+        "application/at+jwt",
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Resource-bound access tokens are not valid for UserInfo",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     # OIDC Core §5.3: access tokens presented at the UserInfo endpoint must
-    # be aud-bound. We don't have the originating client_id in scope (the
-    # bearer token is the only credential), so we assert the aud claim is
-    # present and signed. The token's own aud is the trusted source of the
-    # authorized party.
+    # be aud-bound to a valid OIDC client (repository client, first-party
+    # client, or CIMD via the resolver when enabled).
     if not token_data.aud:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Access token is not bound to a client audience",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if not await _is_valid_oidc_audience(token_data.aud, settings):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Access token is not bound to a valid OIDC client audience",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
@@ -457,6 +474,38 @@ async def userinfo(
     if extra_claims:
         result.update(extra_claims)
     return result
+
+
+async def _is_valid_oidc_audience(aud: str, settings: Settings) -> bool:
+    """Whether *aud* resolves to a valid OIDC client for UserInfo."""
+    if aud == getattr(settings, "oauth2_client_id", None):
+        return True
+    from authglow.services.resource_uri_namespace import ResourceUriNamespace
+
+    namespace = ResourceUriNamespace(settings=settings)
+    try:
+        if await namespace.is_reserved_resource_uri(aud):
+            return False
+    except Exception:
+        return False
+
+    from authglow.services.oauth_client import OAuth2ClientStorage
+
+    client = await OAuth2ClientStorage(settings=settings).get_client(aud)
+    if client is not None and getattr(client, "is_active", False):
+        return True
+
+    if getattr(settings, "cimd_enabled", False):
+        from authglow.services import cimd as cimd_module
+
+        resolver = cimd_module.get_cimd_resolver(settings)
+        try:
+            document = await resolver.resolve_client(aud)
+        except Exception:
+            document = None
+        if isinstance(document, dict):
+            return True
+    return False
 
 
 async def _revoke_session_tokens(

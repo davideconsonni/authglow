@@ -5,7 +5,7 @@ The three handlers are registered by ``api/auth.py`` with
 aggregator used by the tests and by ``main.py``.
 """
 
-from typing import Annotated, Awaitable, Callable, Dict, Optional, Union
+from typing import Annotated, Awaitable, Callable, Dict, List, Optional, Union
 
 from fastapi import Depends, Form, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
@@ -82,6 +82,9 @@ async def token_endpoint(
     client_secret: Annotated[Optional[str], Form()] = None,
     refresh_token: Annotated[Optional[str], Form()] = None,
     scope: Annotated[Optional[str], Form()] = None,
+    # RFC 8707 repeated resource parameter (presence selects bound mode for
+    # client_credentials; matching the stored binding for other grants).
+    resource: Annotated[Optional[List[str]], Form()] = None,
     code_verifier: Annotated[Optional[str], Form()] = None,
     # T.2: client_assertion (RFC 7521) — the JWT-Bearer alternative
     # to ``client_secret_basic``/``client_secret_post``. Accepted on
@@ -96,7 +99,9 @@ async def token_endpoint(
     audit_service: AuditService = Depends(get_audit_service),
 ) -> Union[Token, JSONResponse]:
     """OAuth2 token endpoint - exchanges code for tokens."""
-    settings = get_settings()
+    from authglow.core import config as config_module
+
+    settings = config_module.get_settings()
     # RFC 6749 §5.1: token responses (success and error) MUST NOT be cached.
     response.headers["Cache-Control"] = "no-store"
     response.headers["Pragma"] = "no-cache"
@@ -115,6 +120,7 @@ async def token_endpoint(
         redirect_uri=redirect_uri,
         refresh_token=refresh_token or request.cookies.get(settings.auth_cookie_refresh_name),
         scope=scope,
+        resource=resource,
         code_verifier=code_verifier,
         dpop_proof=extract_dpop_proof(request),
         client_ip=request.client.host if request.client else None,
@@ -329,14 +335,24 @@ async def oauth2_mfa_verify(
     await session_service.delete_mfa_session(session_token)
 
     requested_scopes = mfa_session.scope.split() if mfa_session.scope else []
-    try:
-        processed_scopes = await oauth2_service.process_scopes(
-            mfa_session.client_id, requested_scopes
-        )
-        validated_scope = " ".join(processed_scopes)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail="Invalid scope") from exc
+    mfa_rsid = getattr(mfa_session, "resource_server_id", None)
+    mfa_ruri = getattr(mfa_session, "resource_uri", None)
+    mfa_bound = isinstance(mfa_rsid, str) and bool(mfa_rsid) and isinstance(mfa_ruri, str) and bool(mfa_ruri)
+    if mfa_bound:
+        # Scopes were validated against the Resource Server at authorize time.
+        validated_scope = mfa_session.scope
+    else:
+        try:
+            processed_scopes = await oauth2_service.process_scopes(
+                mfa_session.client_id, requested_scopes
+            )
+            validated_scope = " ".join(processed_scopes)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Invalid scope") from exc
 
+    bound_kwargs: dict = {}
+    if mfa_bound:
+        bound_kwargs = {"resource_server_id": mfa_rsid, "resource_uri": mfa_ruri}
     auth_code = await oauth2_service.create_authorization_code(
         client_id=mfa_session.client_id,
         user_id=user.id,
@@ -349,6 +365,7 @@ async def oauth2_mfa_verify(
         amr=["pwd", "mfa"],
         state=mfa_session.state,
         requested_claims=getattr(mfa_session, "requested_claims", None),
+        **bound_kwargs,
     )
 
     redirect_url = f"{mfa_session.redirect_uri}?code={auth_code.code}"

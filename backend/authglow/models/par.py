@@ -33,6 +33,8 @@ class PushedAuthorizationRequest(BaseModel):
     prompt: Optional[str] = None
     max_age: Optional[int] = None
     claims: Optional[str] = None
+    resource_server_id: Optional[str] = None
+    resource_uri: Optional[str] = None
     created_at: datetime = Field(default_factory=utcnow)
     expires_at: datetime
     used: bool = False

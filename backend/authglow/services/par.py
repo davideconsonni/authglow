@@ -49,6 +49,8 @@ class PushedAuthorizationService:
         prompt: Optional[str] = None,
         max_age: Optional[int] = None,
         claims: Optional[str] = None,
+        resource_server_id: Optional[str] = None,
+        resource_uri: Optional[str] = None,
     ) -> PushedAuthorizationRequest:
         """Store a pushed request; returns it (with ``request_uri``)."""
         request = PushedAuthorizationRequest(
@@ -63,6 +65,8 @@ class PushedAuthorizationService:
             prompt=prompt,
             max_age=max_age,
             claims=claims,
+            resource_server_id=resource_server_id,
+            resource_uri=resource_uri,
             expires_at=utcnow() + timedelta(seconds=self.settings.par_request_uri_ttl_seconds),
         )
         await self._repository.create(request)

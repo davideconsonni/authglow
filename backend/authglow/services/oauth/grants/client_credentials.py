@@ -23,7 +23,14 @@ from authglow.services.oauth.client_auth import (
     require_dpop_proof_if_bound,
     token_client_auth_method,
 )
+from authglow.services.oauth.resource_binding import (
+    BoundResourceDecision,
+    ResourceBindingError,
+    reject_bound_dpop,
+    resolve_bound_authorization,
+)
 from authglow.services.oauth.types import TokenContext, TokenRequest, TokenResult
+from authglow.services.resource_server import resolve_bound_access_token_lifetime
 
 
 async def handle_client_credentials(
@@ -88,19 +95,46 @@ async def handle_client_credentials(
         grant_type="client_credentials",
     )
 
-    # Process and validate scopes
+    # Resource binding is opt-in via the presence of ``resource``.
     requested_scopes = req.scope.split() if req.scope else []
+    bound_decision: Optional[BoundResourceDecision] = None
     try:
-        validated_scopes = await oauth2_service.process_scopes(resolved_client_id, requested_scopes)
-    except ValueError as exc:
-        raise OAuth2Error(INVALID_SCOPE, "Invalid scope", status_code=400) from exc
+        bound_decision = await resolve_bound_authorization(
+            ctx.settings,
+            req.resource,
+            client_id=resolved_client_id,
+            requested_scopes=requested_scopes,
+            flow="client_credentials",
+            allow_oidc_control=False,
+        )
+    except ResourceBindingError as exc:
+        raise OAuth2Error(exc.error, exc.description, status_code=400) from exc
+
+    if bound_decision is not None:
+        validated_scopes = list(bound_decision.allowed_scopes)
+    else:
+        # Process and validate scopes (legacy)
+        try:
+            validated_scopes = await oauth2_service.process_scopes(
+                resolved_client_id, requested_scopes
+            )
+        except ValueError as exc:
+            raise OAuth2Error(INVALID_SCOPE, "Invalid scope", status_code=400) from exc
 
     # T.3: DPoP-bound clients must supply a fresh DPoP proof.
     # We re-load the client from storage to check the flag —
     # ``verify_client`` only returns a boolean.
     dpop_bound_client = await oauth2_service.client_storage.get_client(resolved_client_id)
     cc_dpop_cnf: Optional[JsonDict] = None
-    if dpop_bound_client is not None and getattr(dpop_bound_client, "dpop_bound", None) is True:
+    if bound_decision is not None:
+        try:
+            reject_bound_dpop(dpop_bound_client, req.dpop_proof)
+        except ResourceBindingError as exc:
+            raise OAuth2Error(exc.error, exc.description, status_code=400) from exc
+        cc_dpop_cnf = None
+    elif dpop_bound_client is not None and getattr(
+        dpop_bound_client, "dpop_bound", None
+    ) is True:
         cc_dpop_cnf = await require_dpop_proof_if_bound(dpop_bound_client, "POST", req.dpop_proof)
 
     # Create token for client (no specific user). The claim
@@ -115,15 +149,34 @@ async def handle_client_credentials(
         target=ClaimTarget.ACCESS_TOKEN,
     )
 
-    cc_token_response = ctx.jwt_service.create_token_response(
-        user_id=resolved_client_id,
-        email=f"{resolved_client_id}@client.internal",
-        scopes=validated_scopes,
-        include_refresh=False,
-        cnf=cc_dpop_cnf,
-        token_type="DPoP" if cc_dpop_cnf else "Bearer",
-        extra_claims=extra_claims,
-    )
+    if bound_decision is not None:
+        bound_lifetime = resolve_bound_access_token_lifetime(bound_decision.resource_server)
+        cc_token_response = ctx.jwt_service.create_token_response(
+            user_id=resolved_client_id,
+            email=f"{resolved_client_id}@client.internal",
+            scopes=validated_scopes,
+            include_refresh=False,
+            audience=bound_decision.resource_uri,
+            azp=resolved_client_id,
+            cnf=None,
+            token_type="Bearer",
+            extra_claims=extra_claims,
+            expires_in=bound_lifetime,
+            typ="at+jwt",
+            client_id=resolved_client_id,
+            include_email=False,
+        )
+    else:
+        cc_token_response = ctx.jwt_service.create_token_response(
+            user_id=resolved_client_id,
+            email=f"{resolved_client_id}@client.internal",
+            scopes=validated_scopes,
+            include_refresh=False,
+            cnf=cc_dpop_cnf,
+            token_type="DPoP" if cc_dpop_cnf else "Bearer",
+            extra_claims=extra_claims,
+            client_id=resolved_client_id,
+        )
 
     # Audit: client credentials token issued
     cc_token_data = await ctx.jwt_service.decode_token(cc_token_response.access_token)
@@ -140,6 +193,12 @@ async def handle_client_credentials(
         client_assertion=req.client_assertion,
         oauth_client=dpop_bound_client,
     )
+    audit_extra: dict = {}
+    if bound_decision is not None:
+        audit_extra = {
+            "resource_server_id": bound_decision.resource_server_id,
+            "resource_uri": bound_decision.resource_uri,
+        }
     await ctx.audit_service.log_event(
         event_type=AuditEventType.CLIENT_CREDENTIALS_TOKEN_ISSUED,
         user_id=resolved_client_id,
@@ -153,10 +212,15 @@ async def handle_client_credentials(
             scopes=validated_scopes,
             token_id=cc_token_id,
             token_type="access",
-            expires_in=settings.access_token_expire_minutes * 60,
+            expires_in=(
+                resolve_bound_access_token_lifetime(bound_decision.resource_server)
+                if bound_decision is not None
+                else settings.access_token_expire_minutes * 60
+            ),
             dpop_bound=bool(cc_dpop_cnf),
             dpop_jkt=cc_dpop_cnf.get("jkt") if cc_dpop_cnf else None,
             client_auth_method=cc_auth_method,
+            **audit_extra,
         ),
     )
 

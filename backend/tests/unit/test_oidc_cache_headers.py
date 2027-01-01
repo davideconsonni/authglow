@@ -134,7 +134,7 @@ class TestUserInfoCacheHeader:
                 jti="test-jti",
                 exp=9999999999,
                 iat=0,
-                aud="test-client",
+                aud="test-client-id",
             )
         )
 

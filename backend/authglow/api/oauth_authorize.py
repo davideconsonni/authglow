@@ -6,7 +6,7 @@ keeps ``auth.router`` the public aggregator used by the tests and by
 ``main.py``.
 """
 
-from typing import FrozenSet, List, Optional, Tuple, Union
+from typing import Annotated, FrozenSet, List, Optional, Tuple, Union
 
 from fastapi import Depends, Form, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
@@ -96,6 +96,8 @@ async def authorize_post(
     # OA-502: only ``query`` is ever emitted (``_build_oauth_redirect``);
     # ``form_post`` stays unadvertised (OA-202) and rejected here.
     response_mode: Optional[str] = Form(None),
+    # RFC 8707: repeated ``resource`` values; presence selects resource-bound mode.
+    resource: Annotated[Optional[List[str]], Form()] = None,
     settings: Settings = Depends(get_settings_dep),
     storage: UserStorage = Depends(get_user_storage),
     oauth2_service: OAuth2Service = Depends(get_oauth2_service),
@@ -136,6 +138,7 @@ async def authorize_post(
             email=email,
             client_ip=client_ip,
             user_agent=user_agent,
+            resource=resource,
         )
     except AuthorizeRedirectError as exc:
         redirect = _oauth_error_redirect(
@@ -232,7 +235,12 @@ async def authorize_post(
         "consent_required": True,
         "session_token": decision.consent_session_token,
         "redirect_uri": ctx.redirect_uri,
-        **build_consent_payload(ctx.client, ctx.scope),
+        **build_consent_payload(
+            ctx.client,
+            ctx.scope,
+            resource_server=ctx.resource_server,
+            client_id=ctx.client_id,
+        ),
     }
 
 

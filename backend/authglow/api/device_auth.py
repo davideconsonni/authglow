@@ -4,13 +4,14 @@ Exposes the client-facing device authorization endpoint and
 the user-facing verification endpoints for browser-based approval.
 """
 
-from typing import Optional
+from typing import Annotated, List, Optional
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from pydantic import BaseModel
 
 from authglow.api.oauth_errors import (
     INVALID_CLIENT,
+    INVALID_REQUEST,
     INVALID_SCOPE,
     UNAUTHORIZED_CLIENT,
     OAuth2Error,
@@ -23,6 +24,10 @@ from authglow.models.audit_metadata import DeviceCodeMetadata
 from authglow.models.user import User
 from authglow.services.audit import AuditService
 from authglow.services.device_auth import DeviceAuthorizationService
+from authglow.services.oauth.resource_binding import (
+    ResourceBindingError,
+    resolve_bound_authorization,
+)
 from authglow.services.oauth2 import OAuth2Service
 
 DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
@@ -65,6 +70,7 @@ async def device_authorize(
     # the secret also lets the server bind the authorization to a
     # verified client instead of an arbitrary ``client_id`` string.
     client_secret: Optional[str] = Form(None),
+    resource: Annotated[Optional[List[str]], Form()] = None,
 ) -> DeviceAuthorizationResponse:
     """Device Authorization endpoint (RFC 8628 §3.1).
 
@@ -112,17 +118,45 @@ async def device_authorize(
             status_code=400,
         )
 
+    requested_scopes = scope.split() if scope else []
+    bound_decision = None
     try:
-        processed_scopes = await oauth2_service.process_scopes(client_id, scope.split())
-    except ValueError as exc:
-        raise OAuth2Error(INVALID_SCOPE, str(exc), status_code=400) from exc
+        bound_decision = await resolve_bound_authorization(
+            settings,
+            resource,
+            client_id=client_id,
+            requested_scopes=requested_scopes,
+            flow="user",
+            allow_oidc_control=True,
+        )
+    except ResourceBindingError as exc:
+        raise OAuth2Error(exc.error, exc.description, status_code=400) from exc
+    if bound_decision is not None:
+        if getattr(client, "dpop_bound", None) is True:
+            raise OAuth2Error(
+                INVALID_REQUEST,
+                "DPoP is not supported for resource-bound flows",
+                status_code=400,
+            )
+        processed_scopes = list(bound_decision.allowed_scopes)
+    else:
+        try:
+            processed_scopes = await oauth2_service.process_scopes(client_id, scope.split())
+        except ValueError as exc:
+            raise OAuth2Error(INVALID_SCOPE, str(exc), status_code=400) from exc
 
     base_url = settings.frontend_base_url or str(request.base_url).rstrip("/")
     verification_uri = f"{base_url}/oauth2/device/verify"
 
     service = DeviceAuthorizationService()
+    bound_kwargs: dict = {}
+    if bound_decision is not None:
+        bound_kwargs = {
+            "resource_server_id": bound_decision.resource_server_id,
+            "resource_uri": bound_decision.resource_uri,
+        }
     auth = await service.create_device_authorization(
-        client_id, " ".join(processed_scopes), verification_uri
+        client_id, " ".join(processed_scopes), verification_uri, **bound_kwargs
     )
 
     # Audit: device code created

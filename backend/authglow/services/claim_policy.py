@@ -88,6 +88,8 @@ RESERVED_CLAIMS: frozenset[str] = frozenset(
         "azp",
         "cnf",
         "token_type",
+        "client_id",
+        "scope",
     }
 )
 

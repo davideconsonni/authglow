@@ -3,7 +3,7 @@ import { notify, useToastStore } from '../stores/toastStore'
 
 interface ApiOptions extends Omit<RequestInit, 'body'> {
   body?: unknown
-  formBody?: Record<string, string>
+  formBody?: Record<string, string | string[]>
 }
 
 class ApiError extends Error {
@@ -146,11 +146,20 @@ async function request<T>(endpoint: string, options: ApiOptions = {}): Promise<T
     ...(customHeaders as Record<string, string>),
   }
 
-  const requestBody = isForm
-    ? new URLSearchParams(formBody)
-    : body
-      ? JSON.stringify(body)
-      : undefined
+  let requestBody: URLSearchParams | string | undefined
+  if (isForm && formBody) {
+    const params = new URLSearchParams()
+    for (const [key, value] of Object.entries(formBody)) {
+      if (Array.isArray(value)) {
+        for (const item of value) params.append(key, item)
+      } else {
+        params.append(key, value)
+      }
+    }
+    requestBody = params
+  } else {
+    requestBody = body ? JSON.stringify(body) : undefined
+  }
 
   const isUnsafe = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(rest.method || '')
   const doFetch = async () => {
@@ -224,7 +233,7 @@ export const api = {
   post<T>(endpoint: string, body?: unknown, options?: ApiOptions) {
     return request<T>(endpoint, { ...options, method: 'POST', body })
   },
-  postForm<T>(endpoint: string, formBody: Record<string, string>, options?: ApiOptions) {
+  postForm<T>(endpoint: string, formBody: Record<string, string | string[]>, options?: ApiOptions) {
     return request<T>(endpoint, { ...options, method: 'POST', formBody })
   },
   put<T>(endpoint: string, body?: unknown, options?: ApiOptions) {
