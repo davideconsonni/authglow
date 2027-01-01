@@ -366,6 +366,122 @@ class TestResourceServerLifecycleApi:
         assert audit.log_event.await_args.kwargs["event_type"] == "resource_server_deleted"
 
 
+class TestResourceServerGrantsApi:
+    def test_grant_create_validate_revoke_tombstone_and_regrant_audit(self, test_settings):
+        client, audit, _service, _ = _build(test_settings)
+        rs_id = _create(client).json()["resource_server_id"]
+        grants_url = f"/api/resource-servers/{rs_id}/client-grants"
+
+        # Validation: unknown scope, empty scopes, no flow flag all rejected.
+        widen = client.post(
+            grants_url,
+            json={
+                "client_id": "c1",
+                "scopes": ["not-a-scope"],
+                "allow_user_delegation": True,
+            },
+        )
+        assert widen.status_code == 422, widen.text
+        empty = client.post(
+            grants_url,
+            json={
+                "client_id": "c1",
+                "scopes": [],
+                "allow_user_delegation": True,
+            },
+        )
+        assert empty.status_code == 422, empty.text
+        no_flow = client.post(
+            grants_url,
+            json={
+                "client_id": "c1",
+                "scopes": ["mcp:tools"],
+                "allow_user_delegation": False,
+                "allow_client_credentials": False,
+            },
+        )
+        assert no_flow.status_code == 422, no_flow.text
+
+        created = client.post(
+            grants_url,
+            json={
+                "client_id": "c1",
+                "scopes": ["mcp:tools"],
+                "allow_user_delegation": True,
+                "allow_client_credentials": True,
+            },
+        )
+        assert created.status_code == 201, created.text
+        body = created.json()
+        assert body["status"] == "active"
+        assert body["allow_client_credentials"] is True
+        assert audit.log_event.await_args.kwargs["event_type"] == (
+            "resource_server_client_grant_granted"
+        )
+
+        # Active update (PUT path-addressed) narrows scopes/flags.
+        updated = client.put(
+            f"{grants_url}/c1",
+            json={
+                "client_id": "c1",
+                "scopes": ["mcp:tools"],
+                "allow_user_delegation": True,
+                "allow_client_credentials": False,
+            },
+        )
+        assert updated.status_code == 200, updated.text
+        assert updated.json()["allow_client_credentials"] is False
+        assert audit.log_event.await_args.kwargs["event_type"] == (
+            "resource_server_client_grant_updated"
+        )
+
+        # DELETE is a soft revoke: tombstone stays listed with revocation
+        # metadata and the unique slot remains occupied.
+        revoked = client.delete(f"{grants_url}/c1?reason=compromised")
+        assert revoked.status_code == 200, revoked.text
+        assert revoked.json()["status"] == "revoked"
+        assert revoked.json()["revoked_at"] is not None
+        assert revoked.json()["revoked_by"] == "admin-1"
+        assert revoked.json()["revoked_reason"] == "compromised"
+        assert audit.log_event.await_args.kwargs["event_type"] == (
+            "resource_server_client_grant_revoked"
+        )
+        listed = client.get(grants_url).json()
+        assert len(listed) == 1 and listed[0]["status"] == "revoked"
+        duplicate = client.post(
+            grants_url,
+            json={
+                "client_id": "c1",
+                "scopes": ["mcp:tools"],
+                "allow_user_delegation": True,
+            },
+        )
+        # Explicit POST on the tombstone re-grants the same row.
+        assert duplicate.status_code == 201, duplicate.text
+        assert duplicate.json()["status"] == "active"
+        assert duplicate.json()["grant_id"] == body["grant_id"]
+        assert duplicate.json()["revoked_at"] is None
+        assert audit.log_event.await_args.kwargs["event_type"] == (
+            "resource_server_client_grant_regranted"
+        )
+
+    def test_grant_mutations_require_manage_permission(self, test_settings, permissions_holder):
+        client, _audit, _service, _ = _build(test_settings)
+        rs_id = _create(client, resource_uri="https://readonly.example.com/mcp").json()[
+            "resource_server_id"
+        ]
+        grants_url = f"/api/resource-servers/{rs_id}/client-grants"
+        permissions_holder["permissions"] = {"resource_servers.read"}
+        assert client.get(grants_url).status_code == 200
+        assert (
+            client.post(
+                grants_url,
+                json={"client_id": "c1", "scopes": ["mcp:tools"]},
+            ).status_code
+            == 403
+        )
+
+
 class TestResourceServerRbac:
     def test_read_permission_vs_manage_and_admin_read(self, test_settings, permissions_holder):
         client, _audit, _service, _ = _build(test_settings)

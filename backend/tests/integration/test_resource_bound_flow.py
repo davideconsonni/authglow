@@ -802,6 +802,378 @@ class TestBoundAuthorizationCodeFlow:
         assert ok.status_code == 200, ok.text
 
 
+    def test_bound_code_exchange_live_grant_tombstone_no_fallback_and_regrant(
+        self, bound_app, test_settings, storage
+    ):
+        server = _create_resource_server(test_settings, client_access_policy="any_client")
+        service = ResourceServerService(settings=test_settings)
+        oauth_client = _create_client(test_settings)
+        user = _make_user(test_settings, storage)
+        res, verifier, _s = _authorize(
+            bound_app,
+            test_settings,
+            oauth_client_id=oauth_client.client_id,
+            email=user.email,
+        )
+        code = _code_from_redirect(_approve(bound_app, res.json()["session_token"]))
+
+        # Active grant, then revoke -> tombstone must deny the code exchange
+        # with no any_client fallback, leaving the code unconsumed.
+        asyncio.run(
+            service.create_or_update_grant(
+                server.resource_server_id,
+                ResourceServerClientGrantCreate(
+                    client_id=oauth_client.client_id,
+                    scopes=["mcp:tools"],
+                    allow_user_delegation=True,
+                    allow_client_credentials=False,
+                ),
+                actor_id="admin-1",
+            )
+        )
+        asyncio.run(
+            service.revoke_grant(
+                server.resource_server_id, oauth_client.client_id, actor_id="admin-1"
+            )
+        )
+        revoked = _token(
+            bound_app,
+            client_id=oauth_client.client_id,
+            code=code,
+            verifier=verifier,
+            resource=RESOURCE_URI,
+        )
+        assert revoked.status_code == 400, revoked.text
+        assert revoked.json()["error"] == "invalid_target"
+
+        # Explicit re-grant restores access; the code was not consumed.
+        asyncio.run(
+            service.create_or_update_grant(
+                server.resource_server_id,
+                ResourceServerClientGrantCreate(
+                    client_id=oauth_client.client_id,
+                    scopes=["mcp:tools"],
+                    allow_user_delegation=True,
+                    allow_client_credentials=False,
+                ),
+                actor_id="admin-1",
+            )
+        )
+        ok = _token(
+            bound_app,
+            client_id=oauth_client.client_id,
+            code=code,
+            verifier=verifier,
+            resource=RESOURCE_URI,
+        )
+        assert ok.status_code == 200, ok.text
+        claims = pyjwt.decode(ok.json()["access_token"], options={"verify_signature": False})
+        assert claims["aud"] == RESOURCE_URI
+
+    def test_bound_code_exchange_live_consent_recovery(
+        self, bound_app, test_settings, storage
+    ):
+        server = _create_resource_server(test_settings)
+        oauth_client = _create_client(test_settings)
+        user = _make_user(test_settings, storage)
+        res, verifier, _s = _authorize(
+            bound_app,
+            test_settings,
+            oauth_client_id=oauth_client.client_id,
+            email=user.email,
+        )
+        code = _code_from_redirect(_approve(bound_app, res.json()["session_token"]))
+
+        consent_service = OAuth2ConsentService(settings=test_settings)
+        consents = asyncio.run(consent_service.list_user_consents(user.id))
+        bound_consent = next(
+            c for c in consents if c.resource_server_id == server.resource_server_id
+        )
+        asyncio.run(consent_service.revoke_consent(bound_consent.consent_id))
+        revoked = _token(
+            bound_app,
+            client_id=oauth_client.client_id,
+            code=code,
+            verifier=verifier,
+            resource=RESOURCE_URI,
+        )
+        assert revoked.status_code == 400, revoked.text
+        assert revoked.json()["error"] == "invalid_target"
+
+        asyncio.run(
+            consent_service.create_consent(
+                user_id=user.id,
+                client_id=oauth_client.client_id,
+                scopes=["mcp:tools", "openid", "offline_access"],
+                resource_server_id=server.resource_server_id,
+                resource_uri=RESOURCE_URI,
+            )
+        )
+        ok = _token(
+            bound_app,
+            client_id=oauth_client.client_id,
+            code=code,
+            verifier=verifier,
+            resource=RESOURCE_URI,
+        )
+        assert ok.status_code == 200, ok.text
+
+    def test_bound_refresh_live_policy_grant_and_server_state_matrix(
+        self, bound_app, test_settings, storage, oauth_client_storage
+    ):
+        server = _create_resource_server(test_settings, client_access_policy="any_client")
+        service = ResourceServerService(settings=test_settings)
+        oauth_client = _create_client(test_settings)
+        user = _make_user(test_settings, storage)
+        res, verifier, _s = _authorize(
+            bound_app,
+            test_settings,
+            oauth_client_id=oauth_client.client_id,
+            email=user.email,
+        )
+        code = _code_from_redirect(_approve(bound_app, res.json()["session_token"]))
+        tok = _token(
+            bound_app,
+            client_id=oauth_client.client_id,
+            code=code,
+            verifier=verifier,
+            resource=RESOURCE_URI,
+        )
+        assert tok.status_code == 200, tok.text
+        refresh_token = tok.json()["refresh_token"]
+
+        def refresh(token_value: str):
+            return bound_app.post(
+                "/oauth2/token",
+                data={
+                    "grant_type": "refresh_token",
+                    "client_id": oauth_client.client_id,
+                    "refresh_token": token_value,
+                    "resource": RESOURCE_URI,
+                },
+            )
+
+        # Active grant then revoke tombstone: invalid_grant, no rotation.
+        asyncio.run(
+            service.create_or_update_grant(
+                server.resource_server_id,
+                ResourceServerClientGrantCreate(
+                    client_id=oauth_client.client_id,
+                    scopes=["mcp:tools"],
+                    allow_user_delegation=True,
+                    allow_client_credentials=False,
+                ),
+                actor_id="admin-1",
+            )
+        )
+        asyncio.run(
+            service.revoke_grant(
+                server.resource_server_id, oauth_client.client_id, actor_id="admin-1"
+            )
+        )
+        revoked = refresh(refresh_token)
+        assert revoked.status_code == 400, revoked.text
+        assert revoked.json()["error"] == "invalid_grant"
+
+        # Explicit re-grant -> same refresh token still works (unconsumed).
+        asyncio.run(
+            service.create_or_update_grant(
+                server.resource_server_id,
+                ResourceServerClientGrantCreate(
+                    client_id=oauth_client.client_id,
+                    scopes=["mcp:tools"],
+                    allow_user_delegation=True,
+                    allow_client_credentials=False,
+                ),
+                actor_id="admin-1",
+            )
+        )
+        ok = refresh(refresh_token)
+        assert ok.status_code == 200, ok.text
+        refresh_token = ok.json()["refresh_token"]
+
+        # Narrowed grant scopes -> invalid_grant; restore -> rotates.
+        asyncio.run(
+            service.create_or_update_grant(
+                server.resource_server_id,
+                ResourceServerClientGrantCreate(
+                    client_id=oauth_client.client_id,
+                    scopes=["files:read"],
+                    allow_user_delegation=True,
+                    allow_client_credentials=False,
+                ),
+                actor_id="admin-1",
+            )
+        )
+        narrowed = refresh(refresh_token)
+        assert narrowed.status_code == 400, narrowed.text
+        assert narrowed.json()["error"] == "invalid_grant"
+        asyncio.run(
+            service.create_or_update_grant(
+                server.resource_server_id,
+                ResourceServerClientGrantCreate(
+                    client_id=oauth_client.client_id,
+                    scopes=["mcp:tools"],
+                    allow_user_delegation=True,
+                    allow_client_credentials=False,
+                ),
+                actor_id="admin-1",
+            )
+        )
+        ok = refresh(refresh_token)
+        assert ok.status_code == 200, ok.text
+        refresh_token = ok.json()["refresh_token"]
+
+        # client_access_policy=disabled -> invalid_grant for user-delegated
+        # refresh; restore -> works.
+        asyncio.run(
+            service.update_server(
+                server.resource_server_id,
+                {"client_access_policy": "disabled"},
+                actor_id="admin-1",
+            )
+        )
+        disabled = refresh(refresh_token)
+        assert disabled.status_code == 400, disabled.text
+        assert disabled.json()["error"] == "invalid_grant"
+        asyncio.run(
+            service.update_server(
+                server.resource_server_id,
+                {"client_access_policy": "any_client"},
+                actor_id="admin-1",
+            )
+        )
+        ok = refresh(refresh_token)
+        assert ok.status_code == 200, ok.text
+        refresh_token = ok.json()["refresh_token"]
+
+        # is_active=false -> invalid_grant; enable -> works.
+        asyncio.run(service.disable_server(server.resource_server_id, actor_id="admin-1"))
+        inactive = refresh(refresh_token)
+        assert inactive.status_code == 400, inactive.text
+        assert inactive.json()["error"] == "invalid_grant"
+        asyncio.run(service.enable_server(server.resource_server_id, actor_id="admin-1"))
+        ok = refresh(refresh_token)
+        assert ok.status_code == 200, ok.text
+        refresh_token = ok.json()["refresh_token"]
+
+        # Disabled OAuth client on a bound refresh -> invalid_grant (live
+        # policy), not a generic invalid_client.
+        disabled_client = asyncio.run(
+            oauth_client_storage.get_client(oauth_client.client_id)
+        )
+        assert disabled_client is not None
+        disabled_client.is_active = False
+        asyncio.run(oauth_client_storage.update_client(disabled_client))
+        client_disabled = refresh(refresh_token)
+        assert client_disabled.status_code == 400, client_disabled.text
+        assert client_disabled.json()["error"] == "invalid_grant"
+
+    def test_bound_client_credentials_dpop_disabled_and_legacy_claims(
+        self, bound_app, test_settings, storage
+    ):
+        from authglow.services.jwt import INTERNAL_AUDIENCE
+
+        server = _create_resource_server(test_settings, client_access_policy="disabled")
+        service = ResourceServerService(settings=test_settings)
+        conf_client = _create_client(
+            test_settings,
+            client_id="m2m-bound-client",
+            is_confidential=True,
+            token_endpoint_auth_method="client_secret_post",
+            allowed_scopes=["read"],
+        )
+        asyncio.run(
+            service.create_or_update_grant(
+                server.resource_server_id,
+                ResourceServerClientGrantCreate(
+                    client_id=conf_client.client_id,
+                    scopes=["mcp:tools"],
+                    allow_user_delegation=False,
+                    allow_client_credentials=True,
+                ),
+                actor_id="admin-1",
+            )
+        )
+
+        def cc(client_id: str, *, resource=None, extra_headers=None, scope="mcp:tools"):
+            data = {
+                "grant_type": "client_credentials",
+                "client_id": client_id,
+                "client_secret": "secret-placeholder",
+                "scope": scope,
+            }
+            if resource is not None:
+                data["resource"] = resource
+            return bound_app.post("/oauth2/token", data=data, headers=extra_headers or {})
+
+        # Valid M2M grant works even under client_access_policy=disabled.
+        valid = cc(conf_client.client_id, resource=RESOURCE_URI)
+        assert valid.status_code == 200, valid.text
+        # DPoP proof header is rejected for bound client_credentials.
+        dpop_header = cc(
+            conf_client.client_id,
+            resource=RESOURCE_URI,
+            extra_headers={"DPoP": "fake-proof"},
+        )
+        assert dpop_header.status_code == 400, dpop_header.text
+        assert dpop_header.json()["error"] == "invalid_request"
+
+        # A dpop_bound client requesting resource is invalid_request too.
+        dpop_client = _create_client(
+            test_settings,
+            client_id="m2m-dpop-client",
+            is_confidential=True,
+            token_endpoint_auth_method="client_secret_post",
+            dpop_bound=True,
+            allowed_scopes=["read"],
+        )
+        asyncio.run(
+            service.create_or_update_grant(
+                server.resource_server_id,
+                ResourceServerClientGrantCreate(
+                    client_id=dpop_client.client_id,
+                    scopes=["mcp:tools"],
+                    allow_user_delegation=False,
+                    allow_client_credentials=True,
+                ),
+                actor_id="admin-1",
+            )
+        )
+        dpop_bound = cc(dpop_client.client_id, resource=RESOURCE_URI)
+        assert dpop_bound.status_code == 400, dpop_bound.text
+        assert dpop_bound.json()["error"] == "invalid_request"
+
+        # is_active=false blocks M2M even with policy=disabled.
+        asyncio.run(service.disable_server(server.resource_server_id, actor_id="admin-1"))
+        inactive = cc(conf_client.client_id, resource=RESOURCE_URI)
+        assert inactive.status_code == 400, inactive.text
+        assert inactive.json()["error"] == "invalid_target"
+        asyncio.run(service.enable_server(server.resource_server_id, actor_id="admin-1"))
+
+        # Legacy client_credentials without resource keeps external behavior:
+        # aud=authglow-internal, client_id claim set, typ=JWT, no refresh.
+        legacy = cc(conf_client.client_id, scope="read")
+        assert legacy.status_code == 200, legacy.text
+        legacy_body = legacy.json()
+        assert legacy_body["token_type"] == "Bearer"
+        assert legacy_body.get("refresh_token") is None
+        assert pyjwt.get_unverified_header(legacy_body["access_token"])["typ"] == "JWT"
+        legacy_claims = pyjwt.decode(
+            legacy_body["access_token"], options={"verify_signature": False}
+        )
+        assert legacy_claims["aud"] == INTERNAL_AUDIENCE
+        assert legacy_claims["client_id"] == conf_client.client_id
+
+        # Non-bound legacy client_credentials ignores a DPoP header as before.
+        legacy_with_header = cc(
+            conf_client.client_id,
+            scope="read",
+            extra_headers={"DPoP": "fake-proof"},
+        )
+        assert legacy_with_header.status_code == 200, legacy_with_header.text
+
+
 def _par_submit(
     client,
     *,

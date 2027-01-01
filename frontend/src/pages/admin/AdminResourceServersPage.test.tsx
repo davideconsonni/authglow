@@ -17,7 +17,9 @@ const mockApi = vi.hoisted(() => ({
 
 const mockQueryData = vi.hoisted(() => ({
   servers: [] as Array<Record<string, unknown>>,
+  grants: [] as Array<Record<string, unknown>>,
   refetch: vi.fn(),
+  grantsRefetch: vi.fn(),
   isLoading: false,
 }))
 
@@ -30,6 +32,13 @@ vi.mock('../../hooks/useApi', () => ({
         data: mockQueryData.servers,
         refetch: mockQueryData.refetch,
         isLoading: mockQueryData.isLoading,
+      }
+    }
+    if (key[0] === 'resource-server-grants') {
+      return {
+        data: mockQueryData.grants,
+        refetch: mockQueryData.grantsRefetch,
+        isLoading: false,
       }
     }
     return { data: undefined, refetch: vi.fn(), isLoading: false }
@@ -62,12 +71,29 @@ function makeServer(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   vi.clearAllMocks()
   mockQueryData.servers = []
+  mockQueryData.grants = []
   mockQueryData.isLoading = false
   mockQueryData.refetch = vi.fn()
+  mockQueryData.grantsRefetch = vi.fn()
   mockApi.post.mockResolvedValue({})
   mockApi.put.mockResolvedValue({})
   mockApi.delete.mockResolvedValue({})
 })
+
+function makeGrant(overrides: Record<string, unknown> = {}) {
+  return {
+    grant_id: 'grant-1',
+    resource_server_id: 'rs-1',
+    client_id: 'mcp-client',
+    scopes: ['mcp:tools'],
+    allow_user_delegation: true,
+    allow_client_credentials: true,
+    status: 'active',
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+    ...overrides,
+  }
+}
 
 describe('AdminResourceServersPage — list', () => {
   it('renders Resource Servers with URI, kind badge, scopes and policy', () => {
@@ -104,6 +130,95 @@ describe('AdminResourceServersPage — list', () => {
     fireEvent.click(screen.getByTestId('confirm-dialog-confirm'))
     await waitFor(() => expect(notify.error).toHaveBeenCalled())
     expect(screen.getByTestId('resource-server-error').textContent).toContain('disable')
+  })
+})
+
+describe('AdminResourceServersPage — client grants', () => {
+  it('lists grants including revoked tombstones with scopes and flags', () => {
+    mockQueryData.servers = [makeServer()]
+    mockQueryData.grants = [
+      makeGrant(),
+      makeGrant({
+        grant_id: 'grant-2',
+        client_id: 'revoked-client',
+        status: 'revoked',
+        allow_client_credentials: false,
+        revoked_reason: 'compromised',
+      }),
+    ]
+    render(<Wrapper><AdminResourceServersPage /></Wrapper>)
+    fireEvent.click(screen.getByTestId('grants-resource-server-rs-1'))
+
+    expect(screen.getByTestId('resource-server-grants-panel')).toBeInTheDocument()
+    const rows = screen.getAllByTestId('client-grant-row')
+    expect(rows).toHaveLength(2)
+    expect(screen.getByText('mcp-client')).toBeInTheDocument()
+    expect(screen.getByText('revoked-client')).toBeInTheDocument()
+    expect(screen.getByTestId('grant-status-mcp-client')).toHaveTextContent('active')
+    expect(screen.getByTestId('grant-status-revoked-client')).toHaveTextContent('revoked')
+    expect(screen.getByText('compromised')).toBeInTheDocument()
+    expect(screen.getAllByText('User delegation').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Client credentials').length).toBe(1)
+  })
+
+  it('adds a grant with selected scopes and flow flags', async () => {
+    mockQueryData.servers = [makeServer()]
+    render(<Wrapper><AdminResourceServersPage /></Wrapper>)
+    fireEvent.click(screen.getByTestId('grants-resource-server-rs-1'))
+    fireEvent.click(screen.getByTestId('add-client-grant-btn'))
+    fireEvent.change(screen.getByTestId('grant-client-id-input'), {
+      target: { value: 'new-client' },
+    })
+    fireEvent.click(screen.getByTestId('grant-scope-mcp:tools'))
+    fireEvent.click(screen.getByTestId('grant-allow-client-credentials'))
+    fireEvent.click(screen.getByTestId('save-grant'))
+
+    await waitFor(() => expect(mockApi.post).toHaveBeenCalled())
+    expect(mockApi.post).toHaveBeenCalledWith('/api/resource-servers/rs-1/client-grants', {
+      client_id: 'new-client',
+      scopes: ['mcp:tools'],
+      allow_user_delegation: true,
+      allow_client_credentials: true,
+    })
+    await waitFor(() => expect(mockQueryData.grantsRefetch).toHaveBeenCalled())
+  })
+
+  it('re-grants a revoked tombstone through PUT with fresh scopes/flags', async () => {
+    mockQueryData.servers = [makeServer()]
+    mockQueryData.grants = [
+      makeGrant({ client_id: 'tomb-client', status: 'revoked', allow_client_credentials: false }),
+    ]
+    render(<Wrapper><AdminResourceServersPage /></Wrapper>)
+    fireEvent.click(screen.getByTestId('grants-resource-server-rs-1'))
+    fireEvent.click(screen.getByTestId('edit-grant-tomb-client'))
+    expect((screen.getByTestId('grant-client-id-input') as HTMLInputElement).disabled).toBe(true)
+    fireEvent.click(screen.getByTestId('grant-allow-client-credentials'))
+    fireEvent.click(screen.getByTestId('save-grant'))
+
+    await waitFor(() => expect(mockApi.put).toHaveBeenCalled())
+    expect(mockApi.put).toHaveBeenCalledWith(
+      '/api/resource-servers/rs-1/client-grants/tomb-client',
+      {
+        client_id: 'tomb-client',
+        scopes: ['mcp:tools'],
+        allow_user_delegation: true,
+        allow_client_credentials: true,
+      },
+    )
+  })
+
+  it('soft-revokes an active grant through DELETE', async () => {
+    mockQueryData.servers = [makeServer()]
+    mockQueryData.grants = [makeGrant()]
+    render(<Wrapper><AdminResourceServersPage /></Wrapper>)
+    fireEvent.click(screen.getByTestId('grants-resource-server-rs-1'))
+    fireEvent.click(screen.getByTestId('revoke-grant-mcp-client'))
+
+    await waitFor(() => expect(mockApi.delete).toHaveBeenCalled())
+    expect(mockApi.delete).toHaveBeenCalledWith(
+      '/api/resource-servers/rs-1/client-grants/mcp-client',
+    )
+    await waitFor(() => expect(mockQueryData.grantsRefetch).toHaveBeenCalled())
   })
 })
 

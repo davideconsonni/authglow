@@ -46,6 +46,27 @@ def _token(jwt: JWTService, kind: str, user: User, first_party: str) -> str:
         )
     if kind == "mfa_session":
         return jwt.create_mfa_session_token(user.id, user.email)
+    if kind == "legacy_client_credentials":
+        # Legacy client_credentials: aud=authglow-internal + client_id claim
+        # (spec §3.5/§3.6 — distinguishable from internal session tokens).
+        return jwt.create_access_token(
+            user.id,
+            user.email,
+            ["openid"],
+            audience=INTERNAL_AUDIENCE,
+            client_id=THIRD_PARTY,
+        )
+    if kind == "bound_client_credentials":
+        return jwt.create_access_token(
+            user.id,
+            user.email,
+            ["mcp:tools"],
+            audience="https://mcp.example.com/mcp",
+            azp=THIRD_PARTY,
+            typ="at+jwt",
+            client_id=THIRD_PARTY,
+            include_email=False,
+        )
     audience = {
         "internal": INTERNAL_AUDIENCE,
         "first_party": first_party,
@@ -61,6 +82,10 @@ CASES = [
     ("third_party_id_token", False),
     ("first_party_id_token", False),
     ("mfa_session", False),
+    # All client_credentials tokens — legacy and resource-bound — are
+    # rejected by AuthGlow's own internal API gate.
+    ("legacy_client_credentials", False),
+    ("bound_client_credentials", False),
 ]
 
 

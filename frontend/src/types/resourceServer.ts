@@ -44,6 +44,13 @@ export interface ResourceServerCreatePayload {
   access_token_lifetime?: number | null
 }
 
+export interface ResourceServerClientGrantCreatePayload {
+  client_id: string
+  scopes: string[]
+  allow_user_delegation: boolean
+  allow_client_credentials: boolean
+}
+
 export interface ResourceServerClientGrant {
   grant_id: string
   resource_server_id: string

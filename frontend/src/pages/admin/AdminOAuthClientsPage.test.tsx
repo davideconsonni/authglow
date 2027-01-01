@@ -338,6 +338,77 @@ describe('AdminOAuthClientsPage — Rotate Secret', () => {
 })
 
 
+describe('AdminOAuthClientsPage — read-only resource grants', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockQueryData.clients = [
+      {
+        client_id: 'c-grants',
+        client_name: 'Grants Client',
+        is_confidential: true,
+        redirect_uris: ['https://example.com/cb'],
+        grant_types: ['authorization_code', 'client_credentials'],
+        allowed_scopes: ['read'],
+        is_active: true,
+        token_endpoint_auth_method: 'client_secret_basic',
+        has_client_secret_jwt_key: false,
+        dpop_bound: false,
+      },
+    ]
+  })
+
+  it('shows read-only grants in the client detail with a link to Resource Servers', async () => {
+    mockApi.get.mockImplementation((url: string) => {
+      if (url === '/api/resource-servers') {
+        return Promise.resolve([
+          {
+            resource_server_id: 'rs-1',
+            name: 'MCP Example',
+            resource_uri: 'https://mcp.example.com/mcp',
+            kind: 'mcp_server',
+            client_access_policy: 'any_client',
+            allowed_scopes: [{ name: 'mcp:tools', description: 'Call tools' }],
+            is_active: true,
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+          },
+        ])
+      }
+      if (url.includes('/client-grants')) {
+        return Promise.resolve([
+          {
+            grant_id: 'g-1',
+            resource_server_id: 'rs-1',
+            client_id: 'c-grants',
+            scopes: ['mcp:tools'],
+            allow_user_delegation: false,
+            allow_client_credentials: true,
+            status: 'revoked',
+            revoked_reason: 'compromised',
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+          },
+        ])
+      }
+      return Promise.resolve({ items: [] })
+    })
+
+    render(<Wrapper><AdminOAuthClientsPage /></Wrapper>)
+    fireEvent.click(screen.getByTitle('Edit client'))
+
+    expect(screen.getByTestId('client-resource-grants')).toBeInTheDocument()
+    const row = await screen.findByTestId('client-resource-grant-row')
+    expect(row.textContent).toContain('MCP Example')
+    expect(row.textContent).toContain('mcp:tools')
+    expect(row.textContent).toContain('revoked')
+    expect(screen.queryByTestId('revoke-grant-c-grants')).not.toBeInTheDocument()
+    const link = screen.getByTestId('client-grants-manage-link') as HTMLAnchorElement
+    expect(link.getAttribute('href')).toBe('/admin/resource-servers')
+    mockApi.get.mockReset()
+    mockApi.get.mockResolvedValue({ items: [] })
+  })
+})
+
 describe('AdminOAuthClientsPage — Edit quick-start snippets', () => {
   beforeEach(() => {
     vi.clearAllMocks()

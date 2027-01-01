@@ -29,6 +29,7 @@ from authglow.services.oauth.client_auth import (
 from authglow.services.oauth.resource_binding import (
     BoundResourceDecision,
     ResourceBindingError,
+    bound_consent_valid,
     canonicalize_resource_values,
     evaluate_bound_transaction,
     is_bound_value,
@@ -202,6 +203,19 @@ async def handle_device_code(
                 )
             except ResourceBindingError as exc:
                 raise OAuth2Error(exc.error, exc.description, status_code=400) from exc
+            resource_scopes, _control = split_bound_scopes(bound_decision.allowed_scopes)
+            if not await bound_consent_valid(
+                ctx.settings,
+                user_id=auth.user_id,
+                client_id=resolved_device_client_id,
+                resource_server_id=bound_decision.resource_server_id,
+                required_scopes=resource_scopes,
+            ):
+                raise OAuth2Error(
+                    INVALID_TARGET,
+                    "Consent is no longer valid for this resource",
+                    status_code=400,
+                )
             scopes_list = list(bound_decision.allowed_scopes)
 
         bound = bound_decision is not None

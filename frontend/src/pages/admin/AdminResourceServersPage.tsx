@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Plus, Trash2, Edit, Server, ShieldCheck, ChevronDown, ChevronRight } from 'lucide-react'
+import { Plus, Trash2, Edit, Server, ShieldCheck, ChevronDown, ChevronRight, Users } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useApiQuery } from '../../hooks/useApi'
 import { queryKeys } from '../../lib/queryKeys'
@@ -17,6 +17,8 @@ import { canonicalizeResourceUri } from '../../lib/resourceUri'
 import type {
   ClientAccessPolicy,
   ResourceServer,
+  ResourceServerClientGrant,
+  ResourceServerClientGrantCreatePayload,
   ResourceServerCreatePayload,
   ResourceServerKind,
   ResourceServerScope,
@@ -75,6 +77,7 @@ export function AdminResourceServersPage() {
 
   const [formState, setFormState] = useState<FormState | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<ResourceServer | null>(null)
+  const [grantsServer, setGrantsServer] = useState<ResourceServer | null>(null)
   const [pageError, setPageError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
 
@@ -155,6 +158,15 @@ export function AdminResourceServersPage() {
             setFormState(null)
             await refetch()
           }}
+        />
+      )}
+
+      {grantsServer && (
+        <ResourceServerGrantsPanel
+          key={grantsServer.resource_server_id}
+          server={grantsServer}
+          canManage={canManage}
+          onClose={() => setGrantsServer(null)}
         />
       )}
 
@@ -265,28 +277,39 @@ export function AdminResourceServersPage() {
                     )}
                   </td>
                   <td className="px-4 py-2.5">
-                    {canManage && (
                     <div className="flex gap-2">
                       <IconButton
                         variant="ghost"
-                        onClick={() => openEdit(server)}
-                        title="Edit Resource Server"
-                        aria-label="Edit Resource Server"
-                        data-testid={`edit-resource-server-${server.resource_server_id}`}
+                        onClick={() => setGrantsServer(server)}
+                        title="Client grants"
+                        aria-label="Client grants"
+                        data-testid={`grants-resource-server-${server.resource_server_id}`}
                       >
-                        <Edit size={14} />
+                        <Users size={14} />
                       </IconButton>
-                      <IconButton
-                        variant="danger"
-                        onClick={() => setDeleteTarget(server)}
-                        title="Delete Resource Server"
-                        aria-label="Delete Resource Server"
-                        data-testid={`delete-resource-server-${server.resource_server_id}`}
-                      >
-                        <Trash2 size={14} />
-                      </IconButton>
+                      {canManage && (
+                        <>
+                          <IconButton
+                            variant="ghost"
+                            onClick={() => openEdit(server)}
+                            title="Edit Resource Server"
+                            aria-label="Edit Resource Server"
+                            data-testid={`edit-resource-server-${server.resource_server_id}`}
+                          >
+                            <Edit size={14} />
+                          </IconButton>
+                          <IconButton
+                            variant="danger"
+                            onClick={() => setDeleteTarget(server)}
+                            title="Delete Resource Server"
+                            aria-label="Delete Resource Server"
+                            data-testid={`delete-resource-server-${server.resource_server_id}`}
+                          >
+                            <Trash2 size={14} />
+                          </IconButton>
+                        </>
+                      )}
                     </div>
-                    )}
                   </td>
                 </tr>
               ))}
@@ -307,6 +330,355 @@ export function AdminResourceServersPage() {
     </div>
   )
 }
+
+interface ResourceServerGrantsPanelProps {
+  server: ResourceServer
+  canManage: boolean
+  onClose: () => void
+}
+
+interface GrantFormState {
+  mode: 'create' | 'edit'
+  grant?: ResourceServerClientGrant
+}
+
+export function ResourceServerGrantsPanel({
+  server,
+  canManage,
+  onClose,
+}: ResourceServerGrantsPanelProps) {
+  const { data, refetch, isLoading } = useApiQuery<ResourceServerClientGrant[]>(
+    queryKeys.resourceServers.grants(server.resource_server_id),
+    `/api/resource-servers/${encodeURIComponent(server.resource_server_id)}/client-grants`,
+  )
+  const grants = Array.isArray(data) ? data : []
+  const [formState, setFormState] = useState<GrantFormState | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busyClientId, setBusyClientId] = useState<string | null>(null)
+
+  const handleRevoke = async (grant: ResourceServerClientGrant) => {
+    setError(null)
+    setBusyClientId(grant.client_id)
+    try {
+      await api.delete(
+        `/api/resource-servers/${encodeURIComponent(server.resource_server_id)}/client-grants/${encodeURIComponent(grant.client_id)}`,
+      )
+      notify.success('Client grant revoked (tombstone preserved).')
+      await refetch()
+    } catch (caught: unknown) {
+      const message = caught instanceof Error ? caught.message : 'Failed to revoke grant'
+      setError(message)
+      notify.error(message)
+    } finally {
+      setBusyClientId(null)
+    }
+  }
+
+  return (
+    <section
+      className="rounded-2xl border border-surface-2 bg-surface-1 p-6 space-y-4"
+      data-testid="resource-server-grants-panel"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-text-primary">Client grants</h2>
+          <p className="mt-1 text-xs text-text-muted">
+            Explicit grants for <span className="font-medium text-text-secondary">{server.name}</span>{' '}
+            (<code className="font-mono">{server.resource_uri}</code>). Revoked grants remain as
+            tombstones and never fall back to <code>any_client</code>.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          {canManage && (
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Plus size={14} />}
+              onClick={() => setFormState({ mode: 'create' })}
+              data-testid="add-client-grant-btn"
+            >
+              Add client grant
+            </Button>
+          )}
+          <Button variant="ghost" size="sm" onClick={onClose} data-testid="close-grants-panel">
+            Close
+          </Button>
+        </div>
+      </div>
+
+      {error && (
+        <Banner variant="error" data-testid="client-grants-error">
+          {error}
+        </Banner>
+      )}
+
+      {formState && (
+        <GrantForm
+          key={formState.grant?.client_id ?? 'new-grant'}
+          server={server}
+          grant={formState.mode === 'edit' ? formState.grant : undefined}
+          onClose={() => setFormState(null)}
+          onSaved={async () => {
+            setFormState(null)
+            await refetch()
+          }}
+        />
+      )}
+
+      {isLoading ? (
+        <Loader size="md" className="py-6" />
+      ) : grants.length === 0 ? (
+        <p className="text-sm text-text-muted" data-testid="no-client-grants">
+          No client grants yet. With the current policy, user-delegated flows may still be allowed
+          for <code>any_client</code>, but machine-to-machine always needs an explicit grant.
+        </p>
+      ) : (
+        <div className="overflow-x-auto rounded-xl border border-surface-2">
+          <table className="w-full">
+            <thead className="border-b border-surface-2">
+              <tr>
+                <th className="px-3 py-2 text-left text-xs font-medium text-text-muted uppercase">Client</th>
+                <th className="px-3 py-2 text-left text-xs font-medium text-text-muted uppercase">Scopes</th>
+                <th className="px-3 py-2 text-left text-xs font-medium text-text-muted uppercase">Flows</th>
+                <th className="px-3 py-2 text-left text-xs font-medium text-text-muted uppercase">Status</th>
+                <th className="px-3 py-2" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-surface-2">
+              {grants.map((grant) => (
+                <tr key={grant.grant_id} data-testid="client-grant-row">
+                  <td className="px-3 py-2 text-sm font-medium text-text-primary">
+                    <code className="text-xs font-mono">{grant.client_id}</code>
+                  </td>
+                  <td className="px-3 py-2">
+                    <div className="flex flex-wrap gap-1">
+                      {grant.scopes.map((scope) => (
+                        <span key={scope} className="rounded-lg bg-surface-2 px-2 py-0.5 text-xs text-text-secondary">
+                          {scope}
+                        </span>
+                      ))}
+                    </div>
+                  </td>
+                  <td className="px-3 py-2 text-xs text-text-secondary">
+                    <div className="flex flex-wrap gap-1">
+                      {grant.allow_user_delegation && (
+                        <span className="rounded-lg bg-brand-wash px-2 py-0.5 text-brand-accent">User delegation</span>
+                      )}
+                      {grant.allow_client_credentials && (
+                        <span className="rounded-lg bg-semantic-info/10 px-2 py-0.5 text-semantic-info">Client credentials</span>
+                      )}
+                    </div>
+                  </td>
+                  <td className="px-3 py-2">
+                    <span
+                      className={`inline-flex rounded-lg px-2 py-0.5 text-xs font-medium ${
+                        grant.status === 'active'
+                          ? 'bg-semantic-success/10 text-semantic-success'
+                          : 'bg-semantic-error/10 text-semantic-error'
+                      }`}
+                      data-testid={`grant-status-${grant.client_id}`}
+                    >
+                      {grant.status}
+                    </span>
+                    {grant.status === 'revoked' && grant.revoked_reason && (
+                      <p className="mt-1 text-xs text-text-muted">{grant.revoked_reason}</p>
+                    )}
+                  </td>
+                  <td className="px-3 py-2">
+                    {canManage && (
+                      <div className="flex gap-2">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setFormState({ mode: 'edit', grant })}
+                          data-testid={`edit-grant-${grant.client_id}`}
+                        >
+                          {grant.status === 'revoked' ? 'Re-grant' : 'Edit'}
+                        </Button>
+                        {grant.status === 'active' && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={busyClientId === grant.client_id}
+                            onClick={() => handleRevoke(grant)}
+                            data-testid={`revoke-grant-${grant.client_id}`}
+                            className="text-semantic-error hover:bg-semantic-error/10"
+                          >
+                            Revoke
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  )
+}
+
+interface GrantFormProps {
+  server: ResourceServer
+  grant?: ResourceServerClientGrant
+  onClose: () => void
+  onSaved: () => Promise<void> | void
+}
+
+export function GrantForm({ server, grant, onClose, onSaved }: GrantFormProps) {
+  const [clientId, setClientId] = useState(grant?.client_id ?? '')
+  const [scopes, setScopes] = useState<string[]>(grant?.scopes ?? [])
+  const [allowUserDelegation, setAllowUserDelegation] = useState(
+    grant?.allow_user_delegation ?? true,
+  )
+  const [allowClientCredentials, setAllowClientCredentials] = useState(
+    grant?.allow_client_credentials ?? false,
+  )
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  const toggleScope = (name: string) => {
+    setScopes((current) =>
+      current.includes(name) ? current.filter((scope) => scope !== name) : [...current, name],
+    )
+  }
+
+  const handleSubmit = async () => {
+    setError(null)
+    const trimmedClientId = clientId.trim()
+    if (!trimmedClientId) {
+      setError('Client ID is required.')
+      return
+    }
+    if (scopes.length === 0) {
+      setError('Select at least one scope.')
+      return
+    }
+    if (!allowUserDelegation && !allowClientCredentials) {
+      setError('Enable at least one flow (user delegation or client credentials).')
+      return
+    }
+    const payload: ResourceServerClientGrantCreatePayload = {
+      client_id: trimmedClientId,
+      scopes,
+      allow_user_delegation: allowUserDelegation,
+      allow_client_credentials: allowClientCredentials,
+    }
+    setSaving(true)
+    try {
+      if (grant) {
+        await api.put(
+          `/api/resource-servers/${encodeURIComponent(server.resource_server_id)}/client-grants/${encodeURIComponent(trimmedClientId)}`,
+          payload,
+        )
+        notify.success(grant.status === 'revoked' ? 'Client grant re-granted.' : 'Client grant updated.')
+      } else {
+        await api.post(
+          `/api/resource-servers/${encodeURIComponent(server.resource_server_id)}/client-grants`,
+          payload,
+        )
+        notify.success('Client grant created.')
+      }
+      await onSaved()
+    } catch (caught: unknown) {
+      const message = caught instanceof Error ? caught.message : 'Failed to save grant'
+      setError(message)
+      notify.error(message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="rounded-xl border border-surface-2 p-4 space-y-4" data-testid="grant-form">
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-semibold text-text-primary">
+          {grant ? (grant.status === 'revoked' ? 'Re-grant client' : 'Edit client grant') : 'Add client grant'}
+        </h3>
+        <Button variant="ghost" size="sm" onClick={onClose} data-testid="cancel-grant">
+          Cancel
+        </Button>
+      </div>
+
+      {error && (
+        <Banner variant="error" data-testid="grant-form-error">
+          {error}
+        </Banner>
+      )}
+
+      <div>
+        <label htmlFor="grant-client-id" className="mb-1 block text-xs font-medium text-text-muted">
+          Client ID
+        </label>
+        <Input
+          id="grant-client-id"
+          value={clientId}
+          readOnly={!!grant}
+          disabled={!!grant}
+          onChange={(event) => setClientId(event.target.value)}
+          placeholder="oauth-client-id"
+          data-testid="grant-client-id-input"
+        />
+      </div>
+
+      <fieldset>
+        <legend className="mb-1 block text-xs font-medium text-text-muted">Scopes</legend>
+        <div className="flex flex-wrap gap-2">
+          {(server.allowed_scopes ?? []).map((scope) => (
+            <label
+              key={scope.name}
+              className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-surface-2 px-3 text-sm text-text-secondary"
+            >
+              <input
+                type="checkbox"
+                checked={scopes.includes(scope.name)}
+                onChange={() => toggleScope(scope.name)}
+                data-testid={`grant-scope-${scope.name}`}
+              />
+              <span className="font-mono text-xs">{scope.name}</span>
+            </label>
+          ))}
+          {(server.allowed_scopes ?? []).length === 0 && (
+            <p className="text-xs text-text-muted">Define Resource Server scopes before granting access.</p>
+          )}
+        </div>
+      </fieldset>
+
+      <div className="flex flex-wrap gap-4">
+        <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm text-text-secondary">
+          <input
+            type="checkbox"
+            checked={allowUserDelegation}
+            onChange={(event) => setAllowUserDelegation(event.target.checked)}
+            data-testid="grant-allow-user-delegation"
+          />
+          Allow user delegation
+        </label>
+        <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm text-text-secondary">
+          <input
+            type="checkbox"
+            checked={allowClientCredentials}
+            onChange={(event) => setAllowClientCredentials(event.target.checked)}
+            data-testid="grant-allow-client-credentials"
+          />
+          Allow client credentials
+        </label>
+      </div>
+
+      <div className="flex justify-end gap-2">
+        <Button variant="secondary" onClick={onClose} data-testid="cancel-grant-bottom">
+          Cancel
+        </Button>
+        <Button onClick={handleSubmit} loading={saving} data-testid="save-grant">
+          {grant?.status === 'revoked' ? 'Re-grant' : 'Save grant'}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 
 interface ResourceServerFormProps {
   server?: ResourceServer
