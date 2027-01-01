@@ -117,7 +117,7 @@ optional `Plan item: <ID>` (`[A-Z][A-Z0-9]+-\d+`). Template: Appendix A.
 |---|---|
 | `factory/issue-<N>` | default branch |
 | `factory/epic-<N>` | default branch |
-| `factory/epic-<N>/issue-<M>` (child) | epic branch |
+| `factory/epic-<N>-issue-<M>` (child) | epic branch |
 
 Git invariants:
 
@@ -451,7 +451,7 @@ flowchart TD
     K -->|no| L{"Ready child?"}
     L -->|yes| N["Start first ready child"]
     L -->|no| O["Pause: waiting external blockers"]
-    R --> Q["Child loop on factory/epic-N/issue-M<br/>(same orchestrator, base = epic)"]
+    R --> Q["Child loop on factory/epic-N-issue-M<br/>(same orchestrator, base = epic)"]
     N --> Q
     Q -->|ok| U["Merge --no-ff into epic with<br/>Factory-Issue: #child trailer; push epic;<br/>delete child branch; continue"]
     Q -->|needs-info| P1["Comment on child + label; pause parent with needs-info"]
@@ -464,6 +464,13 @@ flowchart TD
   states) with the projected greedy order (resumable first, then ready in sub-issue
   order), waiting external blockers and cycle nodes; printed to the log, appended to
   `GITHUB_STEP_SUMMARY` and posted as a comment on the spec issue.
+- Workflow shape for batch: `plan` job (publish map, emit ordered `tickets`); `child` job as
+  GitHub job matrix (`factory (148)`, …) with `max-parallel: 1`, `fail-fast: false`, calling
+  reusable `factory-child.yml` (light `--decide-child N` guard skips unless N is the next
+  planned action, then setup + `--child N`); `finalize` job (`--finish`) validates the plan
+  is done, runs the final full gate and opens the single PR (no PR when a child paused or
+  failed). Child branches are siblings `factory/epic-<N>-issue-<M>` so they coexist with
+  `refs/heads/factory/epic-<N>`.
 - Child context dir `children/<child>/`; remove child `needs-info`/`factory-failed` before
   resume. External open blockers pause with comment. Time cap `FACTORY_BATCH_MAX_MINUTES`
   (default 300) pauses; next run recomputes state.
@@ -483,10 +490,13 @@ matching CI. Steps: checkout default branch (fetch-depth 0, `persist-credentials
 install deps (same as CI, cached) → prepare branch (resume or create; pre-merge origin/base
 on resume so orchestrator scripts are current) + issue context
 (issue.md, issue-body.md, issue-spec.md with human comments only) → git identity → build
-CodeGraph index → preflight → agent auth → run loop or batch → handle needs-info
+CodeGraph index → preflight → agent auth → single: run loop → handle needs-info
 (comment/fix labels/set blocked) → App token (if configured and not blocked) → push + build
 PR body + open PR + comment URL → upload attempts artifact (always) → failure comment
-(`failure() && !cancelled()`). Skeleton: Appendix F.
+(`failure() && !cancelled()`). Batch mode splits in three jobs: `plan` (`--plan`, tickets +
+map), `child` matrix (`max-parallel: 1`, reusable `factory-child.yml`: prepare epic +
+pre-merge, `--decide-child N`, setup, `--child N`, artifact), `finalize` (`--finish` → App
+token → PR → failure comment). Skeleton: Appendix F.
 
 Token scoping: `GH_TOKEN` only on steps calling `gh`; `FACTORY_GIT_TOKEN` only on steps doing
 remote git; `OPENCODE_API_KEY` only on loop/batch steps (from a masked sign-in step output,
@@ -905,7 +915,10 @@ jobs:
       - codegraph init -y; preflight check_codegraph_mcp
       - authenticate agent (GitHub OIDC token-exchange, masked, step output token; or secret)
       - run factory loop (single) env: FACTORY_GIT_TOKEN + OPENCODE_API_KEY (no GH_TOKEN)
-        / factory batch env: GH_TOKEN + FACTORY_GIT_TOKEN + OPENCODE_API_KEY; pass CLI flags
+        / batch: separate jobs `plan` (--plan, GH_TOKEN+FACTORY_GIT_TOKEN), `child` matrix
+        max-parallel 1 via reusable factory-child.yml (--decide-child N then --child N, env
+        GH_TOKEN+FACTORY_GIT_TOKEN+OPENCODE_API_KEY), `finalize` (--finish, GH_TOKEN +
+        FACTORY_GIT_TOKEN) then App token + PR
       - handle blocking questions (single) env GH_TOKEN: if needs-info non-empty comment
         (4k cap), remove factory add needs-info, set blocked=true
       - create GitHub App token if var configured and not blocked
@@ -951,11 +964,11 @@ stronger sandboxing and is out of scope.
 | `FACTORY_GIT_TOKEN` | `github.token` in workflow git steps | Non-persistent git auth header via `GIT_CONFIG_*` in git subprocess env; never in `.git/config` or agent env |
 | `FACTORY_GIT_HOST` | `github.com` | Host for the git auth header |
 | Labels | `factory`, `needs-info`, `factory-failed` | Single trigger |
-| Branches | `factory/issue-N`, `factory/epic-N`, `factory/epic-N/issue-M` | Durable state |
+| Branches | `factory/issue-N`, `factory/epic-N`, `factory/epic-N-issue-M` | Durable state |
 | Agent profile/model | repo-specific | Passed to CLI |
 | Protected paths | repo-specific list | Gate scripts/guard/profile |
 | `factory_loop` CLI | `--issue-number`, `--base-ref`, `--branch`, `--factory-dir`, `--repo-root`, `--max-repairs`, `--resume-needs-info`, `--initial-timeout`, `--repair-timeout` | Single runs |
-| `factory_batch` CLI | `--spec-issue`, `--base-ref`, `--epic-branch`, `--repo-root`, `--factory-dir`, `--max-repairs`, `--max-minutes`, `--initial-timeout`, `--repair-timeout` | Batch runs |
+| `factory_batch` CLI | `--spec-issue`, `--base-ref`, `--epic-branch`, `--repo-root`, `--factory-dir`, `--max-repairs`, `--max-minutes`, `--initial-timeout`, `--repair-timeout`; modes `--plan`, `--decide-child N`, `--child N`, `--finish` (default: full sequential loop) | Batch runs |
 | `verify.py` flags | `--mode`, `--base`, `--from`, `--to`, `--component`, `--coverage`, `--failed-nodes(-out)`, `--digest-out`, `--summary-out`, `--log-dir` | Shared gate |
 | `affected_tests.py` flags | `--run`, `--base`, `--files` | Local/agent selection |
 

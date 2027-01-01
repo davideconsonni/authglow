@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import threading
@@ -16,6 +17,7 @@ from scripts import factory_batch, factory_loop
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "factory.yml"
+CHILD_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "factory-child.yml"
 
 GH_SECRET = "ghs_factory_orchestrator_secret_123"
 GITHUB_TOKEN_SECRET = "github_actions_secret_456"
@@ -436,12 +438,21 @@ def test_codegraph_warmup_subprocess_uses_sanitized_env(
     _assert_clean_report(report)
 
 
-def _step_block(name: str) -> str:
-    workflow = WORKFLOW.read_text(encoding="utf-8")
+def _step_block(name: str, workflow: Path = WORKFLOW) -> str:
+    text = workflow.read_text(encoding="utf-8")
     marker = f"      - name: {name}\n"
-    start = workflow.index(marker)
-    end = workflow.find("\n      - name: ", start + len(marker))
-    return workflow[start : end if end != -1 else len(workflow)]
+    start = text.index(marker)
+    end = text.find("\n      - name: ", start + len(marker))
+    return text[start : end if end != -1 else len(text)]
+
+
+def _job_block(job: str, workflow: Path = WORKFLOW) -> str:
+    text = workflow.read_text(encoding="utf-8")
+    match = re.search(rf"^  {re.escape(job)}:\n", text, flags=re.MULTILINE)
+    assert match is not None, job
+    following = re.search(r"^  [A-Za-z0-9_-]+:\n", text[match.end() :], flags=re.MULTILINE)
+    end = match.end() + following.start() if following is not None else len(text)
+    return text[match.start() : end]
 
 
 def test_workflow_checkout_does_not_persist_credentials() -> None:
@@ -455,10 +466,15 @@ def test_workflow_scopes_tokens_to_needed_steps() -> None:
     assert "FACTORY_GIT_TOKEN" in loop
     assert "OPENCODE_API_KEY" in loop
 
-    batch = _step_block("Run factory batch")
-    assert "GH_TOKEN" in batch
-    assert "FACTORY_GIT_TOKEN" in batch
-    assert "OPENCODE_API_KEY" in batch
+    decide = _step_block("Decide if this child is next", CHILD_WORKFLOW)
+    assert "GH_TOKEN" in decide
+    assert "FACTORY_GIT_TOKEN" in decide
+    assert "OPENCODE_API_KEY" not in decide
+
+    child = _step_block("Run factory child", CHILD_WORKFLOW)
+    assert "GH_TOKEN" in child
+    assert "FACTORY_GIT_TOKEN" in child
+    assert "OPENCODE_API_KEY" in child
 
     signin = _step_block("Sign in to OpenCode")
     assert "GITHUB_ENV" not in signin
@@ -484,8 +500,18 @@ def test_workflow_premerges_base_before_running_factory_scripts() -> None:
     assert workflow.index("      - name: Prepare branch and issue context\n") < workflow.index(
         "      - name: Run factory loop\n"
     )
-    assert workflow.index("      - name: Prepare branch and issue context\n") < workflow.index(
-        "      - name: Run factory batch\n"
+    child_prepare = _step_block("Prepare epic branch", CHILD_WORKFLOW)
+    assert "git merge-base --is-ancestor" in child_prepare
+    assert (
+        'git merge --no-edit -m "chore(factory): sync ${BASE_REF} into ${BRANCH}"' in child_prepare
+    )
+    assert "git merge --abort" in child_prepare
+    child = CHILD_WORKFLOW.read_text(encoding="utf-8")
+    assert child.index("      - name: Prepare epic branch\n") < child.index(
+        "      - name: Decide if this child is next\n"
+    )
+    assert child.index("      - name: Decide if this child is next\n") < child.index(
+        "      - name: Run factory child\n"
     )
 
 
@@ -495,3 +521,35 @@ def test_workflow_pr_creation_retries_and_reuses_existing_pr() -> None:
     assert 'while [ -z "$pr_url" ] && [ "$attempt" -le 3 ]' in pr
     assert "sleep $((attempt * 15))" in pr
     assert "gh pr create --base" in pr
+    # Both the single-mode job and the batch finalize job open the PR.
+    assert WORKFLOW.read_text(encoding="utf-8").count("sleep $((attempt * 15))") == 2
+
+
+def test_workflow_batch_is_plan_then_sequential_matrix_then_finalize() -> None:
+    implement_if = "if: needs.guard.outputs.skip != 'true' && needs.guard.outputs.mode == 'single'"
+    assert implement_if in _job_block("implement")
+
+    child = _job_block("child")
+    assert "uses: ./.github/workflows/factory-child.yml" in child
+    assert "max-parallel: 1" in child
+    assert "fail-fast: false" in child
+    assert "issue: ${{ fromJSON(needs.plan.outputs.tickets) }}" in child
+    assert "needs: [guard, plan]" in child
+
+    plan = _job_block("plan")
+    assert "--plan" in plan
+    assert "tickets: ${{ steps.plan.outputs.tickets }}" in plan
+
+    finalize = _job_block("finalize")
+    assert "needs: [guard, plan, child]" in finalize
+    assert "needs.plan.result == 'success'" in finalize
+    assert "needs.plan.outputs.blocked != 'true'" in finalize
+    assert "--finish" in finalize
+    assert "steps.finish.outputs.blocked != 'true'" in finalize
+
+    child_workflow = CHILD_WORKFLOW.read_text(encoding="utf-8")
+    assert "  workflow_call:\n" in child_workflow
+    assert "--decide-child" in child_workflow
+    assert "--child" in child_workflow
+    assert child_workflow.count("if: steps.decide.outputs.run == 'true'") >= 8
+    assert "actions/upload-artifact@v4" in child_workflow
